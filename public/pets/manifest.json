@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "created": "2026-11-14",
+  "generator": "built-in imagegen",
+  "style": "minimal chibi half-body",
+  "frames": [
+    "idle",
+    "blink",
+    "thinking",
+    "success",
+    "shy",
+    "pout",
+    "sad",
+    "sleep"
+  ],
+  "characters": [
+    {
+      "id": "deepseek",
+      "file": "deepseek-expressions.png",
+      "width": 1774,
+      "height": 887,
+      "columns": 4,
+      "rows": 2,
+      "transparentCorner": true,
+      "sha256": "8aea681e7bef80a542867064331d6a8831137b873b116c16bea36c1c5c730d6e"
+    },
+    {
+      "id": "gemini",
+      "file": "gemini-expressions.png",
+      "width": 1774,
+      "height": 887,
+      "columns": 4,
+      "rows": 2,
+      "transparentCorner": true,
+      "sha256": "733de9fe0319431006ab26d630a066fa3ae5d6841cc2811311c545db5b79ad94"
+    },
+    {
+      "id": "claude",
+      "file": "claude-expressions.png",
+      "width": 1774,
+      "height": 887,
+      "columns": 4,
+      "rows": 2,
+      "transparentCorner": true,
+      "sha256": "a2737382384077b9180dc47c9cc799ec587280e7d1175f9b7a717773ee6c30b6"
+    },
+    {
+      "id": "gpt",
+      "file": "gpt-expressions.png",
+      "width": 1774,
+      "height": 887,
+      "columns": 4,
+      "rows": 2,
+      "transparentCorner": true,
+      "sha256": "f67dde8ed0cbc871f56df2c7a478b43a53caeb017899fa79ac1c4f31ed94522f"
+    },
+    {
+      "id": "grok",
+      "file": "grok-expressions.png",
+      "width": 1774,
+      "height": 887,
+      "columns": 4,
+      "rows": 2,
+      "transparentCorner": true,
+      "sha256": "afbdc0f0d93708f81c872aa1622e4fb361a9299f0c83876cf8ecafb9662e51c7"
+    },
+    {
+      "id": "glm",
+      "file": "glm-expressions.png",
+      "width": 1774,
+      "height": 887,
+      "columns": 4,
+      "rows": 2,
+      "transparentCorner": true,
+      "sha256": "7271113d455a9225e494c84b2f87a7c9fd24f1bca214ee30a592a4e8efd5e605"
+    },
+    {
+      "id": "kimi",
+      "file": "kimi-expressions.png",
+      "width": 1774,
+      "height": 887,
+      "columns": 4,
+      "rows": 2,
+      "transparentCorner": true,
+      "sha256": "887583217672f536339bb7076b10d5497ba5a8ee44ce6958d1b9af95df705169"
+    },
+    {
+      "id": "qwen",
+      "file": "qwen-expressions.png",
+      "width": 1774,
+      "height": 887,
+      "columns": 4,
+      "rows": 2,
+      "transparentCorner": true,
+      "sha256": "00dcf1c8e677d7e6d60d76dd8df24beae6969a6f156e9436cf246bdf1ad6ac7e"
+    }
+  ]
+}
