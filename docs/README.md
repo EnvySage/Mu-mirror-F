@@ -10,6 +10,7 @@
 | [AGENTS](../AGENTS.md) | 仓库级 Agent 约束与成就素材规则 |
 | [记录流程](record-workflow.md) | 记录列表、后台整理、审核与记忆授权 |
 | [UI 改版](ui-redesign.md) | Blue hour / P3R 视觉规范与素材出处 |
+| [桌宠素材](pet-assets.md) | 八个半身角色、八表情图集、生成提示词与透明度清单 |
 | [模型中心与移动对话](model-center-mobile-chat.md) | `/models` 与移动 `/chat` 行为 |
 | [成就目录评审](achievement-catalog-review.md) | 96 枚正式目录、稳定编号与行为口径 |
 | [成就套装与镀层](achievement-sets-and-plating.md) | 套装图集、真实账号镀层与行为采集 |

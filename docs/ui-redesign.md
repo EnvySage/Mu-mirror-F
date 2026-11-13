@@ -31,6 +31,17 @@
 - Wish cards use offset placement, visible percentages and distinct active/achieved/future surfaces. Receipt settling, chart growth, row arrival and tab changes provide motion; dialog entry reuses `useOverlayMotion`. Both CSS and shared motion handling respect reduced-motion preferences.
 - Validation: 103 Node tests and production build pass. Actual local-browser checks cover centered desktop/mobile dialogs, a 390×480 short viewport with internal scrolling and visible actions, Escape/return focus, and no horizontal overflow. The complete isolated Chrome preview smoke also passes: mobile capture/save, wish creation, calendar deep links, receipt review/confirmation, desktop layout and the new centering/short-screen assertions. The preview used its own service and synthetic data; the live local account was not changed by that run.
 
+## AI 用量桌宠 — 2026-11-14
+
+- 登录公共布局只在桌面呈现、实际宽度至少 900px 且设备具有精细指针和悬停能力时挂载桌宠。手机强制桌面、窄窗口和宽屏触控模式都没有桌宠 DOM；移动调用仍由服务端统计。
+- 132px 透明半身使用八套正式 [角色图集](pet-assets.md)。自动模式依次识别实际模型、请求模型、明确厂商；`cn:deepseek-v4.1-flash` 等代理别名仍按模型归属识别，OpenAI 协议不等同 GPT。手动选择始终保留，未知回退 DeepSeek。
+- 点击只触发表情与本地弹性动画；拖动超过 6px 后不触发点击，位置限制在窗口内。方向键以 10px 移动，Shift 加速。顶边时工具栏与气泡移到角色旁，减少动态效果时关闭弹性、呼吸和面板入场动画。
+- 悬停或键盘聚焦提供用量、换角色、收起、账本、模型设置。快捷导航直接走现有 router 和未保存草稿门禁。角色锁定、收起状态与位置按账号保存在本机；模型中心可重新显示桌宠或打开同一个用量面板。
+- 用量面板提供今天、本月、累计、日期范围、功能、厂商与完整模型名筛选，调用 `/ai-usage/summary`、`/tasks`、`/tasks/{id}`，复用请求封装的 camelCase → snake_case 转换。筛选和累计均由服务器计算；翻页、气泡与重放不会在浏览器增减累计数。
+- Token、已确认请求、未知用量、未完整报告的调用分别显示。积分按渠道与单位分开，直接格式化十进制字符串，保留精确小数；只有积分时优先显示积分，没有物理请求时显示“本次未调用模型”。部分已知和失败请求保留已知用量，不推断免费。
+- 可见时每 8 秒读取最新任务和今日汇总；对话发送结束、记录处理完成会提前刷新。首屏、切账号、后台恢复和弹窗返回只建立最新基线；新完成任务最多排队 5 项，单气泡 6 秒，悬停或聚焦暂停。共享的账号本地去重记录结合 Web Locks 避免多标签重复提示；不支持锁或持久存储的浏览器退回本标签内去重。页面隐藏、桌宠收起或模态冲突期间暂停轮询与通知。
+- 验证：114 项 Node 测试及生产构建通过。`tests/browser/ai-usage-pet.mjs` 使用明确的浏览器 HTTP 夹具，通过八角色、点击与拖动、顶边避让、精确多渠道积分、分页和明细、服务端筛选参数、Escape 返回焦点、草稿路由拒绝/放行、收起恢复、两标签仅提示一次、原生弹窗避让、390px 强制桌面与 1024px 触控门禁。证据在忽略目录 `.verify/usage-pet/`；真实上游调用与三端统计验收由整体验收另行记录。
+
 ## Assets
 
 P3R character images are original ATLUS / SEGA assets from the [official site](https://p3re.jp/en/), included at the user's request. Provenance is retained here; these are not represented as original Mirror characters.

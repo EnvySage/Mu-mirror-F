@@ -11,6 +11,7 @@ Implemented on the `ai` branch. Existing Tarot changes are retained.
 - Mobile `/chat` removes application navigation and decorative framing, retains history/today/memory actions, and uses the visible viewport for keyboard space. Desktop presentation remains independent.
 - Records contains a mobile chat entry. Explore also opens chat. Calendar replaces chat in the bottom navigation.
 - The default home is records; explicit user preference for chat remains honored.
+- Desktop model center provides `AI 用量` and pet restoration. Both reuse the public-layout usage store and panel. The entry follows the real desktop viewport/pointer gate; mobile and forced-desktop touch devices do not mount a pet. Pet shortcuts to `/ledger` and `/models` use the existing router draft guard. Detailed usage behavior is maintained in [UI 改版](ui-redesign.md).
 
 ## Release requirements
 

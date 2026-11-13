@@ -30,6 +30,8 @@ import PresentationLayout from '@/components/templates/PresentationLayout.vue'
 import DesktopLayout from '@/components/templates/DesktopLayout.vue'
 import MobileLayout from '@/components/templates/MobileLayout.vue'
 import { resolvePresentationPage } from '@/router/presentationPages'
+import DesktopPet from '@/components/pet/DesktopPet.vue'
+import { useDesktopPetGate } from '@/composables/useDesktopPetGate'
 
 const router = useRouter()
 const route = useRoute()
@@ -40,6 +42,7 @@ const settingsStore = useSettingsStore()
 const glossary = useGlossaryStore()
 const statsStore = useStatsStore()
 const presentation = usePresentationMode()
+const desktopPetAllowed = useDesktopPetGate()
 const mobileExploreOpen = ref(false)
 const topScrollTarget = shallowRef(null)
 function onPageScroll(event) {
@@ -182,6 +185,7 @@ watch(() => route.name, () => {
     <RecordReviewWorkspace />
     <ToastContainer />
     <AchievementNotifications />
+    <DesktopPet v-if="desktopPetAllowed" />
   </div>
 </template>
 

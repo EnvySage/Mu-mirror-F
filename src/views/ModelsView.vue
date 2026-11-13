@@ -10,6 +10,8 @@ import { useUIStore } from '@/stores/ui'
 import { testModelDraft } from '@/api/modelProfiles'
 import { MODEL_PROVIDERS, modelProvider, profileDraft, profilePayload, validateProfile, draftSignature } from '@/utils/modelProfiles'
 import { IS_DEMO_PREVIEW } from '@/preview/mode'
+import { useAiUsageStore } from '@/stores/aiUsage'
+import { useDesktopPetGate } from '@/composables/useDesktopPetGate'
 
 const route = useRoute()
 const router = useRouter()
@@ -17,6 +19,8 @@ const profiles = useModelProfilesStore()
 const settings = useSettingsStore()
 const toast = useToastStore()
 const ui = useUIStore()
+const usage = useAiUsageStore()
+const desktopPetAllowed = useDesktopPetGate()
 const tab = computed(() => route.query.tab === 'embedding' ? 'embedding' : 'chat')
 const selectedId = ref(null)
 const detailOpen = ref(false)
@@ -119,6 +123,7 @@ function changeTab(value) {
     <div class="page-content">
       <PageMasthead title="模型中心" english="MODELS" description="为镜子选择理解与回应你的模型" />
       <div class="model-heading"><div><span class="model-heading-word" aria-hidden="true">CONNECT!</span><h1>选择你的<br>对话搭档。</h1></div><div class="applied-model"><span>当前生效</span><strong>{{ appliedModel }}</strong><small>{{ settings.settings.ai_base_url || '添加配置，开始连接' }}</small></div></div>
+      <div v-if="desktopPetAllowed" class="model-usage-entry"><span>让每一次 AI 调用，都有迹可循。</span><button @click="usage.openPanel()">AI 用量</button><button @click="usage.restore()">{{ usage.data.preferences.hidden ? '显示桌宠' : '桌宠已显示' }}</button></div>
       <nav class="model-tabs" aria-label="模型类型"><button :aria-current="tab === 'chat' ? 'page' : undefined" @click="changeTab('chat')">对话模型</button><button :aria-current="tab === 'embedding' ? 'page' : undefined" @click="changeTab('embedding')">记忆检索</button></nav>
       <EmbeddingSettings v-if="tab === 'embedding'" ref="embeddingEditor" />
       <div v-else class="model-workspace" :class="{ 'detail-open': detailOpen }">
@@ -157,6 +162,7 @@ function changeTab(value) {
 
 <style scoped>
 .models-page { flex:1; min-height:0; display:flex; flex-direction:column; color:#f2f7ff; }
+.model-usage-entry{display:flex;align-items:center;gap:12px;margin:-12px 0 24px;border-top:1px solid #426a9d;padding-top:15px;color:#a6c9e5;font-size:11px}.model-usage-entry span{margin-right:auto}.model-usage-entry button{padding:9px 14px;border:1px solid #77acd9;color:#c5f4ff;background:#093778;font-size:11px}.model-usage-entry button:hover{background:#1c5090}
 .page-content { flex:1; min-height:0; overflow-y:auto; padding:18px clamp(24px,4vw,64px) 40px; }
 .model-heading { display:flex; align-items:flex-end; justify-content:space-between; gap:30px; margin:26px 0 36px; }
 .model-heading>div:first-child { position:relative; } h1 { margin:0; font-size:clamp(28px,3.4vw,45px); line-height:1.35; font-weight:900; letter-spacing:.015em; } .model-heading-word { position:absolute; top:-12px; left:145px; color:#61e6f5; font:italic 900 clamp(35px,5vw,70px)/1 var(--font-display); transform:rotate(-8deg); opacity:.45; pointer-events:none; }

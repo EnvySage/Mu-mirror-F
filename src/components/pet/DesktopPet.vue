@@ -1,0 +1,137 @@
+<script setup>
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+import { useSettingsStore } from '@/stores/settings'
+import { useChatStore } from '@/stores/chat'
+import { useRecordsStore } from '@/stores/records'
+import { useAiUsageStore } from '@/stores/aiUsage'
+import { PETS, resolvePet } from '@/utils/petCatalog'
+import { clampPetPosition, createPetDrag, PET_ROUTES, sceneLabel, usageCaption } from '@/utils/aiUsage'
+import { IS_DEMO_PREVIEW } from '@/preview/mode'
+import PetSprite from './PetSprite.vue'
+import PetUsagePanel from './PetUsagePanel.vue'
+import PetAppearance from './PetAppearance.vue'
+import './pet.css'
+
+const usage = useAiUsageStore(), auth = useAuthStore(), settings = useSettingsStore(), router = useRouter()
+const chat = useChatStore(), records = useRecordsStore()
+const state = usage.data
+const viewport = ref({width:window.innerWidth,height:window.innerHeight})
+const position = ref({x:window.innerWidth - 175,y:window.innerHeight - 215})
+const blocked = ref(false), hidden = ref(document.hidden), dragging = ref(false), touched = ref(0), interaction = ref(''), idleExpression = ref('idle'), bubble = ref(null), bubbleHover = ref(false), localSpeech = ref('')
+const active = computed(() => state.recent.filter(task => task.status === 'running'))
+const focusedTask = computed(() => active.value.find(task => ['chat','planning','record_analysis'].includes(task.scene)) || active.value[0] || state.recent[0] || {model:settings.settings.ai_model,provider:settings.settings.ai_provider})
+const character = computed(() => resolvePet(focusedTask.value,state.preferences.character))
+const pet = computed(() => PETS.find(item => item.id === character.value))
+const paused = computed(() => hidden.value || blocked.value || state.panelOpen || state.pickerOpen || state.preferences.hidden)
+const expression = computed(() => interaction.value || (active.value.length ? 'thinking' : bubble.value ? ['error','cancelled'].includes(bubble.value.status) ? 'sad' : 'success' : idleExpression.value))
+const activityLabel = computed(() => state.pollError ? '用量暂未连接' : active.value.length ? `正在处理 ${active.value.length} 项` : state.preferences.character === 'auto' ? '跟随模型' : '固定搭档')
+const placement = computed(() => {
+  const panelWidth = state.pickerOpen ? 440 : 560
+  const left = position.value.x >= panelWidth + 32 ? position.value.x - panelWidth - 14 : Math.min(viewport.value.width - panelWidth - 24, position.value.x + 144)
+  return { left:`${Math.max(24,left)}px`, top:`${Math.max(20,Math.min(position.value.y - 350,viewport.value.height - 390))}px`, maxHeight:`${viewport.value.height - Math.max(20,Math.min(position.value.y - 350,viewport.value.height - 390)) - 24}px` }
+})
+let drag = null, suppressClick = false, idleAt = Date.now(), interactionTimer, speechTimer, bubbleTimer, blinkTimer, pollingTimer, activityTimer, observer, resumeSeed = true, alive = true
+function resetPosition() {
+  position.value = clampPetPosition(state.preferences.position || {x:viewport.value.width - 175,y:viewport.value.height - 215},viewport.value)
+}
+watch(() => auth.user?.id, () => { resetPosition(); bubble.value = null; localSpeech.value = ''; resumeSeed = true }, {immediate:true})
+function resize() { viewport.value = {width:window.innerWidth,height:window.innerHeight}; position.value = clampPetPosition(position.value,viewport.value) }
+function checkModal() { blocked.value = !!document.querySelector('[role="dialog"][aria-modal="true"]:not([data-usage-dialog]), dialog[open]') }
+function visibility() { hidden.value = document.hidden }
+async function poll() {
+  if (paused.value || IS_DEMO_PREVIEW || !alive) return
+  const seed = resumeSeed
+  resumeSeed = false
+  const claim = callback => navigator.locks?.request ? navigator.locks.request(`mirror-pet-${auth.user?.id}`, callback) : callback()
+  await usage.poll({seed,claim})
+}
+watch(paused, next => {
+  clearTimeout(bubbleTimer); bubble.value = null
+  if (next) { resumeSeed = true; usage.suspend() }
+  else { resumeSeed = true; poll() }
+})
+watch(() => chat.sending, (sending, wasSending) => { if (wasSending && !sending) poll() })
+watch(() => records.processingRecords.length, (count, previous) => { if (count < previous) poll() })
+function nextBubble() {
+  clearTimeout(bubbleTimer)
+  if (paused.value || bubbleHover.value) return
+  bubble.value = state.notifications.shift() || null
+  if (bubble.value) { idleAt = Date.now(); bubbleTimer = setTimeout(nextBubble,6000) }
+}
+watch(() => state.notifications.length, () => { if (!bubble.value) nextBubble() })
+function hoverBubble(value) { bubbleHover.value = value; clearTimeout(bubbleTimer); if (!value && bubble.value) bubbleTimer = setTimeout(nextBubble,6000) }
+function showUsage() { bubble.value = null; usage.openPanel() }
+function showAppearance() { state.panelOpen = false; state.pickerOpen = true }
+function minimize() { state.panelOpen = false; state.pickerOpen = false; usage.setPreference({hidden:true}) }
+function routeTo(name) { router.push(PET_ROUTES[name]) }
+function interact() {
+  if (suppressClick) { suppressClick = false; return }
+  idleAt = Date.now(); touched.value++
+  interaction.value = ['shy','pout','success','blink'][(touched.value - 1) % 4]
+  localSpeech.value = ['收到，随时待命。','这次摸摸不消耗 Token。','想看开销，点「用量」。','账本也能从这里打开。'][(touched.value - 1) % 4]
+  clearTimeout(interactionTimer); clearTimeout(speechTimer)
+  interactionTimer = setTimeout(() => { interaction.value = '' },950)
+  speechTimer = setTimeout(() => { localSpeech.value = '' },2800)
+}
+function pointerDown(event) {
+  if (event.button !== 0) return
+  drag = createPetDrag(position.value,{x:event.clientX,y:event.clientY})
+  suppressClick = false; idleAt = Date.now()
+  event.currentTarget.setPointerCapture(event.pointerId)
+}
+function pointerMove(event) {
+  if (!drag) return
+  const result = drag.move({x:event.clientX,y:event.clientY},viewport.value)
+  position.value = result.position; dragging.value = result.moved
+  if (result.moved) event.preventDefault()
+}
+function pointerEnd(event) {
+  if (!drag) return
+  const result = drag.finish()
+  suppressClick = !result.click || event.type === 'pointercancel'; dragging.value = false; drag = null
+  if (!result.click) usage.setPreference({position:position.value})
+  if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
+}
+function keyboardMove(event) {
+  const delta = {ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key]
+  if (!delta) return
+  event.preventDefault()
+  const step = event.shiftKey ? 30 : 10
+  position.value = clampPetPosition({x:position.value.x + delta[0]*step,y:position.value.y + delta[1]*step},viewport.value)
+  usage.setPreference({position:position.value}); idleAt = Date.now()
+}
+onMounted(() => {
+  checkModal(); poll()
+  pollingTimer = setInterval(poll,8000)
+  activityTimer = setInterval(() => {
+    if (paused.value || active.value.length) return
+    idleExpression.value = Date.now() - idleAt > 45000 ? 'sleep':'blink'
+    clearTimeout(blinkTimer)
+    if (idleExpression.value === 'blink') blinkTimer = setTimeout(() => { idleExpression.value = 'idle' },180)
+  },5000)
+  observer = new MutationObserver(checkModal)
+  observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open','aria-modal']})
+  document.addEventListener('visibilitychange',visibility)
+  window.addEventListener('resize',resize)
+})
+onBeforeUnmount(() => {
+  alive = false; usage.suspend(); state.panelOpen = false; state.pickerOpen = false
+  for (const timer of [interactionTimer,speechTimer,bubbleTimer,blinkTimer,pollingTimer,activityTimer]) { clearTimeout(timer); clearInterval(timer) }
+  observer?.disconnect(); document.removeEventListener('visibilitychange',visibility); window.removeEventListener('resize',resize)
+})
+</script>
+<template>
+  <div v-if="!state.preferences.hidden && !blocked" class="desktop-pet" :class="{'pet-dragging':dragging,'pet-left-edge':position.x < 300,'pet-top-edge':position.y < 250}" :style="{left:`${position.x}px`,top:`${position.y}px`}" :data-character="character" :data-expression="expression">
+    <div v-if="!paused && (bubble || localSpeech)" class="pet-bubble" @mouseenter="hoverBubble(true)" @mouseleave="hoverBubble(false)" @focusin="hoverBubble(true)" @focusout="hoverBubble(false)">
+      <button v-if="bubble" class="pet-bubble-content" @click="usage.openDetail(bubble.id)"><b>{{ bubble.label || sceneLabel(bubble.scene) }}{{ bubble.status === 'error' ? '未完成' : bubble.status === 'cancelled' ? '已取消' : '完成' }}</b><span>{{ usageCaption(bubble) }}</span><small>查看本次明细</small></button><p v-else>{{ localSpeech }}</p>
+      <button v-if="bubble" class="pet-bubble-dismiss" aria-label="关闭用量提示" @click="nextBubble">×</button>
+    </div>
+    <div class="pet-toolbar" role="group" aria-label="桌宠操作"><div><button @click="showUsage">用量</button><button @click="showAppearance">换角色</button><button @click="minimize">收起</button></div><div><button @click="routeTo('ledger')">账本 <span aria-hidden="true">↗</span></button><button @click="routeTo('models')">模型设置 <span aria-hidden="true">↗</span></button></div></div>
+    <button class="pet-body" :aria-label="`与 ${pet.name} 互动；拖动或方向键调整位置`" @pointerdown="pointerDown" @pointermove="pointerMove" @pointerup="pointerEnd" @pointercancel="pointerEnd" @click="interact" @keydown="keyboardMove"><span :key="touched" class="pet-character" :class="{'pet-touched':touched > 0}"><PetSprite :character="character" :expression="expression" /></span></button>
+    <span class="pet-ground" aria-hidden="true" /><span class="pet-name">{{ pet.name }}<i :class="{'is-active':active.length}" /></span><span class="pet-activity" :title="state.pollError || activityLabel">{{ activityLabel }}</span>
+  </div>
+  <PetUsagePanel v-if="state.panelOpen && !blocked" :placement="placement" />
+  <PetAppearance v-if="state.pickerOpen && !blocked" :placement="placement" />
+</template>
