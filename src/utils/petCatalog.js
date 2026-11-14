@@ -1,9 +1,9 @@
 export const PETS = [
   ['deepseek', 'DeepSeek', '#75b9ff'], ['gemini', 'Gemini', '#a1abff'],
-  ['claude', 'Claude', '#efb69a'], ['gpt', 'GPT', '#7bd6c4'],
-  ['grok', 'Grok', '#bbc7e5'], ['glm', 'GLM', '#9dcbff'],
-  ['kimi', 'Kimi', '#c9b7ef'], ['qwen', 'Qwen', '#b2afff'],
-].map(([id, name, color]) => ({ id, name, color, atlas: `/pets/${id}-expressions.png` }))
+  ['claude', 'Claude', '#efb69a', 'anthropic'], ['gpt', 'GPT', '#7bd6c4', 'openai'],
+  ['grok', 'Grok', '#bbc7e5'], ['glm', 'GLM', '#9dcbff', 'zhipu'],
+  ['kimi', 'Kimi', '#c9b7ef', 'moonshot'], ['qwen', 'Qwen', '#b2afff'],
+].map(([id, name, color, provider = id]) => ({ id, name, color, provider, atlas: `/pets/${id}-expressions.png` }))
 
 const aliases = [
   ['deepseek', /deep[\s_-]?seek/i], ['gemini', /gemini|google/i],

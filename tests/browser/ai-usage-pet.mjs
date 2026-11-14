@@ -96,7 +96,7 @@ try {
   assert.match(await page.locator('.usage-credits').innerText(),/123,456,789,012,345,678\.0000000001234/)
   assert.match(await page.locator('.usage-gap').innerText(),/缺失部分没有按 0/)
   await page.locator('.usage-filters summary').click()
-  await page.getByLabel('模型厂商',{exact:true}).selectOption('claude')
+  await page.getByLabel('模型厂商',{exact:true}).selectOption({label:'Claude'})
   await page.getByRole('button',{name:'加载更多记录',exact:true}).click()
   assert.deepEqual(taskQueries.at(-1),{period:'today',limit:'30',before:'next'},'unsubmitted provider draft must not change the cursor query')
   await page.getByLabel('模型厂商',{exact:true}).selectOption('')
@@ -117,6 +117,14 @@ try {
   await page.getByLabel('模型名称',{exact:true}).fill('cn:deepseek-v4.1-flash')
   await page.getByRole('button',{name:'应用筛选',exact:true}).click()
   await waitFor(()=>Promise.resolve(queries), list=>list.some(q=>q.from==='2026-11-01'&&q.to==='2026-11-14'&&q.scene==='chat'&&q.provider==='deepseek'&&q.model===old.model),'server filters not sent')
+  for (const [label,provider] of [['Claude','anthropic'],['GPT','openai'],['GLM','zhipu'],['Kimi','moonshot']]) {
+    const before = queries.length
+    await page.getByLabel('模型厂商',{exact:true}).selectOption({label})
+    await page.getByRole('button',{name:'应用筛选',exact:true}).click()
+    await waitFor(()=>Promise.resolve(queries.length), count=>count>before,`${label} filter request not sent`)
+    assert.equal(queries.at(-1).provider,provider,`${label} summary filter must use normalized provider ID`)
+    assert.equal(taskQueries.at(-1).provider,provider,`${label} task filter must use normalized provider ID`)
+  }
   await page.screenshot({path:`${output}/desktop-usage.png`})
   await page.keyboard.press('Escape')
   assert.equal(await page.locator('.usage-panel').count(),0)
