@@ -144,12 +144,18 @@ onBeforeUnmount(() => {
 })
 </script>
 <template>
-  <div v-if="!state.preferences.hidden && !blocked" class="desktop-pet" :class="{'pet-dragging':dragging,'pet-left-edge':position.x < 300,'pet-top-edge':position.y < 250}" :style="{left:`${position.x}px`,top:`${position.y}px`}" :data-character="character" :data-expression="expression">
+  <div v-if="!state.preferences.hidden && !blocked" class="desktop-pet" :class="{'pet-dragging':dragging,'pet-left-edge':position.x < 340,'pet-top-edge':position.y < 250}" :style="{left:`${position.x}px`,top:`${position.y}px`}" :data-character="character" :data-expression="expression">
     <div v-if="!paused && (bubble || localSpeech)" class="pet-bubble" @mouseenter="hoverBubble(true)" @mouseleave="hoverBubble(false)" @focusin="hoverBubble(true)" @focusout="hoverBubble(false)">
       <button v-if="bubble" class="pet-bubble-content" @click="showBubbleDetail"><b>{{ bubble.label || sceneLabel(bubble.scene) }}{{ bubble.status === 'error' ? '未完成' : bubble.status === 'cancelled' ? '已取消' : '用量已记录' }}</b><span>{{ usageCaption(bubble) }}</span><small>查看本次明细</small></button><p v-else>{{ localSpeech }}</p>
       <button v-if="bubble" class="pet-bubble-dismiss" aria-label="关闭用量提示" @click="dismissBubble">×</button>
     </div>
-    <div class="pet-toolbar" role="group" aria-label="桌宠操作"><div><button @click="showUsage">用量</button><button @click="showAppearance">换角色</button><button @click="minimize">收起</button></div><div><button @click="routeTo('ledger')">账本 <span aria-hidden="true">↗</span></button><button @click="routeTo('models')">模型设置 <span aria-hidden="true">↗</span></button></div></div>
+    <div class="pet-toolbar" role="group" aria-label="桌宠操作">
+      <button aria-label="用量" title="用量" @click="showUsage"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16V10m6 6V4m6 12V7" /></svg></button>
+      <button aria-label="换角色" title="换角色" @click="showAppearance"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M15.8 10.5a6.5 6.5 0 1 1-6.3-6.3M14 2v5m-2.5-2.5h5M6.5 11c1.5 2 4 2 5.5 0" /><circle cx="6.8" cy="8" r=".65" class="pet-icon-dot" /><circle cx="11.2" cy="8" r=".65" class="pet-icon-dot" /></svg></button>
+      <button aria-label="账本" title="账本" @click="routeTo('ledger')"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3h11v14H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm0 0v14m3-9h5m-5 4h3" /></svg></button>
+      <button aria-label="模型设置" title="模型设置" @click="routeTo('models')"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h3m4 0h7M3 14h7m4 0h3" /><circle cx="8" cy="6" r="2" /><circle cx="12" cy="14" r="2" /></svg></button>
+      <button aria-label="收起" title="收起" @click="minimize"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7 5 5 5-5M5 16h10" /></svg></button>
+    </div>
     <button class="pet-body" :aria-label="`与 ${pet.name} 互动；拖动或方向键调整位置`" @pointerdown="pointerDown" @pointermove="pointerMove" @pointerup="pointerEnd" @pointercancel="pointerEnd" @click="interact" @keydown="keyboardMove"><span :key="touched" class="pet-character" :class="{'pet-touched':touched > 0}"><PetSprite :character="character" :expression="expression" /></span></button>
     <span class="pet-ground" aria-hidden="true" /><span class="pet-name">{{ pet.name }}<i :class="{'is-active':active.length}" /></span><span class="pet-activity" :title="state.pollError || activityLabel">{{ activityLabel }}</span>
   </div>

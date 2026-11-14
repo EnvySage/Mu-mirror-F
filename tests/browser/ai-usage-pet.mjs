@@ -46,6 +46,16 @@ try {
   await pet.waitFor()
   assert.equal(await pet.getAttribute('data-character'),'deepseek')
   assert.equal(await page.locator('.pet-bubble').count(),0,'history baseline must stay silent')
+  await page.locator('.pet-body').focus()
+  const rail = await page.locator('.pet-toolbar').boundingBox()
+  const body = await page.locator('.pet-body').boundingBox()
+  assert.ok(rail.width <= 30, 'pet shortcuts must be individual small buttons in a side rail')
+  assert.ok(rail.x + rail.width <= body.x || rail.x >= body.x + body.width, 'shortcuts must sit beside the portrait')
+  assert.equal(await page.locator('.pet-toolbar button').count(),5)
+  await page.locator('.pet-body').evaluate(el=>el.blur())
+  await page.locator('.pet-body').hover()
+  await page.screenshot({path:`${output}/compact-toolbar.png`})
+  await page.screenshot({path:`${output}/compact-toolbar-detail.png`,clip:{x:body.x-42,y:body.y-4,width:180,height:180}})
   recent = [{...old,id:'dismiss-first',label:'关闭提示回归',completedAt:'2026-11-14T01:10:00Z'},old]
   await waitFor(()=>page.locator('.pet-bubble-content').count(),count=>count===1,'first completion bubble not shown')
   assert.equal(await page.locator('.pet-bubble-content b').innerText(),'关闭提示回归用量已记录','usage receipt must not claim the business operation completed')
@@ -83,6 +93,9 @@ try {
     const box = await page.locator(selector).boundingBox()
     assert.ok(box.y >= 0 && box.y + box.height <= 1000, `${selector} must stay on screen at the top edge`)
   }
+  const topRail = await page.locator('.pet-toolbar').boundingBox()
+  const topBubble = await page.locator('.pet-bubble').boundingBox()
+  assert.ok(topRail.x + topRail.width <= topBubble.x || topBubble.x + topBubble.width <= topRail.x, 'top-edge bubble must leave shortcuts clear')
   await openToolbar('换角色')
   for (const id of ['deepseek','gemini','claude','gpt','grok','glm','kimi','qwen']) {
     const name = {deepseek:'DeepSeek',gemini:'Gemini',claude:'Claude',gpt:'GPT',grok:'Grok',glm:'GLM',kimi:'Kimi',qwen:'Qwen'}[id]
