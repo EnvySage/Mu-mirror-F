@@ -7,7 +7,10 @@ import { useChatStore } from '@/stores/chat'
 import { useRecordsStore } from '@/stores/records'
 import { useAiUsageStore } from '@/stores/aiUsage'
 import { PETS, resolvePet } from '@/utils/petCatalog'
-import { clampPetPosition, createPetDrag, PET_ROUTES, sceneLabel, usageCaption } from '@/utils/aiUsage'
+import { clampPetPosition, PET_ROUTES, sceneLabel, usageCaption } from '@/utils/aiUsage'
+import { usePetPlay } from '@/composables/usePetPlay'
+import { createPetTapSequence } from '@/utils/petPlay'
+import { petTip } from '@/utils/petPersonality'
 import { IS_DEMO_PREVIEW } from '@/preview/mode'
 import PetSprite from './PetSprite.vue'
 import PetUsagePanel from './PetUsagePanel.vue'
@@ -19,7 +22,7 @@ const chat = useChatStore(), records = useRecordsStore()
 const state = usage.data
 const viewport = ref({width:window.innerWidth,height:window.innerHeight})
 const position = ref({x:window.innerWidth - 175,y:window.innerHeight - 215})
-const blocked = ref(false), hidden = ref(document.hidden), dragging = ref(false), touched = ref(0), interaction = ref(''), idleExpression = ref('idle'), bubble = ref(null), bubbleHover = ref(false), localSpeech = ref('')
+const blocked = ref(false), hidden = ref(document.hidden), touched = ref(0), interaction = ref(''), idleExpression = ref('idle'), bubble = ref(null), bubbleHover = ref(false), localSpeech = ref('')
 const active = computed(() => state.recent.filter(task => task.status === 'running'))
 const focusedTask = computed(() => active.value.find(task => ['chat','planning','record_analysis'].includes(task.scene)) || active.value[0] || state.recent[0] || {model:settings.settings.ai_model,provider:settings.settings.ai_provider})
 const character = computed(() => resolvePet(focusedTask.value,state.preferences.character))
@@ -33,12 +36,20 @@ const placement = computed(() => {
   const left = position.value.x >= panelWidth + 32 ? position.value.x - panelWidth - 14 : Math.min(viewport.value.width - panelWidth - 24, position.value.x + 144)
   return { left:`${Math.max(24,left)}px`, top:`${Math.max(20,Math.min(position.value.y - 350,viewport.value.height - 390))}px`, maxHeight:`${viewport.value.height - Math.max(20,Math.min(position.value.y - 350,viewport.value.height - 390)) - 24}px` }
 })
-let drag = null, suppressClick = false, idleAt = Date.now(), interactionTimer, speechTimer, bubbleTimer, blinkTimer, pollingTimer, activityTimer, observer, resumeSeed = true, alive = true
+const taps = createPetTapSequence()
+const play = usePetPlay({
+  position, viewport, disabled:paused, owner:() => [auth.user?.id,auth.token],
+  persist:position => usage.setPreference({position}),
+  onCharge() { clearTimeout(bubbleTimer); clearTimeout(interactionTimer); bubble.value = null; localSpeech.value = ''; interaction.value = 'pout'; taps.reset() },
+  onLand() { idleAt = Date.now(); touched.value++; say(petTip(character.value,0,'landed')); react('sad') },
+  onCancel() { interaction.value = '' },
+})
+let idleAt = Date.now(), interactionTimer, speechTimer, bubbleTimer, blinkTimer, pollingTimer, activityTimer, observer, resumeSeed = true, alive = true
 function resetPosition() {
   position.value = clampPetPosition(state.preferences.position || {x:viewport.value.width - 175,y:viewport.value.height - 215},viewport.value)
 }
-watch(() => auth.user?.id, () => { resetPosition(); clearTimeout(bubbleTimer); bubble.value = null; bubbleHover.value = false; localSpeech.value = ''; resumeSeed = true }, {immediate:true,flush:'sync'})
-function resize() { viewport.value = {width:window.innerWidth,height:window.innerHeight}; position.value = clampPetPosition(position.value,viewport.value) }
+watch(() => auth.user?.id, () => { resetPosition(); clearTimeout(bubbleTimer); bubble.value = null; bubbleHover.value = false; localSpeech.value = ''; resumeSeed = true; taps.reset() }, {immediate:true,flush:'sync'})
+function resize() { play.cancel(); viewport.value = {width:window.innerWidth,height:window.innerHeight}; position.value = clampPetPosition(position.value,viewport.value) }
 function checkModal() { blocked.value = !!document.querySelector('[role="dialog"][aria-modal="true"]:not([data-usage-dialog]), dialog[open]') }
 function visibility() { hidden.value = document.hidden }
 async function poll() {
@@ -64,7 +75,7 @@ watch(() => chat.sending, (sending, wasSending) => { if (wasSending && !sending)
 watch(() => records.processingRecords.length, (count, previous) => { if (count < previous) poll() })
 function nextBubble() {
   clearTimeout(bubbleTimer)
-  if (paused.value || bubbleHover.value) return
+  if (paused.value || play.busy || bubbleHover.value) return
   showNextBubble()
 }
 function showNextBubble() {
@@ -87,37 +98,38 @@ function showBubbleDetail() {
 function showAppearance() { state.panelOpen = false; state.pickerOpen = true }
 function minimize() { state.panelOpen = false; state.pickerOpen = false; usage.setPreference({hidden:true}) }
 function routeTo(name) { router.push(PET_ROUTES[name]) }
-function interact() {
-  if (suppressClick) { suppressClick = false; return }
-  idleAt = Date.now(); touched.value++
-  interaction.value = ['shy','pout','success','blink'][(touched.value - 1) % 4]
-  localSpeech.value = ['收到，随时待命。','这次摸摸不消耗 Token。','想看开销，点「用量」。','账本也能从这里打开。'][(touched.value - 1) % 4]
-  clearTimeout(interactionTimer); clearTimeout(speechTimer)
+function say(text) {
+  localSpeech.value = text
+  clearTimeout(speechTimer)
+  speechTimer = setTimeout(() => { localSpeech.value = ''; if (!bubble.value) nextBubble() },4000)
+}
+function react(value) {
+  interaction.value = value; clearTimeout(interactionTimer)
   interactionTimer = setTimeout(() => { interaction.value = '' },950)
-  speechTimer = setTimeout(() => { localSpeech.value = '' },2800)
 }
-function pointerDown(event) {
-  if (event.button !== 0) return
-  drag = createPetDrag(position.value,{x:event.clientX,y:event.clientY})
-  suppressClick = false; idleAt = Date.now()
-  event.currentTarget.setPointerCapture(event.pointerId)
+function interact() {
+  if (!play.tap()) return
+  idleAt = Date.now(); touched.value++
+  const step = taps.tap(idleAt)
+  react(['shy','pout','success','blink'][step.recent ? 0 : step.index % 4])
+  clearTimeout(bubbleTimer); clearTimeout(speechTimer); localSpeech.value = ''; bubbleHover.value = false
+  if (step.recent && state.recent.length) {
+    bubble.value = {...state.recent[0],recalled:true}
+    bubbleTimer = setTimeout(nextBubble,6000)
+  } else {
+    bubble.value = null
+    say(petTip(character.value,step.index,step.recent ? 'empty':'tips'))
+  }
 }
-function pointerMove(event) {
-  if (!drag) return
-  const result = drag.move({x:event.clientX,y:event.clientY},viewport.value)
-  position.value = result.position; dragging.value = result.moved
-  if (result.moved) event.preventDefault()
-}
-function pointerEnd(event) {
-  if (!drag) return
-  const result = drag.finish()
-  suppressClick = !result.click || event.type === 'pointercancel'; dragging.value = false; drag = null
-  if (!result.click) usage.setPreference({position:position.value})
-  if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
-}
+watch(() => play.busy, busy => {
+  clearTimeout(bubbleTimer)
+  if (!busy && bubble.value) bubbleTimer = setTimeout(nextBubble,6000)
+  else if (!busy && !localSpeech.value) nextBubble()
+})
 function keyboardMove(event) {
   const delta = {ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key]
   if (!delta) return
+  play.cancel()
   event.preventDefault()
   const step = event.shiftKey ? 30 : 10
   position.value = clampPetPosition({x:position.value.x + delta[0]*step,y:position.value.y + delta[1]*step},viewport.value)
@@ -127,7 +139,7 @@ onMounted(() => {
   checkModal(); poll()
   pollingTimer = setInterval(poll,8000)
   activityTimer = setInterval(() => {
-    if (paused.value || active.value.length) return
+    if (paused.value || play.busy || active.value.length) return
     idleExpression.value = Date.now() - idleAt > 45000 ? 'sleep':'blink'
     clearTimeout(blinkTimer)
     if (idleExpression.value === 'blink') blinkTimer = setTimeout(() => { idleExpression.value = 'idle' },180)
@@ -144,9 +156,9 @@ onBeforeUnmount(() => {
 })
 </script>
 <template>
-  <div v-if="!state.preferences.hidden && !blocked" class="desktop-pet" :class="{'pet-dragging':dragging,'pet-left-edge':position.x < 340,'pet-top-edge':position.y < 250}" :style="{left:`${position.x}px`,top:`${position.y}px`}" :data-character="character" :data-expression="expression">
-    <div v-if="!paused && (bubble || localSpeech)" class="pet-bubble" @mouseenter="hoverBubble(true)" @mouseleave="hoverBubble(false)" @focusin="hoverBubble(true)" @focusout="hoverBubble(false)">
-      <button v-if="bubble" class="pet-bubble-content" @click="showBubbleDetail"><b>{{ bubble.label || sceneLabel(bubble.scene) }}{{ bubble.status === 'error' ? '未完成' : bubble.status === 'cancelled' ? '已取消' : '用量已记录' }}</b><span>{{ usageCaption(bubble) }}</span><small>查看本次明细</small></button><p v-else>{{ localSpeech }}</p>
+  <div v-if="!state.preferences.hidden && !blocked" class="desktop-pet" :class="{'pet-dragging':play.phase === 'dragging','pet-charging':play.phase === 'charging','pet-flying':play.phase === 'flying','pet-left-edge':position.x < 340,'pet-top-edge':position.y < 250}" :style="{left:`${position.x}px`,top:`${position.y}px`}" :data-character="character" :data-expression="expression" :data-play-phase="play.phase" :data-charge="play.charge.toFixed(2)" :data-impacts="play.impacts">
+    <div v-if="!paused && !play.busy && (bubble || localSpeech)" class="pet-bubble" @mouseenter="hoverBubble(true)" @mouseleave="hoverBubble(false)" @focusin="hoverBubble(true)" @focusout="hoverBubble(false)">
+      <button v-if="bubble" class="pet-bubble-content" @click="showBubbleDetail"><b>{{ bubble.recalled ? '最近一次 · ' : '' }}{{ bubble.label || sceneLabel(bubble.scene) }}{{ bubble.status === 'error' ? '未完成' : bubble.status === 'cancelled' ? '已取消' : bubble.status === 'running' ? '处理中' : '用量已记录' }}</b><span>{{ usageCaption(bubble) }}</span><small>查看本次明细</small></button><p v-else>{{ localSpeech }}</p>
       <button v-if="bubble" class="pet-bubble-dismiss" aria-label="关闭用量提示" @click="dismissBubble">×</button>
     </div>
     <div class="pet-toolbar" role="group" aria-label="桌宠操作">
@@ -156,7 +168,7 @@ onBeforeUnmount(() => {
       <button aria-label="模型设置" title="模型设置" @click="routeTo('models')"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h3m4 0h7M3 14h7m4 0h3" /><circle cx="8" cy="6" r="2" /><circle cx="12" cy="14" r="2" /></svg></button>
       <button aria-label="收起" title="收起" @click="minimize"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7 5 5 5-5M5 16h10" /></svg></button>
     </div>
-    <button class="pet-body" :aria-label="`与 ${pet.name} 互动；拖动或方向键调整位置`" @pointerdown="pointerDown" @pointermove="pointerMove" @pointerup="pointerEnd" @pointercancel="pointerEnd" @click="interact" @keydown="keyboardMove"><span :key="touched" class="pet-character" :class="{'pet-touched':touched > 0}"><PetSprite :character="character" :expression="expression" /></span></button>
+    <button class="pet-body" :aria-label="`与 ${pet.name} 互动；点击回看用量，连点有小提示，长按弹射；拖动或方向键调整位置`" @pointerdown="play.pointerDown" @pointermove="play.pointerMove" @pointerup="play.pointerEnd" @pointercancel="play.pointerEnd" @lostpointercapture="play.phase === 'charging' || play.phase === 'pressing' ? play.cancel() : null" @contextmenu.prevent @click="interact" @keydown="keyboardMove"><span class="pet-play-shape" :style="play.shapeStyle"><span :key="touched" class="pet-character" :class="{'pet-touched':touched > 0}"><PetSprite :character="character" :expression="expression" /></span></span></button>
     <span class="pet-ground" aria-hidden="true" /><span class="pet-name">{{ pet.name }}<i :class="{'is-active':active.length}" /></span><span class="pet-activity" :title="state.pollError || activityLabel">{{ activityLabel }}</span>
   </div>
   <PetUsagePanel v-if="state.panelOpen && !blocked" :placement="placement" />
