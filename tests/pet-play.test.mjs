@@ -49,13 +49,13 @@ test('drag and pointer cancellation never launch; a charged release launches and
   assert.equal(cancelled.end().launch, false)
 })
 
-test('flight follows curved segments, accelerates out of release and slows down before landing', () => {
+test('flight accelerates and slows using timing only; it cannot steer in mid-air', () => {
   const flight = play.createPetFlight({ x: 500, y: 400 }, { width: 1440, height: 1000 }, () => .25)
   const p = ms => flight.sample(ms).position
   const distance = (a, b) => Math.hypot(a.x-b.x, a.y-b.y)
   assert.ok(distance(p(20),p(40)) > distance(p(0),p(20)) * 1.5, 'release must accelerate instead of moving linearly')
   const a = p(100), b = p(200), c = p(300)
-  assert.ok(Math.abs((b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x)) > 50, 'flight must bend, not merely ease along a straight chord')
+  assert.ok(Math.abs((b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x)) < .001, 'fly in one direction until actually hitting a wall; apply Bezier to timing only')
   assert.ok(distance(p(flight.duration-80),p(flight.duration-40)) < distance(p(500),p(540)) * .1)
 })
 
@@ -66,8 +66,8 @@ test('flight hits multiple walls, stays on screen, decelerates to a random targe
     let impacts = 0
     for (let t = 0; t <= a.duration; t += 16) {
       const state = a.sample(t)
-      assert.ok(state.position.x >= 12 && state.position.x <= viewport.width - 144)
-      assert.ok(state.position.y >= 12 && state.position.y <= viewport.height - 184)
+      assert.ok(state.position.x >= 0 && state.position.x <= viewport.width - 132)
+      assert.ok(state.position.y >= 0 && state.position.y <= viewport.height - 132)
       impacts = Math.max(impacts, state.impacts)
     }
     const final = a.sample(a.duration + 1000)
@@ -77,5 +77,41 @@ test('flight hits multiple walls, stays on screen, decelerates to a random targe
     assert.deepEqual(final.position, a.target)
     const b = play.createPetFlight({ x: 120, y: 200 }, viewport, () => .75)
     assert.notDeepEqual(b.target, a.target)
+  }
+})
+
+test('every bounce touches a real viewport edge and reflects only its normal velocity', () => {
+  const viewport = {width:1440,height:1000}
+  const footprint = {left:8,top:5,right:124,bottom:128}
+  const flight = play.createPetFlight({x:500,y:400},viewport,()=>.25,footprint)
+  assert.ok(Array.isArray(flight.contacts),'flight must expose exact contacts for rendering before reflection')
+  assert.ok(flight.contacts.length >= 3)
+  for (const contact of flight.contacts) {
+    const at = flight.sample(contact.time).position
+    const before = flight.sample(contact.time-.001).position, after = flight.sample(contact.time+.001).position
+    const edgeX = Math.min(Math.abs(at.x+footprint.left),Math.abs(at.x+footprint.right-viewport.width))
+    const edgeY = Math.min(Math.abs(at.y+footprint.top),Math.abs(at.y+footprint.bottom-viewport.height))
+    assert.ok(Math.min(edgeX,edgeY)<.001,'visible artwork must touch the viewport, not a padded pet container')
+    if (edgeX < .001) {
+      assert.ok((at.x-before.x)*(after.x-at.x)<0,'horizontal velocity must reflect on a side wall')
+      assert.ok((at.y-before.y)*(after.y-at.y)>0,'tangent velocity must retain its direction')
+    } else {
+      assert.ok((at.y-before.y)*(after.y-at.y)<0,'vertical velocity must reflect on top/bottom wall')
+      assert.ok((at.x-before.x)*(after.x-at.x)>0,'tangent velocity must retain its direction')
+    }
+  }
+})
+
+test('random stops stay on the reflected route and inside the resting area without a final snap', () => {
+  for(const viewport of [{width:900,height:600},{width:1440,height:1000},{width:1100,height:350},{width:900,height:220}]) {
+    let seed = 17
+    const random = () => { seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296 }
+    for(let i=0;i<30;i++) {
+      const flight=play.createPetFlight({x:300,y:100},viewport,random)
+      assert.ok(flight.target.x>=12 && flight.target.x<=viewport.width-144)
+      assert.ok(flight.target.y>=12 && flight.target.y<=Math.max(12,viewport.height-184))
+      const near=flight.sample(flight.duration-.01).position
+      assert.ok(Math.hypot(near.x-flight.target.x,near.y-flight.target.y)<.01,'decelerate along the original route; never teleport to a random endpoint')
+    }
   }
 })

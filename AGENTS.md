@@ -16,6 +16,12 @@ Vue 前端通过 Java 后端的 REST API 提供桌面和移动端界面。
 | 蚀刻章成图的英文逐枚对应目录名称，不能整套统一写成品牌名。 | `tests/achievement-sets.test.mjs` 检查目录英文唯一性和图集完整性；成图文字必须按 `docs/achievement-art-manifest.json` 人工逐套核对，并附实际界面截图。目录测试不代替成图文字校对。 |
 | 成就页筛选默认收起；详情采用紧凑档案与分段显影，避免大章面瞬间弹出。 | 浏览器验证初始隐藏、展开/收起保留条件，以及桌面、手机、矮屏详情和打开动画；截图保存在 `.verify/achievement-geometry/`。 |
 
+## 桌宠碰撞维护
+
+| 规则 | 由什么检查 |
+| --- | --- |
+| 弹射必须让可见立绘触达真实窗口边缘后再反射，缓动只改变速度；不能用随机中途控制点或带菜单留白的容器代替碰撞。 | `tests/pet-play.test.mjs` 检查直线飞行、法向反射和无跳点落地；`tests/browser/pet-play.mjs` 从实际 PNG 像素核对八角色轮廓，并逐帧检查每次反弹贴边，保存真实接触帧截图。 |
+
 ## 文档维护契约
 
 - **单一来源**：跨端状态写 B 仓 `docs/PROGRESS.md`；本仓启动/构建写 `README.md`；界面规范写 `docs/ui-redesign.md`；记录流程写 `docs/record-workflow.md`；成就素材写 `docs/achievement-*.md`。

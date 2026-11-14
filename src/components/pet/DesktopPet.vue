@@ -11,6 +11,7 @@ import { clampPetPosition, PET_ROUTES, sceneLabel, usageCaption } from '@/utils/
 import { usePetPlay } from '@/composables/usePetPlay'
 import { createPetTapSequence } from '@/utils/petPlay'
 import { petTip } from '@/utils/petPersonality'
+import { PET_FOOTPRINTS } from '@/utils/petFootprints'
 import { IS_DEMO_PREVIEW } from '@/preview/mode'
 import PetSprite from './PetSprite.vue'
 import PetUsagePanel from './PetUsagePanel.vue'
@@ -25,7 +26,8 @@ const position = ref({x:window.innerWidth - 175,y:window.innerHeight - 215})
 const blocked = ref(false), hidden = ref(document.hidden), touched = ref(0), interaction = ref(''), idleExpression = ref('idle'), bubble = ref(null), bubbleHover = ref(false), localSpeech = ref('')
 const active = computed(() => state.recent.filter(task => task.status === 'running'))
 const focusedTask = computed(() => active.value.find(task => ['chat','planning','record_analysis'].includes(task.scene)) || active.value[0] || state.recent[0] || {model:settings.settings.ai_model,provider:settings.settings.ai_provider})
-const character = computed(() => resolvePet(focusedTask.value,state.preferences.character))
+const flightCharacter = ref(null)
+const character = computed(() => flightCharacter.value || resolvePet(focusedTask.value,state.preferences.character))
 const pet = computed(() => PETS.find(item => item.id === character.value))
 const offline = computed(() => hidden.value || state.preferences.hidden)
 const paused = computed(() => offline.value || blocked.value || state.panelOpen || state.pickerOpen)
@@ -38,11 +40,11 @@ const placement = computed(() => {
 })
 const taps = createPetTapSequence()
 const play = usePetPlay({
-  position, viewport, disabled:paused, owner:() => [auth.user?.id,auth.token],
+  position, viewport, disabled:paused, owner:() => [auth.user?.id,auth.token], footprint:() => PET_FOOTPRINTS[character.value],
   persist:position => usage.setPreference({position}),
-  onCharge() { clearTimeout(bubbleTimer); clearTimeout(interactionTimer); bubble.value = null; localSpeech.value = ''; interaction.value = 'pout'; taps.reset() },
-  onLand() { idleAt = Date.now(); touched.value++; say(petTip(character.value,0,'landed')); react('dizzy',2200) },
-  onCancel() { interaction.value = '' },
+  onCharge() { flightCharacter.value = character.value; clearTimeout(bubbleTimer); clearTimeout(interactionTimer); bubble.value = null; localSpeech.value = ''; interaction.value = 'pout'; taps.reset() },
+  onLand() { idleAt = Date.now(); touched.value++; say(petTip(character.value,0,'landed')); react('dizzy',2200); flightCharacter.value = null },
+  onCancel() { interaction.value = ''; flightCharacter.value = null },
 })
 let idleAt = Date.now(), interactionTimer, speechTimer, bubbleTimer, blinkTimer, pollingTimer, activityTimer, observer, resumeSeed = true, alive = true
 function resetPosition() {

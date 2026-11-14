@@ -3,9 +3,8 @@ import { createPetDrag } from '@/utils/aiUsage'
 import { createPetFlight, createPetPress } from '@/utils/petPlay'
 import { createPetSound } from '@/utils/petSound'
 
-export function usePetPlay({ position, viewport, disabled, owner, persist, onCharge, onLand, onCancel }) {
-  const phase = ref('idle'), charge = ref(0), angle = ref(0), impacts = ref(0)
-  const stretch = ref(0), impact = ref(0)
+export function usePetPlay({ position, viewport, disabled, owner, footprint, persist, onCharge, onLand, onCancel }) {
+  const phase = ref('idle'), charge = ref(0), impacts = ref(0)
   const busy = computed(() => ['charging', 'flying'].includes(phase.value))
   const sound = createPetSound()
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -18,30 +17,37 @@ export function usePetPlay({ position, viewport, disabled, owner, persist, onCha
     cancelAnimationFrame(frame); frame = 0
     press?.cancel(); press = null; drag = null
     releaseCapture(); sound.silence()
-    phase.value = 'idle'; charge.value = 0; angle.value = 0; impacts.value = 0
-    stretch.value = 0; impact.value = 0
+    phase.value = 'idle'; charge.value = 0; impacts.value = 0
     suppressUntil = performance.now() + 150
     onCancel?.()
   }
   function land() {
-    phase.value = 'idle'; charge.value = 0; angle.value = 0; stretch.value = 0; impact.value = 0
+    phase.value = 'idle'; charge.value = 0
     persist({ ...position.value }); onLand?.()
   }
   function launch(now) {
     phase.value = 'flying'; charge.value = 0; press = null; drag = null
     suppressUntil = now + 500; releaseCapture(); sound.silence(); sound.play('launch')
-    const flight = createPetFlight(position.value, viewport.value)
+    const flight = createPetFlight(position.value, viewport.value, Math.random, footprint?.())
     if (reduced.matches) {
       // Reduced-motion users keep the surprise, without a full-screen tumble.
       position.value = flight.target; land(); return
     }
-    let impactUntil = 0
+    let clockOffset = 0, contactIndex = 0
     const tick = time => {
-      const sample = flight.sample(time - now)
-      position.value = sample.position; angle.value = sample.angle
-      stretch.value = Math.max(0, 1 - (time - now) / 180)
-      if (sample.impacts > impacts.value) { sound.play('bounce'); impactUntil = time + 90 }
-      impact.value = Math.max(0, (impactUntil - time) / 90)
+      let elapsed = time - now - clockOffset
+      const contact = flight.contacts[contactIndex]
+      // Render an exact edge contact for a frame even when RAF skips over its
+      // timestamp. Reflect on the following frame; never play a mid-air impact.
+      if (contact && elapsed >= contact.time) {
+        clockOffset += elapsed - contact.time
+        elapsed = contact.time
+        contactIndex++
+      }
+      const sample = flight.sample(elapsed)
+      if (contact && elapsed === contact.time) sample.position = contact.position
+      position.value = sample.position
+      if (sample.impacts > impacts.value) sound.play('bounce')
       impacts.value = sample.impacts
       if (sample.finished) { frame = 0; land() }
       else frame = requestAnimationFrame(tick)
@@ -108,6 +114,6 @@ export function usePetPlay({ position, viewport, disabled, owner, persist, onCha
   })
   const shapeStyle = computed(() => ({ transform: phase.value === 'charging'
     ? `scale(${1 + charge.value * (reduced.matches ? .06 : .18)},${1 - charge.value * (reduced.matches ? .15 : .76)})`
-    : phase.value === 'flying' ? `rotate(${((angle.value + 180) % 360 + 360) % 360 - 180}deg) scale(${.82 + impact.value * .12 - stretch.value * .12},${.82 - impact.value * .14 + stretch.value * .4})` : undefined }))
+    : phase.value === 'flying' ? 'none' : undefined }))
   return reactive({ phase, charge, busy, impacts, shapeStyle, pointerDown, pointerMove, pointerEnd, tap, cancel })
 }

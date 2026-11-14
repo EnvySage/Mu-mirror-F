@@ -17,6 +17,16 @@ await context.addInitScript(() => {
   localStorage.setItem('mirror_user', JSON.stringify({ id: 'play-account', username: '弹射测试' }))
   localStorage.setItem('mirror.presentation-mode', 'desktop')
   window.petAudioEvents = []
+  const nextFrame = window.requestAnimationFrame.bind(window)
+  window.heldPetFrames = []
+  window.requestAnimationFrame = callback => nextFrame(time => {
+    if (window.freezePetWallFrame) window.heldPetFrames.push(callback)
+    else callback(time)
+  })
+  window.resumePetWallFrame = () => {
+    window.freezePetWallFrame = false
+    for (const callback of window.heldPetFrames.splice(0)) nextFrame(callback)
+  }
   const NativeAudio = window.AudioContext
   window.AudioContext = class extends NativeAudio {
     createOscillator() {
@@ -83,7 +93,7 @@ try {
   await page.waitForTimeout(1500)
   assert.equal(await pet.getAttribute('data-play-phase'),'charging','sound and charge continue until release')
   await page.evaluate(() => {
-    window.flightSamples = []
+    window.flightSamples = []; window.petWallHits = []
     const capture = () => {
       const pet = document.querySelector('.desktop-pet')
       if (!pet) return
@@ -92,13 +102,51 @@ try {
       if (['charging','flying'].includes(pet.dataset.playPhase)) requestAnimationFrame(capture)
     }; capture()
   })
+  const footprint = await page.evaluate(async () => {
+    const id = document.querySelector('.desktop-pet').dataset.character
+    async function measure(id) {
+    const img = new Image(); img.src = `/pets/${id}-reactions.png`; await img.decode()
+    const size = img.width/2, canvas = document.createElement('canvas'); canvas.width = size; canvas.height = size
+    const ctx = canvas.getContext('2d'); ctx.drawImage(img,size,size,size,size,0,0,size,size)
+    const pixels = ctx.getImageData(0,0,size,size).data
+    let left=size,top=size,right=0,bottom=0
+    for(let y=0;y<size;y++) for(let x=0;x<size;x++) if(pixels[(y*size+x)*4+3]>=16) {
+      left=Math.min(left,x);right=Math.max(right,x+1);top=Math.min(top,y);bottom=Math.max(bottom,y+1)
+    }
+    return {left:left*132/size,top:top*132/size,right:right*132/size,bottom:bottom*132/size}
+    }
+    const {PET_FOOTPRINTS} = await import('/src/utils/petFootprints.js')
+    for(const [character,expected] of Object.entries(PET_FOOTPRINTS)) {
+      const actual = await measure(character)
+      for(const key of ['left','top','right','bottom']) if(Math.abs(actual[key]-expected[key])>.000001) throw Error(`Re-measure ${character} artwork bounds before changing collision physics`)
+    }
+    const footprint = await measure(id)
+    window.petFlightFootprint = footprint
+    let last = 0
+    window.petWallObserver = new MutationObserver(() => {
+      const pet = document.querySelector('.desktop-pet')
+      if (pet?.dataset.playPhase !== 'flying' || +pet.dataset.impacts <= last) return
+      last = +pet.dataset.impacts
+      const box = pet.querySelector('.pet-sprite').getBoundingClientRect()
+      window.petWallHits.push({left:box.x+footprint.left,top:box.y+footprint.top,right:box.x+footprint.right,bottom:box.y+footprint.bottom})
+      if(window.petWallHits.length===1) window.freezePetWallFrame = true
+    })
+    window.petWallObserver.observe(document.querySelector('.desktop-pet'),{attributes:true})
+    return footprint
+  })
   await page.mouse.up()
   await page.waitForFunction(() => document.querySelector('.desktop-pet')?.dataset.playPhase === 'flying')
+  await page.waitForFunction(() => window.freezePetWallFrame === true,null,{polling:50})
+  await page.screenshot({path:out+'/exact-wall-contact.png'})
+  await page.evaluate(() => window.resumePetWallFrame())
   await page.screenshot({ path: out + '/flying.png' }); await idle()
   const samples = await page.evaluate(() => window.flightSamples)
   assert.ok(samples.length > 25)
   assert.ok(Math.max(...samples.map(s => s.impacts)) >= 3)
-  assert.ok(samples.every(s => s.x >= 11.9 && s.x <= 1296.1 && s.y >= 11.9 && s.y <= 816.1))
+  assert.ok(samples.every(s => s.x+footprint.left >= -.1 && s.x+footprint.right <= 1440.1 && s.y+footprint.top >= -.1 && s.y+footprint.bottom <= 1000.1))
+  const wallHits = await page.evaluate(() => {window.petWallObserver.disconnect();return window.petWallHits})
+  assert.ok(wallHits.length >= 3,'actual rendered frames must show contacts')
+  for(const hit of wallHits) assert.ok(Math.min(Math.abs(hit.left),Math.abs(hit.top),Math.abs(hit.right-1440),Math.abs(hit.bottom-1000))<.1,'each rebound must visibly touch an actual viewport wall')
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('mirror.pet.preferences.play-account')).position)
   const landed = await pet.boundingBox()
   assert.ok(Math.abs(saved.x - landed.x) < 1 && Math.abs(saved.y - landed.y) < 1)
@@ -161,7 +209,7 @@ try {
   const small = await pet.boundingBox()
   assert.ok(small.x >= 12 && small.x + small.width <= 1000 && small.y + small.height <= 650)
   assert.deepEqual(errors, []); assert.deepEqual(writes, [])
-  const result = { passed: true, recentRecall: true, personalityVoices: 8, borderless:true, releaseOnlyLaunch:true, overheatedThenDizzy:true, chargeTransform: squash, flightFrames: samples.length, impacts: Math.max(...samples.map(s => s.impacts)), persistedLanding: true, dragCancellation: true, modalCancellation: true, escapeCancellation: true, blurCancellation: true, accountCancellation: true, reducedMotion: true, audio, acceleratingChargeTones: chargeAudio.length, modelRequests: 0, pageErrors: errors }
+  const result = { passed: true, recentRecall: true, personalityVoices: 8, borderless:true, releaseOnlyLaunch:true, overheatedThenDizzy:true, chargeTransform: squash, flightFrames: samples.length, impacts: Math.max(...samples.map(s => s.impacts)), visibleFootprint:footprint,exactWallContacts:wallHits, persistedLanding: true, dragCancellation: true, modalCancellation: true, escapeCancellation: true, blurCancellation: true, accountCancellation: true, reducedMotion: true, audio, acceleratingChargeTones: chargeAudio.length, modelRequests: 0, pageErrors: errors }
   await writeFile(out + '/result.json', JSON.stringify(result, null, 2)); console.log(JSON.stringify(result))
 } catch (error) { await page.screenshot({ path: out + '/failure.png' }).catch(() => {}); throw error }
 finally { await browser.close() }

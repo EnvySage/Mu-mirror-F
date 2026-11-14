@@ -36,7 +36,7 @@ CSS 按 `background-size: 400% 200%` 使用整图，不依赖临时截图或服�
 | 2 | overheated | 整脸红温、怒气符号和蒸汽，持续按压 |
 | 3 | dizzy | 蚊香眼、吐舌/无力嘴及星星，飞行和落地短暂晕倒 |
 
-这四种表情是实际绘制的素材，压扁/伸展/旋转仍由本地动画完成。提示词及八组输入输出列表见 [REACTION-PROMPTS.md](../public/pets/REACTION-PROMPTS.md)，尺寸、哈希和帧序见 [reactions-manifest.json](../public/pets/reactions-manifest.json)。运行时选择在 `petCatalog.js`，PNG/哈希/映射完整性由 `tests/pet-reactions.test.mjs` 检查。
+这四种表情是实际绘制的素材，压扁/伸展/旋转仍由本地动画完成。提示词及八组输入输出列表见 [REACTION-PROMPTS.md](../public/pets/REACTION-PROMPTS.md)，尺寸、哈希和帧序见 [reactions-manifest.json](../public/pets/reactions-manifest.json)。运行时选择在 `petCatalog.js`，PNG/哈希/映射完整性由 `tests/pet-reactions.test.mjs` 检查。`src/utils/petFootprints.js` 保存各角色晕倒帧在 132px 下 Alpha≥16 的实际可见范围，供真实窗口碰撞使用；更新图集后必须重测该范围，`tests/browser/pet-play.mjs` 会从八套 PNG 实际像素独立计算并核对，再验证每次反弹确实贴边。
 
 八套已逐图原生查看，另在浏览器核对全部 32 帧的小尺寸效果和透明角像素。总览 `.verify/pet-play/reaction-gallery.png`，实际红温/落地截图及 JSON 在 `.verify/pet-play/`，交互回归入口为 `tests/browser/pet-play.mjs`。
 

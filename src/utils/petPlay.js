@@ -32,65 +32,64 @@ export function createPetPress(pointer, start) {
   }
 }
 
-function cubic(a, b, c, d, t) {
-  const u = 1 - t
-  return { x: u*u*u*a.x + 3*u*u*t*b.x + 3*u*t*t*c.x + t*t*t*d.x,
-    y: u*u*u*a.y + 3*u*u*t*b.y + 3*u*t*t*c.y + t*t*t*d.y }
-}
-
-// Wall contacts and every control point stay in the viewport's convex bounds.
-// Arc-length sampling keeps acceleration independent of segment length/curvature.
-export function createPetFlight(origin, viewport, random = Math.random) {
-  const start = clampPetPosition(origin, viewport)
-  const bounds = clampPetPosition({ x: Infinity, y: Infinity }, viewport)
-  const spanX = Math.max(1, bounds.x - 12), spanY = Math.max(1, bounds.y - 12)
-  const clamp = point => clampPetPosition(point, viewport)
-  const duration = 3400 + random() * 500
-  const target = { x: 12 + random() * spanX, y: 12 + random() * spanY }
-  const normals = [{x:1,y:0},{x:0,y:1},{x:-1,y:0},{x:0,y:-1}]
-  const firstWall = Math.floor(random() * 4)
-  const stops = [{ ...start, wall: null }]
-  for (let i = 0; i < 5; i++) {
-    const wall = (firstWall + i * 3) % 4, fraction = .15 + random() * .7
-    stops.push({ wall, x: wall === 0 ? 12 : wall === 2 ? bounds.x : 12 + spanX * fraction,
-      y: wall === 1 ? 12 : wall === 3 ? bounds.y : 12 + spanY * fraction })
-  }
-  stops.push({ ...target, wall: null })
-  const samples = [{position:start,distance:0}], contacts = []
-  let distance = 0
-  const inward = point => {
-    const n = normals[point.wall]
-    return clamp({x:point.x + n.x * spanX * (.2 + random() * .2) + n.y * spanX * (random() - .5) * .3,
-      y:point.y + n.y * spanY * (.2 + random() * .2) + n.x * spanY * (random() - .5) * .3})
-  }
-  for (let i = 1; i < stops.length; i++) {
-    const a = stops[i-1], d = stops[i], dx = d.x-a.x, dy = d.y-a.y
-    const bend = (random() < .5 ? -1 : 1) * (.25 + random() * .25)
-    const b = a.wall === null ? clamp({x:a.x+dx*.25-dy*bend,y:a.y+dy*.25+dx*bend}) : inward(a)
-    const c = d.wall === null ? { ...target } : inward(d)
-    for (let j = 1; j <= 48; j++) {
-      const point = cubic(a,b,c,d,j/48), previous = samples.at(-1).position
-      distance += Math.hypot(point.x-previous.x, point.y-previous.y)
-      samples.push({position:point,distance})
+// Easing controls speed, never steering. Each leg keeps its heading until the
+// visible sprite actually touches a viewport wall. No random mid-air waypoints.
+export function createPetFlight(origin, viewport, random = Math.random, footprint = {left:0,top:0,right:132,bottom:132}) {
+  const start = clampPetPosition(origin,viewport)
+  const wall = {left:-footprint.left,right:viewport.width-footprint.right,top:-footprint.top,bottom:viewport.height-footprint.bottom}
+  const rest = {left:12,right:Math.max(12,viewport.width-144),top:12,bottom:Math.max(12,viewport.height-184)}
+  const duration = 3400 + random()*500, heading = .35 + random()*.85
+  let direction = {x:Math.cos(heading)*(random()<.5?-1:1),y:Math.sin(heading)*(random()<.5?-1:1)}
+  const minimumHits = 4 + Math.floor(random()*3)
+  const legs = [], contacts = []
+  let position = {...start}, distance = 0
+  function restingInterval(point,vector,limit) {
+    let enter = 0, exit = limit
+    for (const [axis,min,max] of [['x',rest.left,rest.right],['y',rest.top,rest.bottom]]) {
+      const a = (min-point[axis])/vector[axis], b = (max-point[axis])/vector[axis]
+      enter = Math.max(enter,Math.min(a,b)); exit = Math.min(exit,Math.max(a,b))
     }
-    if (d.wall !== null) contacts.push(distance)
+    return exit >= enter ? [enter,exit] : null
   }
+  for (let i=0;i<40;i++) {
+    const dx = ((direction.x>0?wall.right:wall.left)-position.x)/direction.x
+    const dy = ((direction.y>0?wall.bottom:wall.top)-position.y)/direction.y
+    let length = Math.max(0,Math.min(dx,dy)), finish = false
+    if (contacts.length >= minimumHits) {
+      const interval = restingInterval(position,direction,length)
+      if (interval) { length = interval[0]+(interval[1]-interval[0])*(.2+random()*.6); finish = true }
+    }
+    const next = {x:position.x+direction.x*length,y:position.y+direction.y*length}
+    const axes = []
+    if (!finish) {
+      if (Math.abs(dx-length)<.000001) { next.x=direction.x>0?wall.right:wall.left; axes.push('x') }
+      if (Math.abs(dy-length)<.000001) { next.y=direction.y>0?wall.bottom:wall.top; axes.push('y') }
+    }
+    legs.push({from:{...position},to:next,fromDistance:distance,toDistance:distance+length})
+    distance += length; position = next
+    if (finish) break
+    contacts.push({distance,position:{...position},axes})
+    direction = {x:axes.includes('x')?-direction.x:direction.x,y:axes.includes('y')?-direction.y:direction.y}
+  }
+  const target = {...position}
   function progress(t) {
-    const ramp = .12, area = ramp/2 + (1-ramp)/3
-    return t < ramp ? t*t/(2*ramp*area)
-      : (ramp/2+(1-ramp)/3*(1-((1-t)/(1-ramp))**3))/area
+    const ramp=.12, area=ramp/2+(1-ramp)/3
+    return t<ramp?t*t/(2*ramp*area):(ramp/2+(1-ramp)/3*(1-((1-t)/(1-ramp))**3))/area
+  }
+  for (const contact of contacts) {
+    let low=0,high=1
+    for (let i=0;i<50;i++) {const mid=(low+high)/2;if(progress(mid)*distance<contact.distance)low=mid;else high=mid}
+    contact.time=(low+high)/2*duration
   }
   return {
-    duration, target,
+    duration,target,contacts,
     sample(ms) {
-      if (ms >= duration) return { position:{...target}, angle:0, impacts:contacts.length, finished:true }
-      const fraction = progress(Math.max(0,ms)/duration), travelled = fraction * distance
-      let low = 1, high = samples.length-1
-      while (low < high) { const mid = (low+high)>>1; if (samples[mid].distance < travelled) low = mid+1; else high = mid }
-      const a = samples[low-1], b = samples[low], mix = (travelled-a.distance)/Math.max(.000001,b.distance-a.distance)
-      return { position:clamp({x:a.position.x+(b.position.x-a.position.x)*mix,y:a.position.y+(b.position.y-a.position.y)*mix}),
-        angle:fraction*1080+Math.sin(fraction*Math.PI)*20,
-        impacts:contacts.filter(at=>at<=travelled).length, finished:false }
+      if(ms>=duration)return {position:{...target},angle:0,impacts:contacts.length,finished:true}
+      const travelled=progress(Math.max(0,ms)/duration)*distance
+      const leg=legs.find(leg=>leg.toDistance>=travelled)||legs.at(-1)
+      const mix=(travelled-leg.fromDistance)/Math.max(.000001,leg.toDistance-leg.fromDistance)
+      return {position:{x:leg.from.x+(leg.to.x-leg.from.x)*mix,y:leg.from.y+(leg.to.y-leg.from.y)*mix},
+        angle:0,impacts:contacts.filter(at=>at.distance<=travelled+.0000001).length,finished:false}
     },
   }
 }
