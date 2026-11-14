@@ -24,7 +24,8 @@ const active = computed(() => state.recent.filter(task => task.status === 'runni
 const focusedTask = computed(() => active.value.find(task => ['chat','planning','record_analysis'].includes(task.scene)) || active.value[0] || state.recent[0] || {model:settings.settings.ai_model,provider:settings.settings.ai_provider})
 const character = computed(() => resolvePet(focusedTask.value,state.preferences.character))
 const pet = computed(() => PETS.find(item => item.id === character.value))
-const paused = computed(() => hidden.value || blocked.value || state.panelOpen || state.pickerOpen || state.preferences.hidden)
+const offline = computed(() => hidden.value || state.preferences.hidden)
+const paused = computed(() => offline.value || blocked.value || state.panelOpen || state.pickerOpen)
 const expression = computed(() => interaction.value || (active.value.length ? 'thinking' : bubble.value ? ['error','cancelled'].includes(bubble.value.status) ? 'sad' : 'success' : idleExpression.value))
 const activityLabel = computed(() => state.pollError ? '用量暂未连接' : active.value.length ? `正在处理 ${active.value.length} 项` : state.preferences.character === 'auto' ? '跟随模型' : '固定搭档')
 const placement = computed(() => {
@@ -36,7 +37,7 @@ let drag = null, suppressClick = false, idleAt = Date.now(), interactionTimer, s
 function resetPosition() {
   position.value = clampPetPosition(state.preferences.position || {x:viewport.value.width - 175,y:viewport.value.height - 215},viewport.value)
 }
-watch(() => auth.user?.id, () => { resetPosition(); bubble.value = null; localSpeech.value = ''; resumeSeed = true }, {immediate:true})
+watch(() => auth.user?.id, () => { resetPosition(); clearTimeout(bubbleTimer); bubble.value = null; bubbleHover.value = false; localSpeech.value = ''; resumeSeed = true }, {immediate:true,flush:'sync'})
 function resize() { viewport.value = {width:window.innerWidth,height:window.innerHeight}; position.value = clampPetPosition(position.value,viewport.value) }
 function checkModal() { blocked.value = !!document.querySelector('[role="dialog"][aria-modal="true"]:not([data-usage-dialog]), dialog[open]') }
 function visibility() { hidden.value = document.hidden }
@@ -47,10 +48,17 @@ async function poll() {
   const claim = callback => navigator.locks?.request ? navigator.locks.request(`mirror-pet-${auth.user?.id}`, callback) : callback()
   await usage.poll({seed,claim})
 }
+watch(offline, next => {
+  if (!next) return
+  resumeSeed = true; usage.suspend(); bubble.value = null; localSpeech.value = ''
+}, {flush:'sync'})
 watch(paused, next => {
-  clearTimeout(bubbleTimer); bubble.value = null
-  if (next) { resumeSeed = true; usage.suspend() }
-  else { resumeSeed = true; poll() }
+  clearTimeout(bubbleTimer); bubbleHover.value = false
+  if (!next) {
+    if (bubble.value) bubbleTimer = setTimeout(nextBubble,6000)
+    else nextBubble()
+    poll()
+  }
 })
 watch(() => chat.sending, (sending, wasSending) => { if (wasSending && !sending) poll() })
 watch(() => records.processingRecords.length, (count, previous) => { if (count < previous) poll() })
@@ -71,6 +79,11 @@ function dismissBubble() {
 watch(() => state.notifications.length, () => { if (!bubble.value) nextBubble() })
 function hoverBubble(value) { bubbleHover.value = value; clearTimeout(bubbleTimer); if (!value && bubble.value) bubbleTimer = setTimeout(nextBubble,6000) }
 function showUsage() { bubble.value = null; usage.openPanel() }
+function showBubbleDetail() {
+  const id = bubble.value?.id
+  if (!id) return
+  clearTimeout(bubbleTimer); bubble.value = null; usage.openDetail(id)
+}
 function showAppearance() { state.panelOpen = false; state.pickerOpen = true }
 function minimize() { state.panelOpen = false; state.pickerOpen = false; usage.setPreference({hidden:true}) }
 function routeTo(name) { router.push(PET_ROUTES[name]) }
@@ -133,7 +146,7 @@ onBeforeUnmount(() => {
 <template>
   <div v-if="!state.preferences.hidden && !blocked" class="desktop-pet" :class="{'pet-dragging':dragging,'pet-left-edge':position.x < 300,'pet-top-edge':position.y < 250}" :style="{left:`${position.x}px`,top:`${position.y}px`}" :data-character="character" :data-expression="expression">
     <div v-if="!paused && (bubble || localSpeech)" class="pet-bubble" @mouseenter="hoverBubble(true)" @mouseleave="hoverBubble(false)" @focusin="hoverBubble(true)" @focusout="hoverBubble(false)">
-      <button v-if="bubble" class="pet-bubble-content" @click="usage.openDetail(bubble.id)"><b>{{ bubble.label || sceneLabel(bubble.scene) }}{{ bubble.status === 'error' ? '未完成' : bubble.status === 'cancelled' ? '已取消' : '用量已记录' }}</b><span>{{ usageCaption(bubble) }}</span><small>查看本次明细</small></button><p v-else>{{ localSpeech }}</p>
+      <button v-if="bubble" class="pet-bubble-content" @click="showBubbleDetail"><b>{{ bubble.label || sceneLabel(bubble.scene) }}{{ bubble.status === 'error' ? '未完成' : bubble.status === 'cancelled' ? '已取消' : '用量已记录' }}</b><span>{{ usageCaption(bubble) }}</span><small>查看本次明细</small></button><p v-else>{{ localSpeech }}</p>
       <button v-if="bubble" class="pet-bubble-dismiss" aria-label="关闭用量提示" @click="dismissBubble">×</button>
     </div>
     <div class="pet-toolbar" role="group" aria-label="桌宠操作"><div><button @click="showUsage">用量</button><button @click="showAppearance">换角色</button><button @click="minimize">收起</button></div><div><button @click="routeTo('ledger')">账本 <span aria-hidden="true">↗</span></button><button @click="routeTo('models')">模型设置 <span aria-hidden="true">↗</span></button></div></div>

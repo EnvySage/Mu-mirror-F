@@ -6,7 +6,7 @@ const defaults = () => ({ character:'auto', hidden:false, position:null })
 export function createAiUsageState({ api, read = () => null, write = () => {} }) {
   const data = reactive({ summary:null, liveSummary:null, tasks:[], recent:[], nextCursor:null, detail:null, error:'', detailError:'', pollError:'', loading:false, moreLoading:false, detailLoading:false, panelOpen:false, pickerOpen:false, notifications:[], preferences:defaults(), filters:{period:'today',from:'',to:'',scene:'',provider:'',model:''}, updatedAt:null })
   const tracker = createCompletionTracker({read,write})
-  let account = null, epoch = 0, panelGeneration = 0, detailGeneration = 0, pollPending = null, appliedQuery = null
+  let account = null, epoch = 0, panelGeneration = 0, detailGeneration = 0, pollGeneration = 0, pollPending = null, appliedQuery = null
   function setAccount(next) {
     if (next === account) return
     account = next; epoch++; panelGeneration++; detailGeneration++; pollPending = null; appliedQuery = null
@@ -64,19 +64,20 @@ export function createAiUsageState({ api, read = () => null, write = () => {} })
   function poll({seed = false, claim = callback => callback()} = {}) {
     if (!account) return Promise.resolve()
     if (pollPending) return pollPending
-    const token = epoch, owner = account
+    const token = epoch, owner = account, generation = pollGeneration
+    const isCurrent = () => token === epoch && generation === pollGeneration
     const pending = Promise.all([api.summary({period:'today'}),api.tasks({limit:30})]).then(async ([summary,page]) => {
-      if (token !== epoch) return
+      if (!isCurrent()) return
       data.liveSummary = summary; data.recent = page.items || []; data.pollError = ''
       await claim(() => {
-        if (token !== epoch) return
+        if (!isCurrent()) return
         const incoming = tracker.accept(owner, data.recent, {seed})
         data.notifications = [...data.notifications,...incoming].slice(-5)
       })
-    }).catch(cause => { if (token === epoch) data.pollError = cause.message || '用量暂时无法读取' }).finally(() => { if (token === epoch) pollPending = null })
+    }).catch(cause => { if (isCurrent()) data.pollError = cause.message || '用量暂时无法读取' }).finally(() => { if (isCurrent()) pollPending = null })
     pollPending = pending
     return pending
   }
-  function suspend() { data.notifications = []; tracker.reset() }
+  function suspend() { pollGeneration++; pollPending = null; data.notifications = []; tracker.reset() }
   return {data,setAccount,setPreference,loadPanel,loadMore,openDetail,clearDetail,returnToOverview,poll,suspend}
 }

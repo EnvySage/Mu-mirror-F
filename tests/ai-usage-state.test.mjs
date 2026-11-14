@@ -85,6 +85,50 @@ test('manual character and hidden preference restore per account without leaking
   assert.equal(state.data.preferences.hidden,true)
 })
 
+test('offline suspension discards an in-flight poll and seeds the resumed history', async () => {
+  const delayed = deferred()
+  let recent = [{id:'old',status:'complete',completed_at:'one'}], delay = false
+  const state = createAiUsageState({api:{summary:async()=>({total_tokens:50}),tasks:()=>delay ? delayed.promise : Promise.resolve({items:recent})}})
+  state.setAccount('alice')
+  await state.poll()
+  delay = true
+  const pending = state.poll()
+  state.suspend()
+  recent = [{id:'offline',status:'complete',completed_at:'two'},...recent]
+  delay = false
+  const resumed = state.poll({seed:true})
+  assert.notEqual(resumed,pending,'resume must start a new poll instead of waiting for stale I/O')
+  await resumed
+  delayed.resolve({items:[{id:'stale',status:'complete',completed_at:'three'}]})
+  await pending
+  assert.equal(state.data.recent[0].id,'offline','old poll cannot replace the resumed snapshot')
+  assert.equal(state.data.notifications.length,0,'offline history must stay silent')
+  recent = [{id:'online',status:'complete',completed_at:'four'},...recent]
+  await state.poll()
+  assert.deepEqual(state.data.notifications.map(task=>task.id),['online'])
+})
+
+test('a delayed notification claim cannot cross suspension or account change', async () => {
+  let recent = [{id:'old',status:'complete',completed_at:'one'}], queued, writes = 0
+  const state = createAiUsageState({api:{summary:async()=>({total_tokens:50}),tasks:async()=>({items:recent})},write:()=>{writes++}})
+  state.setAccount('alice')
+  await state.poll()
+  recent = [{id:'fresh',status:'complete',completed_at:'two'},...recent]
+  const claimReady = deferred(), release = deferred()
+  const pending = state.poll({claim:async callback=>{queued=callback;claimReady.resolve();await release.promise;callback()}})
+  await claimReady.promise
+  state.suspend()
+  const writesBefore = writes
+  queued()
+  assert.equal(writes,writesBefore,'invalidated lock callback must not mark any task as seen')
+  assert.equal(state.data.notifications.length,0,'queued lock callback must be invalid after suspension')
+  state.setAccount('bob')
+  await state.poll()
+  release.resolve()
+  await pending
+  assert.equal(state.data.notifications.length,0,'old account claim must not notify the new account')
+})
+
 test('cursor pagination stays bound to the last successful filter query until Apply', async () => {
   const pages = []
   const state = createAiUsageState({api:{summary:async()=>({total_tokens:100}),tasks:async query=>{pages.push(query);return {items:[],next_cursor:query.before?null:'cursor-today'} }}})

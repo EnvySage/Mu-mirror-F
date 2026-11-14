@@ -154,10 +154,38 @@ try {
   assert.equal(await pet.getAttribute('data-character'),'qwen','manual lock survives actual model change')
   await page.screenshot({path:`${output}/desktop-pet.png`})
   await second.close()
+  if (await page.locator('.pet-bubble-dismiss').count()) await page.locator('.pet-bubble-dismiss').click()
   await page.evaluate(() => { const dialog = document.createElement('dialog'); dialog.id = 'fixture-modal'; document.body.append(dialog); dialog.showModal() })
   await waitFor(()=>pet.count(),count=>count===0,'real modal must hide pet DOM and suspend notifications')
+  recent = [{...old,id:'modal-completion',label:'弹窗期间完成',completedAt:'2026-11-14T02:10:00Z'},...recent]
+  const pausedPolls = taskQueries.length
+  await page.waitForTimeout(8500)
+  assert.equal(taskQueries.length,pausedPolls,'temporary modal pauses polling')
+  assert.equal(await page.locator('.pet-bubble').count(),0,'notifications must not overlay a native modal')
   await page.evaluate(()=>document.querySelector('#fixture-modal').remove())
   await pet.waitFor()
+  await waitFor(()=>page.locator('.pet-bubble-content b').allTextContents(),labels=>labels.includes('弹窗期间完成用量已记录'),'completion during visible modal must notify after close')
+  await page.locator('.pet-bubble-content').hover()
+  await page.evaluate(() => { const dialog = document.createElement('dialog'); dialog.id = 'fixture-modal'; document.body.append(dialog); dialog.showModal() })
+  await waitFor(()=>pet.count(),count=>count===0,'interrupted bubble must hide with modal')
+  await page.evaluate(()=>document.querySelector('#fixture-modal').remove())
+  await waitFor(()=>page.locator('.pet-bubble-content b').allTextContents(),labels=>labels.includes('弹窗期间完成用量已记录'),'unread interrupted bubble must resume after close')
+  await page.locator('.pet-bubble-content').click()
+  await page.locator('.usage-attempts li').waitFor()
+  await page.keyboard.press('Escape')
+  assert.equal(await page.locator('.pet-bubble-content').count(),0,'opening detail consumes the current bubble')
+  const resumedPolls = taskQueries.length
+  await waitFor(()=>Promise.resolve(taskQueries.length),count=>count>resumedPolls,'deduplication requires a later poll')
+  assert.equal(await page.locator('.pet-bubble-content').count(),0,'completed task must not alert again after viewing detail')
+  for (const [toolbar,selector,label] of [['换角色','.pet-appearance','角色选择期间完成'],['用量','.usage-panel','用量面板期间完成']]) {
+    await openToolbar(toolbar)
+    await page.locator(selector).waitFor()
+    recent = [{...old,id:`own-panel-${toolbar}`,label,completedAt:'2026-11-14T02:20:00Z'},...recent]
+    assert.equal(await page.locator('.pet-bubble').count(),0,'own panel must suppress notifications while open')
+    await page.keyboard.press('Escape')
+    await waitFor(()=>page.locator('.pet-bubble-content b').allTextContents(),labels=>labels.includes(`${label}用量已记录`),'own panel close must retain the task baseline')
+    await page.locator('.pet-bubble-dismiss').click()
+  }
   await page.setViewportSize({width:390,height:844})
   await waitFor(()=>pet.count(),count=>count===0,'forced desktop on phone must remove pet DOM')
   assert.equal(await page.locator('.pet-body,.usage-panel,.pet-appearance').count(),0)
