@@ -8,6 +8,7 @@
 |---|---|
 | [README](../README.md) | 启动、构建、部署与页面概览 |
 | [AGENTS](../AGENTS.md) | 仓库级 Agent 约束与成就素材规则 |
+| [桌宠素材](pet-assets.md) | 八角色八表情透明图集、帧序及生成提示词 |
 | [记录流程](record-workflow.md) | 记录列表、后台整理、审核与记忆授权 |
 | [UI 改版](ui-redesign.md) | Blue hour / P3R 视觉规范与素材出处 |
 | [桌宠素材](pet-assets.md) | 八个半身角色、八表情图集、生成提示词与透明度清单 |
