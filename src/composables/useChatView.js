@@ -11,6 +11,7 @@ import { useRouter } from 'vue-router'
 import { usePresentationMode } from '@/composables/usePresentationMode'
 import { useUIStore } from '@/stores/ui'
 import { useChatStore } from '@/stores/chat'
+import { useAuthStore } from '@/stores/auth'
 import { useActionsStore } from '@/stores/actions'
 import { useVaultStore } from '@/stores/vault'
 import { useToastStore } from '@/stores/toast'
@@ -43,6 +44,7 @@ const router = useRouter()
 const presentation = usePresentationMode()
 const isMobile = computed(() => presentation.mode.value === 'mobile')
 const chat = useChatStore()
+const auth = useAuthStore()
 const actions = useActionsStore()
 const vault = useVaultStore()
 const toast = useToastStore()
@@ -328,6 +330,8 @@ function autoGrow() {
 
 async function send() {
   if (!canSend.value) return
+  const owner = auth.user
+  const token = auth.token
   const text = input.value
   input.value = ''
   nextTick(autoGrow)
@@ -335,6 +339,9 @@ async function send() {
 
   scrollToBottom()
   const sent = await chat.sendMessage(text)
+  // This view can finish awaiting after logout and a new login. Its old draft
+  // must never be restored into the shared store of that new login.
+  if (auth.user !== owner || auth.token !== token) return
   if (sent === false) {
     input.value = text
     await nextTick()

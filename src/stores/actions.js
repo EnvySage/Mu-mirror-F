@@ -59,9 +59,10 @@ export const useActionsStore = defineStore('assistantActions', () => {
     return true
   }
 
-  async function loadForSession(sessionId) {
+  async function loadForSession(sessionId, { isCurrent = () => true } = {}) {
     if (!sessionId) return []
     const response = await listActions(sessionId)
+    if (!isCurrent()) return []
     const list = Array.isArray(response.data) ? response.data : []
     const found = new Set()
     list.forEach(item => { upsert(item); found.add(item.id) })

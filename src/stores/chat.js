@@ -1,6 +1,6 @@
 import { createClientChatMessageId, normalizeVaultRefs, normalizeToolsUsed, normalizeChatHistory } from '@/utils/chatMessages'
 import { createChatFrameHandler } from '@/utils/chatFrames'
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import { getStorage, setStorage, removeStorage as removeAppStorage } from '@/utils/storage'
 import { IS_DEMO_PREVIEW } from '@/preview/mode'
@@ -13,6 +13,7 @@ import {
   getRun as apiGetRun,
 } from '@/api/chat'
 import { useActionsStore } from '@/stores/actions'
+import { useAuthStore } from '@/stores/auth'
 import {
   applyChatError,
   applyTransportError,
@@ -26,6 +27,8 @@ const FALLBACK_TEXT = '暂时无法回答'
 const LAST_SESSION_KEY = 'last_chat_session'
 
 export const useChatStore = defineStore('chat', () => {
+  const auth = useAuthStore()
+  let accountEpoch = 0
 
   const messages = ref([])
   // Draft remains session-scoped in memory so presentation changes can swap
@@ -78,6 +81,7 @@ export const useChatStore = defineStore('chat', () => {
       attempts += 1
       try {
         const res = await apiGetSession(sessionIdToLoad)
+        if (token !== recoveryToken) return
         const serverMessages = res.data?.messages || []
         if (serverMessages.filter(message => message.role === 'assistant').length > assistantCount) {
           await loadSession(sessionIdToLoad, { preserveLocalState: true, recovery: true, force: true })
@@ -116,19 +120,25 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   async function fetchTodaySession() {
+    const epoch = accountEpoch
     const response = await apiGetTodaySession()
+    if (epoch !== accountEpoch) return null
     return readDailyPayload(response?.data)
   }
 
   async function ensureTodaySession() {
+    const epoch = accountEpoch
     let current = await fetchTodaySession()
+    if (epoch !== accountEpoch) return null
     if (!current) {
       const response = await apiResolveTodaySession()
+      if (epoch !== accountEpoch) return null
       current = readDailyPayload(response?.data)
     }
     if (!current?.id) throw new Error('无法建立今日会话')
     if (String(activeSessionId.value || '') !== String(current.id)) {
       const loaded = await loadSession(String(current.id))
+      if (epoch !== accountEpoch) return null
       if (!loaded) throw new Error('无法读取今日会话')
     }
     todaySession.value = current
@@ -136,12 +146,15 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   async function openTodaySession() {
+    const epoch = accountEpoch
     try {
       const current = await fetchTodaySession()
+      if (epoch !== accountEpoch) return false
       if (current?.id) return await loadSession(String(current.id))
       clearMessages()
       return false
     } catch (err) {
+      if (epoch !== accountEpoch) return false
       console.error('Failed to open today session:', err)
       historyError.value = true
       return false
@@ -174,6 +187,7 @@ export const useChatStore = defineStore('chat', () => {
   const handleFrame = createChatFrameHandler({ sessionId, activeSessionId, saveSessionId, fallbackText: FALLBACK_TEXT })
 
   async function sendMessage(content) {
+    const epoch = accountEpoch
     const text = content.trim()
     if (!text || sending.value) return
     // Lock before resolving the session to prevent duplicate submissions.
@@ -185,11 +199,13 @@ export const useChatStore = defineStore('chat', () => {
     try {
       await ensureTodaySession()
     } catch (err) {
+      if (epoch !== accountEpoch) return false
       sending.value = false
       console.error("Failed to resolve today's chat session:", err)
       historyError.value = true
       return false
     }
+    if (epoch !== accountEpoch) return false
 
     discardRetry()
     hasLocalChatActivity = true
@@ -226,6 +242,7 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   async function runChatRequest(request, aiMsg, userMsg = null) {
+    const epoch = accountEpoch
     sending.value = true
     activeAiMessage = aiMsg
     const cards = useActionsStore()
@@ -265,6 +282,7 @@ export const useChatStore = defineStore('chat', () => {
         body: JSON.stringify(request),
         signal: controller.signal,
       })
+      if (epoch !== accountEpoch || controller.signal.aborted) return false
 
       if (!res.ok || !res.body) {
         // 401 未授权：清凭证跳登录（与 request.js 拦截器同口径）
@@ -283,6 +301,7 @@ export const useChatStore = defineStore('chat', () => {
 
       while (true) {
         const { done, value } = await reader.read()
+        if (epoch !== accountEpoch || controller.signal.aborted) return false
         if (done) break
         buffer += decoder.decode(value, { stream: true })
 
@@ -302,6 +321,7 @@ export const useChatStore = defineStore('chat', () => {
       // A clean EOF without a done event is still an interrupted stream.
       if (!receivedTerminal && aiMsg.status !== 'cancelled') applyTransportError(aiMsg, FALLBACK_TEXT)
     } catch (err) {
+      if (epoch !== accountEpoch) return false
       if (err.name === 'AbortError') return
       console.error('Chat stream failed:', err)
       applyTransportError(aiMsg, FALLBACK_TEXT)
@@ -312,6 +332,7 @@ export const useChatStore = defineStore('chat', () => {
         activeAiMessage = null
       }
     }
+    if (epoch !== accountEpoch) return false
     if (receivedTerminal || aiMsg.status !== 'transport_error') {
       aiMsg.retryable = false
       if (pendingRetry?.message === aiMsg) pendingRetry = null
@@ -323,10 +344,12 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   async function refreshRun(message) {
+    const epoch = accountEpoch
     if (!message?.runId || message.checkingRun) return null
     message.checkingRun = true
     try {
       const response = await apiGetRun(message.runId)
+      if (epoch !== accountEpoch) return null
       const run = response?.data
       if (!run) return null
       message.status = run.status || message.status
@@ -346,6 +369,7 @@ export const useChatStore = defineStore('chat', () => {
       message.typing = false
       return run
     } catch (err) {
+      if (epoch !== accountEpoch) return null
       console.error('Failed to refresh chat run:', err)
       return null
     } finally {
@@ -356,36 +380,44 @@ export const useChatStore = defineStore('chat', () => {
   // ==================== 会话存档（localStorage） ====================
 
   function getSavedSessionId() {
-    const id = getStorage(LAST_SESSION_KEY)
+    const id = getStorage(savedSessionKey())
     return id && typeof id === 'string' && id.trim() ? id.trim() : null
   }
 
   function saveSessionId(id) {
-    if (id) setStorage(LAST_SESSION_KEY, id)
-    else removeAppStorage(LAST_SESSION_KEY)
+    if (id) setStorage(savedSessionKey(), id)
+    else removeAppStorage(savedSessionKey())
   }
 
   function clearSavedSessionId() {
-    removeAppStorage(LAST_SESSION_KEY)
+    removeAppStorage(savedSessionKey())
+  }
+
+  function savedSessionKey() {
+    return `${LAST_SESSION_KEY}:${auth.user?.id || 'anonymous'}`
   }
 
   // ==================== 会话列表 / 历史 / 删除 ====================
 
   async function fetchSessions() {
+    const epoch = accountEpoch
     sessionsLoading.value = true
     try {
       const res = await apiGetSessions()
+      if (epoch !== accountEpoch) return
       sessions.value = res.data || []
       sessionsLoaded.value = true
     } catch (err) {
+      if (epoch !== accountEpoch) return
       console.error('Failed to fetch sessions:', err)
       sessions.value = []
     } finally {
-      sessionsLoading.value = false
+      if (epoch === accountEpoch) sessionsLoading.value = false
     }
   }
 
   async function loadSession(id, { preserveLocalState = false, recovery = false, force = false } = {}) {
+    const epoch = accountEpoch
     if (!recovery) stopRecovery()
     if (!preserveLocalState && !force) {
       hasLocalChatActivity = true
@@ -396,13 +428,15 @@ export const useChatStore = defineStore('chat', () => {
     historyError.value = false
     try {
       const res = await apiGetSession(id)
+      if (epoch !== accountEpoch) return false
       // 自动恢复可能与用户发送、点选其他会话或新建会话并发；本地操作优先。
       if (preserveLocalState && !force && (hasLocalChatActivity || sending.value || messages.value.length > 0)) {
         return false
       }
       const data = res.data
       const cards = useActionsStore()
-      const sessionActions = Array.isArray(data?.actions) ? data.actions : await cards.loadForSession(id).catch(() => [])
+      const sessionActions = Array.isArray(data?.actions) ? data.actions : await cards.loadForSession(id, { isCurrent: () => epoch === accountEpoch }).catch(() => [])
+      if (epoch !== accountEpoch) return false
       sessionActions.forEach(card => cards.upsert(card))
       daySummary.value = data?.daySummary || data?.day_summary || null
       const list = normalizeChatHistory(data?.messages, createClientChatMessageId)
@@ -415,18 +449,21 @@ export const useChatStore = defineStore('chat', () => {
       else maybeStartRecovery(id, list)
       return true
     } catch (err) {
+      if (epoch !== accountEpoch) return false
       console.error('Failed to load session:', err)
       historyError.value = true
       // Numeric codes are server rejections; other failures are transport errors.
       return false
     } finally {
-      historyLoading.value = false
+      if (epoch === accountEpoch) historyLoading.value = false
     }
   }
 
   async function removeSession(id) {
+    const epoch = accountEpoch
     try {
       await apiDeleteSession(id)
+      if (epoch !== accountEpoch) return false
       sessions.value = sessions.value.filter(s => s.id !== id)
       endedDaySummaries.value = endedDaySummaries.value.filter(summary => String(summary.sourceSessionId || summary.source_session_id || '') !== String(id))
       if (String(todaySession.value?.id || '') === String(id)) todaySession.value = null
@@ -440,6 +477,7 @@ export const useChatStore = defineStore('chat', () => {
       }
       return true
     } catch (err) {
+      if (epoch !== accountEpoch) return false
       console.error('Failed to delete session:', err)
       return false
     }
@@ -470,6 +508,7 @@ export const useChatStore = defineStore('chat', () => {
   // ==================== 进页自动恢复 ====================
 
   async function restoreLastSession() {
+    const epoch = accountEpoch
     // 自动恢复只负责首次填充；已有内存消息/本地操作时不能覆盖当前状态。
     if (hasLocalChatActivity || sending.value || messages.value.length > 0) return false
     if (restoreInProgress) return restoreInProgress
@@ -480,20 +519,22 @@ export const useChatStore = defineStore('chat', () => {
       historyLoading.value = true
       try {
         const current = await fetchTodaySession()
+        if (epoch !== accountEpoch) return false
         if (current?.id) return await loadSession(String(current.id), { preserveLocalState: true })
         if (!sessionsLoaded.value) await fetchSessions()
       } catch (err) {
+        if (epoch !== accountEpoch) return false
         console.error('Failed to resolve today session:', err)
         historyError.value = true
       } finally {
-        historyLoading.value = false
+        if (epoch === accountEpoch) historyLoading.value = false
       }
       return false
     })()
     try {
       return await restoreInProgress
     } finally {
-      restoreInProgress = null
+      if (epoch === accountEpoch) restoreInProgress = null
     }
   }
 
@@ -508,6 +549,26 @@ export const useChatStore = defineStore('chat', () => {
     daySummary.value = null
     clearSavedSessionId()
   }
+
+  // Pinia survives route unmounts. Invalidate old work synchronously before the
+  // next account can render or resume an awaiting send with its credentials.
+  watch([() => auth.user?.id ?? null, () => auth.token], () => {
+    accountEpoch += 1
+    abort()
+    clearMessages()
+    draft.value = ''
+    todaySession.value = null
+    todaySessionLoaded.value = false
+    endedDaySummaries.value = []
+    sessions.value = []
+    sessionsLoaded.value = false
+    sessionsLoading.value = false
+    historyLoading.value = false
+    hasLocalChatActivity = false
+    restoreInProgress = null
+    useActionsStore().clear()
+    removeAppStorage(LAST_SESSION_KEY)
+  }, { flush: 'sync' })
 
   return {
     messages,
