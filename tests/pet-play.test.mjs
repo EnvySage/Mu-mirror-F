@@ -13,19 +13,24 @@ test('a pause starts a latest-receipt click; consecutive taps select different p
   assert.equal(taps.tap(2600).recent, true)
 })
 
-test('stationary hold gradually charges, launches once, and release does not become a click', () => {
+test('hold never auto launches; redness and sound keep rising until release requests launch', () => {
   assert.equal(typeof play.createPetPress, 'function')
   const press = play.createPetPress({ x: 30, y: 40 }, 0)
   assert.equal(press.sample(100).progress, 0)
   const middle = press.sample(800)
   assert.ok(middle.progress > .3 && middle.progress < .7)
   assert.equal(middle.launch, false)
-  assert.equal(press.sample(1550).launch, true)
-  assert.equal(press.sample(1800).launch, false)
-  assert.equal(press.end().click, false)
+  const full = press.sample(1800), longer = press.sample(6000)
+  assert.equal(full.launch, false)
+  assert.equal(longer.launch, false)
+  assert.ok(longer.progress > full.progress)
+  assert.ok(longer.soundLevel > full.soundLevel)
+  const release = press.end()
+  assert.equal(release.click, false)
+  assert.equal(release.launch, true)
 })
 
-test('moving beyond drag tolerance cancels hold; early release and pointer cancellation never launch', () => {
+test('drag and pointer cancellation never launch; a charged release launches and a tap remains a click', () => {
   assert.equal(typeof play.createPetPress, 'function')
   const drag = play.createPetPress({ x: 30, y: 40 }, 0)
   drag.move({ x: 50, y: 40 })
@@ -33,7 +38,7 @@ test('moving beyond drag tolerance cancels hold; early release and pointer cance
   assert.equal(drag.end().click, false)
   const early = play.createPetPress({ x: 0, y: 0 }, 0)
   early.sample(700)
-  assert.equal(early.end().click, false)
+  assert.deepEqual(early.end(), { click: false, launch: true })
   const tap = play.createPetPress({ x: 0, y: 0 }, 0)
   tap.sample(100)
   assert.equal(tap.end().click, true)
@@ -41,6 +46,17 @@ test('moving beyond drag tolerance cancels hold; early release and pointer cance
   cancelled.cancel()
   assert.equal(cancelled.sample(2000).launch, false)
   assert.equal(cancelled.end().click, false)
+  assert.equal(cancelled.end().launch, false)
+})
+
+test('flight follows curved segments, accelerates out of release and slows down before landing', () => {
+  const flight = play.createPetFlight({ x: 500, y: 400 }, { width: 1440, height: 1000 }, () => .25)
+  const p = ms => flight.sample(ms).position
+  const distance = (a, b) => Math.hypot(a.x-b.x, a.y-b.y)
+  assert.ok(distance(p(20),p(40)) > distance(p(0),p(20)) * 1.5, 'release must accelerate instead of moving linearly')
+  const a = p(100), b = p(200), c = p(300)
+  assert.ok(Math.abs((b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x)) > 50, 'flight must bend, not merely ease along a straight chord')
+  assert.ok(distance(p(flight.duration-80),p(flight.duration-40)) < distance(p(500),p(540)) * .1)
 })
 
 test('flight hits multiple walls, stays on screen, decelerates to a random target and finishes finitely', () => {

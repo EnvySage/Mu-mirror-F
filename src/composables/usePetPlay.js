@@ -29,7 +29,7 @@ export function usePetPlay({ position, viewport, disabled, owner, persist, onCha
   }
   function launch(now) {
     phase.value = 'flying'; charge.value = 0; press = null; drag = null
-    suppressUntil = now + 500; releaseCapture(); sound.play('launch')
+    suppressUntil = now + 500; releaseCapture(); sound.silence(); sound.play('launch')
     const flight = createPetFlight(position.value, viewport.value)
     if (reduced.matches) {
       // Reduced-motion users keep the surprise, without a full-screen tumble.
@@ -61,10 +61,9 @@ export function usePetPlay({ position, viewport, disabled, owner, persist, onCha
       if (sample.progress > 0) {
         if (phase.value !== 'charging') { phase.value = 'charging'; onCharge?.() }
         charge.value = sample.progress
-        if (now - lastTone >= 175 - 120 * sample.progress) { sound.play('charge', sample.progress); lastTone = now }
+        if (now - lastTone >= 175 - 120 * sample.soundLevel) { sound.play('charge', sample.soundLevel); lastTone = now }
       }
-      if (sample.launch) launch(now)
-      else frame = requestAnimationFrame(tick)
+      frame = requestAnimationFrame(tick)
     }
     frame = requestAnimationFrame(tick)
   }
@@ -82,9 +81,10 @@ export function usePetPlay({ position, viewport, disabled, owner, persist, onCha
     if (!press || event.pointerId !== pointerId) return
     if (event.type === 'pointercancel') { cancel(); return }
     // Sample the release too, so throttled RAF never turns a hold into a tap.
-    const sample = press.sample(performance.now())
-    if (sample.launch) { launch(performance.now()); return }
-    const click = press.end().click
+    press.sample(performance.now())
+    const intent = press.end()
+    if (intent.launch) { cancelAnimationFrame(frame); launch(performance.now()); return }
+    const click = intent.click
     const moved = drag && !drag.finish().click
     cancelAnimationFrame(frame); frame = 0; press = null; drag = null
     releaseCapture(); charge.value = 0; phase.value = 'idle'
@@ -108,6 +108,6 @@ export function usePetPlay({ position, viewport, disabled, owner, persist, onCha
   })
   const shapeStyle = computed(() => ({ transform: phase.value === 'charging'
     ? `scale(${1 + charge.value * (reduced.matches ? .06 : .18)},${1 - charge.value * (reduced.matches ? .15 : .76)})`
-    : phase.value === 'flying' ? `rotate(${angle.value}deg) scale(${.82 + impact.value * .12 - stretch.value * .12},${.82 - impact.value * .14 + stretch.value * .4})` : undefined }))
+    : phase.value === 'flying' ? `rotate(${((angle.value + 180) % 360 + 360) % 360 - 180}deg) scale(${.82 + impact.value * .12 - stretch.value * .12},${.82 - impact.value * .14 + stretch.value * .4})` : undefined }))
   return reactive({ phase, charge, busy, impacts, shapeStyle, pointerDown, pointerMove, pointerEnd, tap, cancel })
 }

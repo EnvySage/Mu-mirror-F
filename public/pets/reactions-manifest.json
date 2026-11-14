@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "created": "2026-11-14",
+  "generator": "built-in imagegen",
+  "frames": [
+    "annoyed",
+    "angry",
+    "overheated",
+    "dizzy"
+  ],
+  "characters": [
+    {
+      "id": "deepseek",
+      "file": "deepseek-reactions.png",
+      "width": 1254,
+      "height": 1254,
+      "columns": 2,
+      "rows": 2,
+      "transparentCorner": true,
+      "sha256": "6acca443f35f75e672015b7982ab32263bf93b70f1f89862c67249aece4581b7"
+    },
+    {
+      "id": "gemini",
+      "file": "gemini-reactions.png",
+      "width": 1254,
+      "height": 1254,
+      "columns": 2,
+      "rows": 2,
+      "transparentCorner": true,
+      "sha256": "a35c0a158a7a979c782b91940df9e60b968aefc39107d8dc00be77131765eb92"
+    },
+    {
+      "id": "claude",
+      "file": "claude-reactions.png",
+      "width": 1254,
+      "height": 1254,
+      "columns": 2,
+      "rows": 2,
+      "transparentCorner": true,
+      "sha256": "b9681234c246f7ba047082dbe4ddf320f2543ca714b91529f678423d22f9f0dc"
+    },
+    {
+      "id": "gpt",
+      "file": "gpt-reactions.png",
+      "width": 1254,
+      "height": 1254,
+      "columns": 2,
+      "rows": 2,
+      "transparentCorner": true,
+      "sha256": "5bbf7d859763a833f989cd081fc0309505a573ffc61805d3f7565144c03e03b3"
+    },
+    {
+      "id": "grok",
+      "file": "grok-reactions.png",
+      "width": 1254,
+      "height": 1254,
+      "columns": 2,
+      "rows": 2,
+      "transparentCorner": true,
+      "sha256": "bb700d6ecf009e38f81b50a76726d3228c99f1e7ad7499b1fe4b2a534635980f"
+    },
+    {
+      "id": "glm",
+      "file": "glm-reactions.png",
+      "width": 1254,
+      "height": 1254,
+      "columns": 2,
+      "rows": 2,
+      "transparentCorner": true,
+      "sha256": "030497becb05ddae298db3c53f97354e69d138c27db967e69730410d2dda8fb4"
+    },
+    {
+      "id": "kimi",
+      "file": "kimi-reactions.png",
+      "width": 1254,
+      "height": 1254,
+      "columns": 2,
+      "rows": 2,
+      "transparentCorner": true,
+      "sha256": "d2832a1c1ac23e1523cec0efd01301bf65bb122e5d04cd724f75c6112f636947"
+    },
+    {
+      "id": "qwen",
+      "file": "qwen-reactions.png",
+      "width": 1254,
+      "height": 1254,
+      "columns": 2,
+      "rows": 2,
+      "transparentCorner": true,
+      "sha256": "9e3c66e7d621e1c9f4d75cabfa41364832c941684b0e4806609524634512436d"
+    }
+  ]
+}

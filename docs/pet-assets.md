@@ -25,6 +25,21 @@ CSS 按 `background-size: 400% 200%` 使用整图，不依赖临时截图或服�
 
 八套均已直接查看生成图，核对半身、身份饰品、4×2 布局与八类表情；元数据核对为 32 位带 Alpha PNG，左上角透明。此检查不替代实际页面中的 128px 辨识度、切帧和交互截图验收；页面证据随功能验收记录保存。
 
+## 红温与晕倒反应图集
+
+2026-11-14 根据用户反馈，使用内置 imagegen 的透明编辑模式，以各角色原始八帧图集作为身份及画风参考，逐角色新增 `{id}-reactions.png`。原始图集不覆盖。八套均为 1254×1254、2 列×2 行、RGBA PNG，每帧 627×627；CSS 使用 `200% 200%`。
+
+| 帧 | 状态 | 外观与使用 |
+|---|---|---|
+| 0 | annoyed | 轻微不满，按住开始时使用 |
+| 1 | angry | 皱眉、明显脸红，中度按压 |
+| 2 | overheated | 整脸红温、怒气符号和蒸汽，持续按压 |
+| 3 | dizzy | 蚊香眼、吐舌/无力嘴及星星，飞行和落地短暂晕倒 |
+
+这四种表情是实际绘制的素材，压扁/伸展/旋转仍由本地动画完成。提示词及八组输入输出列表见 [REACTION-PROMPTS.md](../public/pets/REACTION-PROMPTS.md)，尺寸、哈希和帧序见 [reactions-manifest.json](../public/pets/reactions-manifest.json)。运行时选择在 `petCatalog.js`，PNG/哈希/映射完整性由 `tests/pet-reactions.test.mjs` 检查。
+
+八套已逐图原生查看，另在浏览器核对全部 32 帧的小尺寸效果和透明角像素。总览 `.verify/pet-play/reaction-gallery.png`，实际红温/落地截图及 JSON 在 `.verify/pet-play/`，交互回归入口为 `tests/browser/pet-play.mjs`。
+
 ## 更新约定
 
 更新图集时保持角色 ID、帧序、透明背景和等分布局；同步重算 manifest 中的哈希。新增表情需同时修改帧清单和前端状态映射。不要在网页载入时生成素材，也不要把 API 凭据写入提示词或清单。

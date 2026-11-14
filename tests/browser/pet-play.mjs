@@ -50,6 +50,8 @@ try {
   await page.goto(base + '/models'); await pet.waitFor()
   await page.waitForFunction(() => document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('aiUsage')?.data.recent.length === 1)
   await body.click()
+  const outline = await body.evaluate(el => getComputedStyle(el).outlineStyle)
+  assert.equal(outline,'none','portrait must not show a focus border')
   assert.match(await page.locator('.pet-bubble-content').innerText(), /最近一次.*最近对话[\s\S]*76 Token/)
   await body.click()
   const first = await page.locator('.pet-bubble p').innerText()
@@ -73,8 +75,13 @@ try {
   assert.ok(Number(await pet.getAttribute('data-charge')) > .3)
   const squash = await page.locator('.pet-play-shape').evaluate(el => getComputedStyle(el).transform)
   await page.screenshot({ path: out + '/charging.png' })
-  await page.waitForFunction(() => document.querySelector('.desktop-pet')?.dataset.playPhase === 'flying')
-  await page.mouse.up()
+  assert.equal(await pet.getAttribute('data-expression'),'angry')
+  await page.waitForTimeout(2300)
+  assert.equal(await pet.getAttribute('data-play-phase'),'charging','hold must not auto launch')
+  assert.equal(await pet.getAttribute('data-expression'),'overheated')
+  await page.screenshot({ path: out + '/overheated.png' })
+  await page.waitForTimeout(1500)
+  assert.equal(await pet.getAttribute('data-play-phase'),'charging','sound and charge continue until release')
   await page.evaluate(() => {
     window.flightSamples = []
     const capture = () => {
@@ -82,9 +89,11 @@ try {
       if (!pet) return
       const b = pet.getBoundingClientRect()
       window.flightSamples.push({ x: b.x, y: b.y, impacts: +pet.dataset.impacts, phase: pet.dataset.playPhase })
-      if (pet.dataset.playPhase === 'flying') requestAnimationFrame(capture)
+      if (['charging','flying'].includes(pet.dataset.playPhase)) requestAnimationFrame(capture)
     }; capture()
   })
+  await page.mouse.up()
+  await page.waitForFunction(() => document.querySelector('.desktop-pet')?.dataset.playPhase === 'flying')
   await page.screenshot({ path: out + '/flying.png' }); await idle()
   const samples = await page.evaluate(() => window.flightSamples)
   assert.ok(samples.length > 25)
@@ -93,8 +102,12 @@ try {
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('mirror.pet.preferences.play-account')).position)
   const landed = await pet.boundingBox()
   assert.ok(Math.abs(saved.x - landed.x) < 1 && Math.abs(saved.y - landed.y) < 1)
+  assert.equal(await pet.getAttribute('data-expression'),'dizzy')
+  await page.waitForTimeout(350)
+  const finalShape = await page.locator('.pet-play-shape').evaluate(el=>getComputedStyle(el).transform)
+  assert.equal(finalShape,'none','landing must not tween through extra full rotations')
   await page.screenshot({ path: out + '/landed.png' })
-  const chargeAudio = await page.evaluate(() => window.petAudioEvents.filter(e => e.phase === 'charging'))
+  const chargeAudio = await page.evaluate(() => window.petAudioEvents.filter(e => e.phase === 'charging' && e.frequency !== 1050))
   assert.ok(chargeAudio.length >= 6, 'actual gesture must generate audible charge tones')
   assert.ok(chargeAudio.at(-1).frequency > chargeAudio[0].frequency * 2)
   assert.ok(chargeAudio.at(-1).at - chargeAudio.at(-2).at < chargeAudio[1].at - chargeAudio[0].at, 'charge tones must accelerate')
@@ -107,7 +120,7 @@ try {
   await page.mouse.up(); await idle()
   await down(); await page.waitForTimeout(550); await page.mouse.up(); await idle()
   await page.waitForTimeout(1100)
-  assert.equal(await pet.getAttribute('data-play-phase'), 'idle', 'early release must cancel launch')
+  await idle()
 
   // External modal and account switch stop charging/flight and any sound.
   await down(); await page.waitForTimeout(500)
@@ -115,13 +128,14 @@ try {
   await page.mouse.up(); await page.waitForTimeout(1700)
   assert.equal(await pet.count(), 0)
   await page.evaluate(() => document.querySelector('#play-modal').remove()); await idle()
-  await down(); await page.waitForFunction(() => document.querySelector('.desktop-pet')?.dataset.playPhase === 'flying')
-  await page.mouse.up(); await page.keyboard.press('Escape'); await idle()
+  await down(); await page.waitForTimeout(500); await page.mouse.up()
+  await page.waitForFunction(() => document.querySelector('.desktop-pet')?.dataset.playPhase === 'flying')
+  await page.keyboard.press('Escape'); await idle()
   await down(); await page.waitForTimeout(500)
   await page.evaluate(() => window.dispatchEvent(new Event('blur')))
   await page.mouse.up(); await idle()
-  await down(); await page.waitForFunction(() => document.querySelector('.desktop-pet')?.dataset.playPhase === 'flying')
-  await page.mouse.up()
+  await down(); await page.waitForTimeout(500); await page.mouse.up()
+  await page.waitForFunction(() => document.querySelector('.desktop-pet')?.dataset.playPhase === 'flying')
   await page.evaluate(() => { document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('auth').user = { id: 'next-play-account', username: '下个账号' } })
   await idle()
   assert.equal(await page.evaluate(() => localStorage.getItem('mirror.pet.preferences.next-play-account')), null, 'cancelled old-account flight must not save into new account')
@@ -147,7 +161,7 @@ try {
   const small = await pet.boundingBox()
   assert.ok(small.x >= 12 && small.x + small.width <= 1000 && small.y + small.height <= 650)
   assert.deepEqual(errors, []); assert.deepEqual(writes, [])
-  const result = { passed: true, recentRecall: true, personalityVoices: 8, chargeTransform: squash, flightFrames: samples.length, impacts: Math.max(...samples.map(s => s.impacts)), persistedLanding: true, dragAndEarlyRelease: true, modalCancellation: true, escapeCancellation: true, blurCancellation: true, accountCancellation: true, reducedMotion: true, audio, acceleratingChargeTones: chargeAudio.length, modelRequests: 0, pageErrors: errors }
+  const result = { passed: true, recentRecall: true, personalityVoices: 8, borderless:true, releaseOnlyLaunch:true, overheatedThenDizzy:true, chargeTransform: squash, flightFrames: samples.length, impacts: Math.max(...samples.map(s => s.impacts)), persistedLanding: true, dragCancellation: true, modalCancellation: true, escapeCancellation: true, blurCancellation: true, accountCancellation: true, reducedMotion: true, audio, acceleratingChargeTones: chargeAudio.length, modelRequests: 0, pageErrors: errors }
   await writeFile(out + '/result.json', JSON.stringify(result, null, 2)); console.log(JSON.stringify(result))
 } catch (error) { await page.screenshot({ path: out + '/failure.png' }).catch(() => {}); throw error }
 finally { await browser.close() }

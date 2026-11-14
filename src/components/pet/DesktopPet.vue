@@ -29,7 +29,7 @@ const character = computed(() => resolvePet(focusedTask.value,state.preferences.
 const pet = computed(() => PETS.find(item => item.id === character.value))
 const offline = computed(() => hidden.value || state.preferences.hidden)
 const paused = computed(() => offline.value || blocked.value || state.panelOpen || state.pickerOpen)
-const expression = computed(() => interaction.value || (active.value.length ? 'thinking' : bubble.value ? ['error','cancelled'].includes(bubble.value.status) ? 'sad' : 'success' : idleExpression.value))
+const expression = computed(() => play.phase === 'charging' ? play.charge < .3 ? 'annoyed' : play.charge < .7 ? 'angry' : 'overheated' : play.phase === 'flying' ? 'dizzy' : interaction.value || (active.value.length ? 'thinking' : bubble.value ? ['error','cancelled'].includes(bubble.value.status) ? 'sad' : 'success' : idleExpression.value))
 const activityLabel = computed(() => state.pollError ? '用量暂未连接' : active.value.length ? `正在处理 ${active.value.length} 项` : state.preferences.character === 'auto' ? '跟随模型' : '固定搭档')
 const placement = computed(() => {
   const panelWidth = state.pickerOpen ? 440 : 560
@@ -41,7 +41,7 @@ const play = usePetPlay({
   position, viewport, disabled:paused, owner:() => [auth.user?.id,auth.token],
   persist:position => usage.setPreference({position}),
   onCharge() { clearTimeout(bubbleTimer); clearTimeout(interactionTimer); bubble.value = null; localSpeech.value = ''; interaction.value = 'pout'; taps.reset() },
-  onLand() { idleAt = Date.now(); touched.value++; say(petTip(character.value,0,'landed')); react('sad') },
+  onLand() { idleAt = Date.now(); touched.value++; say(petTip(character.value,0,'landed')); react('dizzy',2200) },
   onCancel() { interaction.value = '' },
 })
 let idleAt = Date.now(), interactionTimer, speechTimer, bubbleTimer, blinkTimer, pollingTimer, activityTimer, observer, resumeSeed = true, alive = true
@@ -103,9 +103,9 @@ function say(text) {
   clearTimeout(speechTimer)
   speechTimer = setTimeout(() => { localSpeech.value = ''; if (!bubble.value) nextBubble() },4000)
 }
-function react(value) {
+function react(value, duration = 950) {
   interaction.value = value; clearTimeout(interactionTimer)
-  interactionTimer = setTimeout(() => { interaction.value = '' },950)
+  interactionTimer = setTimeout(() => { interaction.value = '' },duration)
 }
 function interact() {
   if (!play.tap()) return
@@ -168,7 +168,7 @@ onBeforeUnmount(() => {
       <button aria-label="模型设置" title="模型设置" @click="routeTo('models')"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h3m4 0h7M3 14h7m4 0h3" /><circle cx="8" cy="6" r="2" /><circle cx="12" cy="14" r="2" /></svg></button>
       <button aria-label="收起" title="收起" @click="minimize"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7 5 5 5-5M5 16h10" /></svg></button>
     </div>
-    <button class="pet-body" :aria-label="`与 ${pet.name} 互动；点击回看用量，连点有小提示，长按弹射；拖动或方向键调整位置`" @pointerdown="play.pointerDown" @pointermove="play.pointerMove" @pointerup="play.pointerEnd" @pointercancel="play.pointerEnd" @lostpointercapture="play.phase === 'charging' || play.phase === 'pressing' ? play.cancel() : null" @contextmenu.prevent @click="interact" @keydown="keyboardMove"><span class="pet-play-shape" :style="play.shapeStyle"><span :key="touched" class="pet-character" :class="{'pet-touched':touched > 0}"><PetSprite :character="character" :expression="expression" /></span></span></button>
+    <button class="pet-body" :aria-label="`与 ${pet.name} 互动；点击回看用量，连点有小提示，按住蓄力、松手弹射；拖动或方向键调整位置`" @pointerdown="play.pointerDown" @pointermove="play.pointerMove" @pointerup="play.pointerEnd" @pointercancel="play.pointerEnd" @lostpointercapture="play.phase === 'charging' || play.phase === 'pressing' ? play.cancel() : null" @contextmenu.prevent @click="interact" @keydown="keyboardMove"><span class="pet-play-shape" :style="play.shapeStyle"><span :key="touched" class="pet-character" :class="{'pet-touched':touched > 0}"><PetSprite :character="character" :expression="expression" /></span></span></button>
     <span class="pet-ground" aria-hidden="true" /><span class="pet-name">{{ pet.name }}<i :class="{'is-active':active.length}" /></span><span class="pet-activity" :title="state.pollError || activityLabel">{{ activityLabel }}</span>
   </div>
   <PetUsagePanel v-if="state.panelOpen && !blocked" :placement="placement" />

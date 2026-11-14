@@ -2,7 +2,7 @@
 export function rubberTone(context, kind = 'tap', progress = 0) {
   const level = Math.max(0, Math.min(1, progress))
   const duration = kind === 'launch' ? .38 : kind === 'charge' ? .085 : .18
-  const frequency = kind === 'charge' ? 170 + level * 760 : kind === 'launch' ? 1050 : kind === 'bounce' ? 380 : 560
+  const frequency = kind === 'charge' ? 170 + level * 1800 : kind === 'launch' ? 1050 : kind === 'bounce' ? 380 : 560
   const oscillator = context.createOscillator(), envelope = context.createGain()
   const now = context.currentTime
   oscillator.type = 'sine'
