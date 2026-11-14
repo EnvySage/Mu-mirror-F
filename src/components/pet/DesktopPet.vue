@@ -9,13 +9,15 @@ import { useAiUsageStore } from '@/stores/aiUsage'
 import { PETS, resolvePet } from '@/utils/petCatalog'
 import { clampPetPosition, PET_ROUTES, sceneLabel, usageCaption } from '@/utils/aiUsage'
 import { usePetPlay } from '@/composables/usePetPlay'
-import { createPetTapSequence } from '@/utils/petPlay'
+import { usePetMood } from '@/composables/usePetMood'
+import { createPetTapSequence, petChargeTier } from '@/utils/petPlay'
 import { petTip } from '@/utils/petPersonality'
 import { PET_FOOTPRINTS } from '@/utils/petFootprints'
 import { IS_DEMO_PREVIEW } from '@/preview/mode'
 import PetSprite from './PetSprite.vue'
 import PetUsagePanel from './PetUsagePanel.vue'
 import PetAppearance from './PetAppearance.vue'
+import PetImpact from './PetImpact.vue'
 import './pet.css'
 
 const usage = useAiUsageStore(), auth = useAuthStore(), settings = useSettingsStore(), router = useRouter()
@@ -31,7 +33,7 @@ const character = computed(() => flightCharacter.value || resolvePet(focusedTask
 const pet = computed(() => PETS.find(item => item.id === character.value))
 const offline = computed(() => hidden.value || state.preferences.hidden)
 const paused = computed(() => offline.value || blocked.value || state.panelOpen || state.pickerOpen)
-const expression = computed(() => play.phase === 'charging' ? play.charge < .3 ? 'annoyed' : play.charge < .7 ? 'angry' : 'overheated' : play.phase === 'flying' ? 'dizzy' : interaction.value || (active.value.length ? 'thinking' : bubble.value ? ['error','cancelled'].includes(bubble.value.status) ? 'sad' : 'success' : idleExpression.value))
+const expression = computed(() => play.phase === 'charging' ? ['annoyed','angry','overheated'][petChargeTier(play.charge)] : play.phase === 'flying' ? 'dizzy' : play.phase === 'caught' ? 'shy' : mood.phase !== 'idle' ? mood.expression : interaction.value || (active.value.length ? 'thinking' : bubble.value ? ['error','cancelled'].includes(bubble.value.status) ? 'sad' : 'success' : idleExpression.value))
 const activityLabel = computed(() => state.pollError ? '用量暂未连接' : active.value.length ? `正在处理 ${active.value.length} 项` : state.preferences.character === 'auto' ? '跟随模型' : '固定搭档')
 const placement = computed(() => {
   const panelWidth = state.pickerOpen ? 440 : 560
@@ -39,12 +41,16 @@ const placement = computed(() => {
   return { left:`${Math.max(24,left)}px`, top:`${Math.max(20,Math.min(position.value.y - 350,viewport.value.height - 390))}px`, maxHeight:`${viewport.value.height - Math.max(20,Math.min(position.value.y - 350,viewport.value.height - 390)) - 24}px` }
 })
 const taps = createPetTapSequence()
+const mood = usePetMood({onSay:kind=>say(petTip(character.value,0,kind)),onSettled:()=>{flightCharacter.value=null}})
 const play = usePetPlay({
   position, viewport, disabled:paused, owner:() => [auth.user?.id,auth.token], footprint:() => PET_FOOTPRINTS[character.value],
   persist:position => usage.setPreference({position}),
-  onCharge() { flightCharacter.value = character.value; clearTimeout(bubbleTimer); clearTimeout(interactionTimer); bubble.value = null; localSpeech.value = ''; interaction.value = 'pout'; taps.reset() },
-  onLand() { idleAt = Date.now(); touched.value++; say(petTip(character.value,0,'landed')); react('dizzy',2200); flightCharacter.value = null },
-  onCancel() { interaction.value = ''; flightCharacter.value = null },
+  onCharge() { mood.cancel(); flightCharacter.value = character.value; clearTimeout(bubbleTimer); clearTimeout(interactionTimer); bubble.value = null; localSpeech.value = ''; interaction.value = 'pout'; taps.reset() },
+  onProtest:tier=>say(petTip(character.value,tier,'protests')),
+  onCatch() { mood.cancel(); bubble.value=null; say(petTip(character.value,0,'caught')); react('shy') },
+  onDrop() { idleAt=Date.now();mood.placed() },
+  onLand() { idleAt = Date.now(); mood.land(play.releaseHeat,character.value) },
+  onCancel() { mood.cancel(); interaction.value = ''; flightCharacter.value = null; clearTimeout(speechTimer); localSpeech.value='' },
 })
 let idleAt = Date.now(), interactionTimer, speechTimer, bubbleTimer, blinkTimer, pollingTimer, activityTimer, observer, resumeSeed = true, alive = true
 function resetPosition() {
@@ -77,7 +83,7 @@ watch(() => chat.sending, (sending, wasSending) => { if (wasSending && !sending)
 watch(() => records.processingRecords.length, (count, previous) => { if (count < previous) poll() })
 function nextBubble() {
   clearTimeout(bubbleTimer)
-  if (paused.value || play.busy || bubbleHover.value) return
+  if (paused.value || play.busy || mood.phase!=='idle' || bubbleHover.value) return
   showNextBubble()
 }
 function showNextBubble() {
@@ -112,6 +118,7 @@ function react(value, duration = 950) {
 function interact() {
   if (!play.tap()) return
   idleAt = Date.now(); touched.value++
+  if(mood.soothe()) {react('shy');taps.reset();return}
   const step = taps.tap(idleAt)
   react(['shy','pout','success','blink'][step.recent ? 0 : step.index % 4])
   clearTimeout(bubbleTimer); clearTimeout(speechTimer); localSpeech.value = ''; bubbleHover.value = false
@@ -141,7 +148,7 @@ onMounted(() => {
   checkModal(); poll()
   pollingTimer = setInterval(poll,8000)
   activityTimer = setInterval(() => {
-    if (paused.value || play.busy || active.value.length) return
+    if (paused.value || play.busy || mood.phase!=='idle' || active.value.length) return
     idleExpression.value = Date.now() - idleAt > 45000 ? 'sleep':'blink'
     clearTimeout(blinkTimer)
     if (idleExpression.value === 'blink') blinkTimer = setTimeout(() => { idleExpression.value = 'idle' },180)
@@ -158,11 +165,13 @@ onBeforeUnmount(() => {
 })
 </script>
 <template>
-  <div v-if="!state.preferences.hidden && !blocked" class="desktop-pet" :class="{'pet-dragging':play.phase === 'dragging','pet-charging':play.phase === 'charging','pet-flying':play.phase === 'flying','pet-left-edge':position.x < 340,'pet-top-edge':position.y < 250}" :style="{left:`${position.x}px`,top:`${position.y}px`}" :data-character="character" :data-expression="expression" :data-play-phase="play.phase" :data-charge="play.charge.toFixed(2)" :data-impacts="play.impacts">
-    <div v-if="!paused && !play.busy && (bubble || localSpeech)" class="pet-bubble" @mouseenter="hoverBubble(true)" @mouseleave="hoverBubble(false)" @focusin="hoverBubble(true)" @focusout="hoverBubble(false)">
+  <div v-if="!state.preferences.hidden && !blocked" class="desktop-pet" :class="{'pet-dragging':play.phase === 'dragging','pet-charging':play.phase === 'charging','pet-flying':play.phase === 'flying','pet-caught':play.phase==='caught','pet-waking':mood.phase==='waking','pet-sulking':mood.phase==='sulking','pet-left-edge':position.x < 340,'pet-top-edge':position.y < 250}" :style="{left:`${position.x}px`,top:`${position.y}px`}" :data-character="character" :data-expression="expression" :data-play-phase="play.phase" :data-recovery="mood.phase" :data-charge="play.charge.toFixed(2)" :data-impacts="play.impacts">
+    <div v-if="!paused && ((!play.busy && (bubble || localSpeech)) || (play.phase==='charging' && localSpeech))" class="pet-bubble" :class="{'pet-play-bubble':play.phase==='charging'}" @mouseenter="hoverBubble(true)" @mouseleave="hoverBubble(false)" @focusin="hoverBubble(true)" @focusout="hoverBubble(false)">
       <button v-if="bubble" class="pet-bubble-content" @click="showBubbleDetail"><b>{{ bubble.recalled ? '最近一次 · ' : '' }}{{ bubble.label || sceneLabel(bubble.scene) }}{{ bubble.status === 'error' ? '未完成' : bubble.status === 'cancelled' ? '已取消' : bubble.status === 'running' ? '处理中' : '用量已记录' }}</b><span>{{ usageCaption(bubble) }}</span><small>查看本次明细</small></button><p v-else>{{ localSpeech }}</p>
       <button v-if="bubble" class="pet-bubble-dismiss" aria-label="关闭用量提示" @click="dismissBubble">×</button>
     </div>
+    <span v-if="!paused && !play.busy && bubble && !bubble.recalled" :key="`receipt-${bubble.id}`" class="pet-receipt" aria-hidden="true"><svg viewBox="0 0 24 30"><path d="M3 1h18v27l-3-2-3 2-3-2-3 2-3-2-3 2Z" fill="#fff7dc" stroke="#446c9a"/><path d="M7 8h10M7 13h10M7 18h6" stroke="#6997b5" stroke-width="1.5"/></svg></span>
+    <PetImpact v-if="play.impactCue && play.phase==='flying'" :key="play.impactCue.id" :cue="play.impactCue" />
     <div class="pet-toolbar" role="group" aria-label="桌宠操作">
       <button aria-label="用量" title="用量" @click="showUsage"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16V10m6 6V4m6 12V7" /></svg></button>
       <button aria-label="换角色" title="换角色" @click="showAppearance"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M15.8 10.5a6.5 6.5 0 1 1-6.3-6.3M14 2v5m-2.5-2.5h5M6.5 11c1.5 2 4 2 5.5 0" /><circle cx="6.8" cy="8" r=".65" class="pet-icon-dot" /><circle cx="11.2" cy="8" r=".65" class="pet-icon-dot" /></svg></button>

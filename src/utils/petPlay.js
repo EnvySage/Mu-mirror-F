@@ -32,6 +32,8 @@ export function createPetPress(pointer, start) {
   }
 }
 
+export const petChargeTier = progress => progress < .3 ? 0 : progress < .7 ? 1 : 2
+
 // Easing controls speed, never steering. Each leg keeps its heading until the
 // visible sprite actually touches a viewport wall. No random mid-air waypoints.
 export function createPetFlight(origin, viewport, random = Math.random, footprint = {left:0,top:0,right:132,bottom:132}) {
@@ -84,12 +86,14 @@ export function createPetFlight(origin, viewport, random = Math.random, footprin
   return {
     duration,target,contacts,
     sample(ms) {
-      if(ms>=duration)return {position:{...target},angle:0,impacts:contacts.length,finished:true}
-      const travelled=progress(Math.max(0,ms)/duration)*distance
+      if(ms>=duration)return {position:{...target},angle:0,speed:0,impacts:contacts.length,finished:true}
+      const t=Math.max(0,ms)/duration, ramp=.12, area=ramp/2+(1-ramp)/3
+      const rate=t<ramp?t/(ramp*area):((1-t)/(1-ramp))**2/area
+      const travelled=progress(t)*distance
       const leg=legs.find(leg=>leg.toDistance>=travelled)||legs.at(-1)
       const mix=(travelled-leg.fromDistance)/Math.max(.000001,leg.toDistance-leg.fromDistance)
       return {position:{x:leg.from.x+(leg.to.x-leg.from.x)*mix,y:leg.from.y+(leg.to.y-leg.from.y)*mix},
-        angle:0,impacts:contacts.filter(at=>at.distance<=travelled+.0000001).length,finished:false}
+        angle:0,speed:rate*distance/duration*1000,impacts:contacts.filter(at=>at.distance<=travelled+.0000001).length,finished:false}
     },
   }
 }

@@ -115,3 +115,14 @@ test('random stops stay on the reflected route and inside the resting area witho
     }
   }
 })
+
+test('reported speed matches actual motion so impact strength follows real velocity', () => {
+  const flight=play.createPetFlight({x:500,y:400},{width:1440,height:1000},()=>.25)
+  assert.equal(flight.sample(0).speed,0)
+  for(const time of [50,100,700,1500,2500]) {
+    const a=flight.sample(time-.01).position,b=flight.sample(time+.01).position
+    const measured=Math.hypot(b.x-a.x,b.y-a.y)/.02*1000
+    assert.ok(Math.abs(measured-flight.sample(time).speed)<.01)
+  }
+  assert.equal(flight.sample(flight.duration).speed,0)
+})

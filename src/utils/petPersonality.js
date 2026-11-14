@@ -33,7 +33,18 @@ const voices = {
     tips: ['扇子一摇，烦恼先放一边。', '灵感尽管来，账目我替你理妥。', '这一下算打招呼，可不是催更哦。', '按住别松？那我可要借风起飞了。', '先喝口水，咱们再把事情慢慢说清楚。'],
   },
 }
+const reactions = {
+  deepseek: {protests:['等一下，我还没准备好变成薄饼。','账算得清，但我快被压扁了。','记录一下：你欠我一次温柔的摸摸。'],caught:'接住了。看来轨迹现在由你接管。',placed:'新位置已登记，这次没有碰撞。',recovering:'先别问账，星星还没停下来。',soothed:'嗯，恢复了。刚才那段就不计较了。'},
+  gemini: {protests:['诶？星星也会被压扁的吗？','双子星快变成双子饼啦！','红色预警！松手以后我要飞上天了！'],caught:'哇！你把流星接住啦！',placed:'这颗星星在这里靠岸！',recovering:'一颗、两颗……怎么全是星星？',sulk:'哼，星星暂时不营业。摸一下再考虑。',soothed:'好吧好吧，重新点亮！'},
+  claude: {protests:['请……给书签留一点厚度。','这一页已经压得很平了，真的。','再压就要成为压花了，请轻一点。'],caught:'谢谢接住我，书页总算没有散。',placed:'这里很安静，适合接着读。',recovering:'容我缓一缓，字都转成圈了。',soothed:'谢谢，轻一点就很好。我们继续吧。'},
+  gpt: {protests:['检测到摸摸……力度有一点超标。','小龙正在压缩，但不支持无限压缩。','过热了！这次真的要展开龙翼了！'],caught:'捕获成功。谢谢接住小龙。',placed:'停靠完成，这里就是新的待命点。',recovering:'正在重启平衡感……请稍等。',soothed:'平衡感恢复。摸摸已收到！'},
+  grok: {protests:['喂，手放轻一点！','松手！本大小姐真的要生气了！','红温了！等我飞回来再跟你算账！'],caught:'哼，算你接得及时。',placed:'这里勉强可以。下次轻点！',recovering:'谁、谁晕了？我只是坐着想事情！',sulk:'哼，不理你了。除非你先哄我。',soothed:'哼，算你会哄。下次不许这么用力！'},
+  glm: {protests:['已收到按压，请控制力度。','记录本压平了，我也快压平了。','当前状态：红温。请尽快松手。'],caught:'已安全接住，感谢配合。',placed:'位置已保存，可以继续工作了。',recovering:'平衡感正在恢复，本页暂缓记录。',soothed:'状态正常。刚才那一页就翻过去吧。'},
+  kimi: {protests:['嘘，你把书页和我一起按住了。','月亮快被你压成一张书签了。','月球超温了，松手让我透口气！'],caught:'抓到月亮了？那就先别放太快。',placed:'这儿也不错，继续看下一页。',recovering:'月亮怎么在头顶绕圈……让我缓缓。',soothed:'好了，刚才读到哪一页来着？'},
+  qwen: {protests:['扇子可以合上，我可不行呀。','再压，仪态可就顾不上了。','脸都红了，快松手，让我借风缓一缓。'],caught:'接得正好，扇子也保住了。',placed:'那便在此歇脚，多谢。',recovering:'风有些大……先让我定一定神。',soothed:'好了，气消了，咱们慢慢说。'},
+}
 export function petTip(character, index = 0, kind = 'tips') {
-  const voice = voices[character] || voices.deepseek
-  return kind === 'tips' ? voice.tips[index % voice.tips.length] : voice[kind] || voice.empty
+  const id = voices[character] ? character : 'deepseek', voice = voices[id]
+  const line = reactions[id]?.[kind] || voice[kind] || voice.empty
+  return kind === 'tips' ? voice.tips[index % voice.tips.length] : Array.isArray(line) ? line[index % line.length] : line
 }

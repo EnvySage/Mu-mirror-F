@@ -1,8 +1,8 @@
 // Short, quiet rubber squeaks, generated on-device after a user gesture.
 export function rubberTone(context, kind = 'tap', progress = 0) {
   const level = Math.max(0, Math.min(1, progress))
-  const duration = kind === 'launch' ? .38 : kind === 'charge' ? .085 : .18
-  const frequency = kind === 'charge' ? 170 + level * 1800 : kind === 'launch' ? 1050 : kind === 'bounce' ? 380 : 560
+  const duration = kind === 'launch' ? .38 : kind === 'charge' ? .085 : kind === 'bounce' ? .09+.09*level : .18
+  const frequency = kind === 'charge' ? 170 + level * 1800 : kind === 'launch' ? 1050 : kind === 'bounce' ? 270+level*360 : kind === 'catch' ? 320 : 560
   const oscillator = context.createOscillator(), envelope = context.createGain()
   const now = context.currentTime
   oscillator.type = 'sine'
@@ -10,7 +10,7 @@ export function rubberTone(context, kind = 'tap', progress = 0) {
   oscillator.frequency.exponentialRampToValueAtTime(Math.max(55, frequency * .27), now + duration * .65)
   oscillator.frequency.exponentialRampToValueAtTime(frequency * .55, now + duration)
   envelope.gain.setValueAtTime(0, now)
-  envelope.gain.linearRampToValueAtTime(kind === 'launch' ? .09 : .055, now + .006)
+  envelope.gain.linearRampToValueAtTime(kind === 'launch' ? .09 : kind === 'bounce' ? .018+.045*level : .055, now + .006)
   envelope.gain.exponentialRampToValueAtTime(.0001, now + duration)
   oscillator.connect(envelope); envelope.connect(context.destination)
   oscillator.onended = () => { oscillator.disconnect(); envelope.disconnect() }
