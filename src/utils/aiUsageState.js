@@ -49,7 +49,7 @@ export function createAiUsageState({ api, read = () => null, write = () => {} })
   async function openDetail(id) {
     if (!account) return
     const token = epoch, generation = ++detailGeneration
-    data.panelOpen = true; data.detailLoading = true; data.detailError = ''; data.detail = null
+    data.detailLoading = true; data.detailError = ''; data.detail = null
     try {
       const detail = await api.detail(id)
       if (token === epoch && generation === detailGeneration) data.detail = detail
@@ -57,10 +57,6 @@ export function createAiUsageState({ api, read = () => null, write = () => {} })
     finally { if (token === epoch && generation === detailGeneration) data.detailLoading = false }
   }
   function clearDetail() { detailGeneration++; data.detail = null; data.detailLoading = false; data.detailError = '' }
-  function returnToOverview() {
-    clearDetail()
-    if (!data.summary && !data.loading) return loadPanel()
-  }
   function poll({seed = false, claim = callback => callback()} = {}) {
     if (!account) return Promise.resolve()
     if (pollPending) return pollPending
@@ -79,5 +75,5 @@ export function createAiUsageState({ api, read = () => null, write = () => {} })
     return pending
   }
   function suspend() { pollGeneration++; pollPending = null; data.notifications = []; tracker.reset() }
-  return {data,setAccount,setPreference,loadPanel,loadMore,openDetail,clearDetail,returnToOverview,poll,suspend}
+  return {data,setAccount,setPreference,loadPanel,loadMore,openDetail,clearDetail,poll,suspend}
 }

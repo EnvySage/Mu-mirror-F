@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { isNavigationFailure, NavigationFailureType, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useSettingsStore } from '@/stores/settings'
 import { useChatStore } from '@/stores/chat'
@@ -36,9 +36,14 @@ const paused = computed(() => offline.value || blocked.value || state.panelOpen 
 const expression = computed(() => play.phase === 'charging' ? ['annoyed','angry','overheated'][petChargeTier(play.charge)] : play.phase === 'flying' ? 'dizzy' : play.phase === 'caught' ? 'shy' : mood.phase !== 'idle' ? mood.expression : interaction.value || (active.value.length ? 'thinking' : bubble.value ? ['error','cancelled'].includes(bubble.value.status) ? 'sad' : 'success' : idleExpression.value))
 const activityLabel = computed(() => state.pollError ? '用量暂未连接' : active.value.length ? `正在处理 ${active.value.length} 项` : state.preferences.character === 'auto' ? '跟随模型' : '固定搭档')
 const placement = computed(() => {
-  const panelWidth = state.pickerOpen ? 440 : 560
-  const left = position.value.x >= panelWidth + 32 ? position.value.x - panelWidth - 14 : Math.min(viewport.value.width - panelWidth - 24, position.value.x + 144)
-  return { left:`${Math.max(24,left)}px`, top:`${Math.max(20,Math.min(position.value.y - 350,viewport.value.height - 390))}px`, maxHeight:`${viewport.value.height - Math.max(20,Math.min(position.value.y - 350,viewport.value.height - 390)) - 24}px` }
+  const panelWidth = state.pickerOpen ? 440 : 300
+  const left = position.value.x >= panelWidth + 64 ? position.value.x - panelWidth - 48 : Math.min(viewport.value.width - panelWidth - 24, position.value.x + 174)
+  if (!state.pickerOpen) {
+    const bottom = Math.max(20,Math.min(viewport.value.height - position.value.y - 160,viewport.value.height - 430))
+    return {left:`${Math.max(24,left)}px`,bottom:`${bottom}px`,maxHeight:`${viewport.value.height - bottom - 20}px`}
+  }
+  const top = Math.max(20,Math.min(position.value.y - 350,viewport.value.height - 430))
+  return { left:`${Math.max(24,left)}px`, top:`${top}px`, maxHeight:`${viewport.value.height - top - 24}px` }
 })
 const taps = createPetTapSequence()
 const mood = usePetMood({onSay:kind=>say(petTip(character.value,0,kind)),onSettled:()=>{flightCharacter.value=null}})
@@ -57,6 +62,7 @@ function resetPosition() {
   position.value = clampPetPosition(state.preferences.position || {x:viewport.value.width - 175,y:viewport.value.height - 215},viewport.value)
 }
 watch(() => auth.user?.id, () => { resetPosition(); clearTimeout(bubbleTimer); bubble.value = null; bubbleHover.value = false; localSpeech.value = ''; resumeSeed = true; taps.reset() }, {immediate:true,flush:'sync'})
+watch(() => router.currentRoute.value.fullPath, () => { state.panelOpen = false })
 function resize() { play.cancel(); viewport.value = {width:window.innerWidth,height:window.innerHeight}; position.value = clampPetPosition(position.value,viewport.value) }
 function checkModal() { blocked.value = !!document.querySelector('[role="dialog"][aria-modal="true"]:not([data-usage-dialog]), dialog[open]') }
 function visibility() { hidden.value = document.hidden }
@@ -97,11 +103,12 @@ function dismissBubble() {
 }
 watch(() => state.notifications.length, () => { if (!bubble.value) nextBubble() })
 function hoverBubble(value) { bubbleHover.value = value; clearTimeout(bubbleTimer); if (!value && bubble.value) bubbleTimer = setTimeout(nextBubble,6000) }
-function showUsage() { bubble.value = null; usage.openPanel() }
-function showBubbleDetail() {
+function showUsage() { bubble.value = null; state.pickerOpen = false; if (state.panelOpen) state.panelOpen = false; else usage.openPanel() }
+async function showBubbleDetail() {
   const id = bubble.value?.id
   if (!id) return
-  clearTimeout(bubbleTimer); bubble.value = null; usage.openDetail(id)
+  const failure = await router.push({name:'aiUsage',query:{task:id}})
+  if (!isNavigationFailure(failure,NavigationFailureType.aborted | NavigationFailureType.cancelled)) { clearTimeout(bubbleTimer); bubble.value = null }
 }
 function showAppearance() { state.panelOpen = false; state.pickerOpen = true }
 function minimize() { state.panelOpen = false; state.pickerOpen = false; usage.setPreference({hidden:true}) }

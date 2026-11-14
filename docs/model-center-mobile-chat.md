@@ -13,7 +13,7 @@ Implemented on the `ai` branch. Existing Tarot changes are retained.
 - The default home is records; explicit user preference for chat remains honored.
 - Logging out or changing the account/credential synchronously clears chat messages, unsent draft, active session, session list, daily summaries and retry/recovery state. Re-entering chat restores the current account's server-owned daily session without selecting history manually. Revisiting chat within the same login preserves local messages and draft. Last-session markers are scoped by user ID.
 - Responses from an earlier login (history, session list, daily-session resolution, run refresh and SSE frames) cannot populate the next login. Logout aborts the active stream; an old view awaiting a failed send cannot restore its draft into the new login. The legacy action-card history fallback receives the same validity guard.
-- Desktop model center provides `AI 用量` and pet restoration. Both reuse the public-layout usage store and panel. The entry follows the real desktop viewport/pointer gate; mobile and forced-desktop touch devices do not mount a pet. Pet shortcuts to `/ledger` and `/models` use the existing router draft guard. Detailed usage behavior is maintained in [UI 改版](ui-redesign.md).
+- Desktop and mobile model center both open the `/ai-usage` report. Only the real desktop viewport/pointer gate exposes pet restoration and mounts the pet. The pet's 300px quick view has no modal shade; complete filters and request details use the report route. All navigation respects existing draft guards. Detailed behavior is maintained in [AI usage and pet UI](ai-usage-pet-ui.md).
 
 ## Release requirements
 

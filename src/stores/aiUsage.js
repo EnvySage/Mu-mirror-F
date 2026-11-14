@@ -8,7 +8,7 @@ export const useAiUsageStore = defineStore('aiUsage', () => {
   const auth = useAuthStore()
   const state = createAiUsageState({ api:aiUsageApi, read:key => { try { return localStorage.getItem(key) } catch { return null } }, write:(key,value) => localStorage.setItem(key,value) })
   watch(() => auth.user?.id, id => state.setAccount(id || null), {immediate:true,flush:'sync'})
-  function openPanel() { state.data.panelOpen = true; state.clearDetail(); return state.loadPanel() }
+  function openPanel() { state.data.panelOpen = true; return state.poll({seed:true}) }
   function restore() { state.setPreference({hidden:false}) }
   return {...state,openPanel,restore}
 })

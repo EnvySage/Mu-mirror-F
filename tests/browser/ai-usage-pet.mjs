@@ -35,6 +35,7 @@ const fixtureRoute = async route => {
 }
 await context.route(url => url.pathname.startsWith('/api/'),fixtureRoute)
 const pet = page.locator('.desktop-pet')
+const appRoute = path => page.evaluate(path=>document.querySelector('#app').__vue_app__.config.globalProperties.$router.push(path),path)
 async function openToolbar(label) { await page.locator('.pet-body').focus(); await page.locator('.pet-toolbar').getByRole('button',{name:label,exact:true}).click() }
 async function waitFor(getter,predicate,message) {
   const deadline = Date.now()+12000
@@ -71,10 +72,11 @@ try {
   await page.getByRole('button',{name:'返回用量记录',exact:false}).click()
   await waitFor(()=>page.locator('.usage-total strong').count(),count=>count===1,'first detail return must initialize overview')
   assert.equal(await page.locator('.usage-task').count(),1)
-  await page.keyboard.press('Escape')
+  await appRoute('/models')
+  await page.locator('.model-heading').waitFor()
   await page.locator('.pet-body').click()
   assert.equal(await pet.getAttribute('data-expression'),'shy')
-  assert.equal(await page.locator('.usage-panel').count(),0,'local interaction must not open usage')
+  assert.equal(await page.locator('.usage-peek').count(),0,'local interaction must not open usage')
   const before = await page.locator('.pet-body').boundingBox()
   await page.mouse.move(before.x+65,before.y+60)
   await page.mouse.down()
@@ -104,6 +106,12 @@ try {
     if (id!=='qwen') await openToolbar('换角色')
   }
   await openToolbar('用量')
+  await page.getByRole('region',{name:'AI 用量速览'}).waitFor()
+  await page.keyboard.press('Escape')
+  assert.equal(await page.locator('.pet-toolbar button').first().evaluate(el=>el===document.activeElement),true,'Escape returns quick-view focus')
+  await openToolbar('用量')
+  await page.getByRole('link',{name:'查看完整用量',exact:false}).click()
+  await page.waitForURL('**/ai-usage')
   await page.locator('.usage-total strong').waitFor()
   assert.equal(await page.locator('.usage-total strong').innerText(),'9,000')
   assert.match(await page.locator('.usage-credits').innerText(),/123,456,789,012,345,678\.0000000001234/)
@@ -139,12 +147,16 @@ try {
     assert.equal(taskQueries.at(-1).provider,provider,`${label} task filter must use normalized provider ID`)
   }
   await page.screenshot({path:`${output}/desktop-usage.png`})
-  await page.keyboard.press('Escape')
-  assert.equal(await page.locator('.usage-panel').count(),0)
-  assert.equal(await page.locator('.pet-toolbar button').first().evaluate(el=>el===document.activeElement),true,'Escape returns focus')
+  assert.equal(await page.locator('[aria-modal="true"],.pet-panel-shade').count(),0,'full report is a normal page')
   await openToolbar('模型设置')
   await page.getByRole('button',{name:'新建配置',exact:false}).click()
   await page.getByLabel('配置名称',{exact:false}).fill('保留我的草稿')
+  await openToolbar('用量')
+  page.once('dialog', dialog=>dialog.dismiss())
+  await page.getByRole('link',{name:'查看完整用量',exact:false}).click()
+  assert.equal(new URL(page.url()).pathname,'/models','quick view navigation respects dirty draft guard')
+  assert.equal(await page.locator('.usage-peek').count(),1,'rejected navigation keeps quick view available')
+  await page.keyboard.press('Escape')
   page.once('dialog', dialog=>dialog.dismiss())
   await openToolbar('账本')
   assert.equal(new URL(page.url()).pathname,'/models','pet route must respect dirty-draft guard')
@@ -185,12 +197,13 @@ try {
   await waitFor(()=>page.locator('.pet-bubble-content b').allTextContents(),labels=>labels.includes('弹窗期间完成用量已记录'),'unread interrupted bubble must resume after close')
   await page.locator('.pet-bubble-content').click()
   await page.locator('.usage-attempts li').waitFor()
-  await page.keyboard.press('Escape')
+  await appRoute('/models')
+  await page.locator('.model-heading').waitFor()
   assert.equal(await page.locator('.pet-bubble-content').count(),0,'opening detail consumes the current bubble')
   const resumedPolls = taskQueries.length
   await waitFor(()=>Promise.resolve(taskQueries.length),count=>count>resumedPolls,'deduplication requires a later poll')
   assert.equal(await page.locator('.pet-bubble-content').count(),0,'completed task must not alert again after viewing detail')
-  for (const [toolbar,selector,label] of [['换角色','.pet-appearance','角色选择期间完成'],['用量','.usage-panel','用量面板期间完成']]) {
+  for (const [toolbar,selector,label] of [['换角色','.pet-appearance','角色选择期间完成'],['用量','.usage-peek','用量面板期间完成']]) {
     await openToolbar(toolbar)
     await page.locator(selector).waitFor()
     recent = [{...old,id:`own-panel-${toolbar}`,label,completedAt:'2026-11-14T02:20:00Z'},...recent]
@@ -201,7 +214,7 @@ try {
   }
   await page.setViewportSize({width:390,height:844})
   await waitFor(()=>pet.count(),count=>count===0,'forced desktop on phone must remove pet DOM')
-  assert.equal(await page.locator('.pet-body,.usage-panel,.pet-appearance').count(),0)
+  assert.equal(await page.locator('.pet-body,.usage-peek,.pet-appearance').count(),0)
   await page.screenshot({path:`${output}/forced-desktop-phone.png`})
   const touchContext = await browser.newContext({viewport:{width:1024,height:768},isMobile:true,hasTouch:true})
   await touchContext.addInitScript(initializeFixture)
@@ -209,7 +222,7 @@ try {
   const touchPage = await touchContext.newPage()
   await touchPage.goto(`${base}/models`)
   await touchPage.getByRole('heading',{name:'我的配置',exact:true}).waitFor()
-  assert.equal(await touchPage.locator('.desktop-pet,.usage-panel,.pet-appearance').count(),0,'wide touch device forcing desktop has no pet')
+  assert.equal(await touchPage.locator('.desktop-pet,.usage-peek,.pet-appearance').count(),0,'wide touch device forcing desktop has no pet')
   await touchContext.close()
   assert.deepEqual(failures,[])
   await writeFile(`${output}/result.json`,JSON.stringify({status:'passed',fixtures:true,queries,taskQueries,requestCount:requests.length},null,2))

@@ -145,19 +145,41 @@ test('cursor pagination stays bound to the last successful filter query until Ap
   assert.deepEqual(pages.at(-1),{period:'month',provider:'claude',limit:30,before:'cursor-today'})
 })
 
-test('returning from first-entry task detail loads overview once and preserves an existing overview', async () => {
-  let summaries = 0, pages = 0
-  const state = createAiUsageState({api:{summary:async()=>{summaries++;return {total_tokens:50}},tasks:async()=>{pages++;return {items:[{id:'task'}]}},detail:async id=>({id,attempts:[]})}})
+test('route detail reads preserve overview and never open the quick view', async () => {
+  let summaries = 0
+  const state = createAiUsageState({api:{summary:async()=>{summaries++;return {total_tokens:50}},tasks:async()=>({items:[{id:'task'}]}),detail:async id=>({id,attempts:[]})}})
   state.setAccount('alice')
+  await state.loadPanel()
   await state.openDetail('task')
-  assert.equal(summaries,0)
-  await state.returnToOverview()
+  assert.equal(state.data.panelOpen,false)
+  assert.equal(state.data.detail.id,'task')
+  state.clearDetail()
   assert.equal(state.data.detail,null)
   assert.equal(state.data.summary.total_tokens,50)
   assert.equal(state.data.tasks[0].id,'task')
-  assert.equal(summaries,1)
-  assert.equal(pages,1)
-  await state.openDetail('task')
-  await state.returnToOverview()
-  assert.equal(summaries,1,'returning to an already loaded overview does not duplicate refreshes')
+  assert.equal(summaries,1,'detail navigation keeps the already-loaded summary')
+})
+
+test('late details cannot replace a newer route, revive a departed page or cross accounts', async () => {
+  const first = deferred(), leaving = deferred(), previousAccount = deferred()
+  const responses = [first.promise,Promise.resolve({id:'new'}),leaving.promise,previousAccount.promise,Promise.resolve({id:'bob'})]
+  const state = createAiUsageState({api:{detail:()=>responses.shift()}})
+  state.setAccount('alice')
+  const old = state.openDetail('old')
+  await state.openDetail('new')
+  first.resolve({id:'old'})
+  await old
+  assert.equal(state.data.detail.id,'new')
+  const departed = state.openDetail('departed')
+  state.clearDetail()
+  leaving.resolve({id:'departed'})
+  await departed
+  assert.equal(state.data.detail,null)
+  const alice = state.openDetail('alice')
+  state.setAccount('bob')
+  await state.openDetail('bob')
+  previousAccount.resolve({id:'alice'})
+  await alice
+  assert.equal(state.data.detail.id,'bob')
+  assert.equal(state.data.panelOpen,false)
 })

@@ -2,6 +2,7 @@ import { defineAsyncComponent } from 'vue'
 
 const sharedPages = {
   models: defineAsyncComponent(() => import('@/views/ModelsView.vue')),
+  aiUsage: defineAsyncComponent(() => import('@/views/AiUsageView.vue')),
   ledger: defineAsyncComponent(() => import('@/views/LedgerView.vue')),
   tarot: defineAsyncComponent(() => import('@/views/TarotView.vue')),
   gallery: defineAsyncComponent(() => import('@/views/GalleryView.vue')),

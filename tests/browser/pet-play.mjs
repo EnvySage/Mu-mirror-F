@@ -68,8 +68,9 @@ try {
   await body.click(); assert.notEqual(await page.locator('.pet-bubble p').innerText(), first)
   await page.waitForTimeout(1700); await body.click()
   assert.match(await page.locator('.pet-bubble-content').innerText(), /最近一次/)
-  await page.locator('.pet-bubble-content').click(); await page.locator('.usage-panel').waitFor()
-  await page.keyboard.press('Escape')
+  await page.locator('.pet-bubble-content').click(); await page.locator('.usage-detail').waitFor()
+  await page.evaluate(()=>document.querySelector('#app').__vue_app__.config.globalProperties.$router.push('/models'))
+  await page.locator('.model-heading').waitFor()
 
   // Every identity gets its own voice; these clicks remain entirely local.
   const voices = {}

@@ -123,7 +123,7 @@ function changeTab(value) {
     <div class="page-content">
       <PageMasthead title="模型中心" english="MODELS" description="为镜子选择理解与回应你的模型" />
       <div class="model-heading"><div><span class="model-heading-word" aria-hidden="true">CONNECT!</span><h1>选择你的<br>对话搭档。</h1></div><div class="applied-model"><span>当前生效</span><strong>{{ appliedModel }}</strong><small>{{ settings.settings.ai_base_url || '添加配置，开始连接' }}</small></div></div>
-      <div v-if="desktopPetAllowed" class="model-usage-entry"><span>让每一次 AI 调用，都有迹可循。</span><button @click="usage.openPanel()">AI 用量</button><button @click="usage.restore()">{{ usage.data.preferences.hidden ? '显示桌宠' : '桌宠已显示' }}</button></div>
+      <div class="model-usage-entry"><span>让每一次 AI 调用，都有迹可循。</span><button aria-label="AI 用量" @click="router.push({name:'aiUsage'})">AI 用量 ↗</button><button v-if="desktopPetAllowed" @click="usage.restore()">{{ usage.data.preferences.hidden ? '显示桌宠' : '桌宠已显示' }}</button></div>
       <nav class="model-tabs" aria-label="模型类型"><button :aria-current="tab === 'chat' ? 'page' : undefined" @click="changeTab('chat')">对话模型</button><button :aria-current="tab === 'embedding' ? 'page' : undefined" @click="changeTab('embedding')">记忆检索</button></nav>
       <EmbeddingSettings v-if="tab === 'embedding'" ref="embeddingEditor" />
       <div v-else class="model-workspace" :class="{ 'detail-open': detailOpen }">
