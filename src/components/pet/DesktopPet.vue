@@ -133,7 +133,7 @@ onBeforeUnmount(() => {
 <template>
   <div v-if="!state.preferences.hidden && !blocked" class="desktop-pet" :class="{'pet-dragging':dragging,'pet-left-edge':position.x < 300,'pet-top-edge':position.y < 250}" :style="{left:`${position.x}px`,top:`${position.y}px`}" :data-character="character" :data-expression="expression">
     <div v-if="!paused && (bubble || localSpeech)" class="pet-bubble" @mouseenter="hoverBubble(true)" @mouseleave="hoverBubble(false)" @focusin="hoverBubble(true)" @focusout="hoverBubble(false)">
-      <button v-if="bubble" class="pet-bubble-content" @click="usage.openDetail(bubble.id)"><b>{{ bubble.label || sceneLabel(bubble.scene) }}{{ bubble.status === 'error' ? '未完成' : bubble.status === 'cancelled' ? '已取消' : '完成' }}</b><span>{{ usageCaption(bubble) }}</span><small>查看本次明细</small></button><p v-else>{{ localSpeech }}</p>
+      <button v-if="bubble" class="pet-bubble-content" @click="usage.openDetail(bubble.id)"><b>{{ bubble.label || sceneLabel(bubble.scene) }}{{ bubble.status === 'error' ? '未完成' : bubble.status === 'cancelled' ? '已取消' : '用量已记录' }}</b><span>{{ usageCaption(bubble) }}</span><small>查看本次明细</small></button><p v-else>{{ localSpeech }}</p>
       <button v-if="bubble" class="pet-bubble-dismiss" aria-label="关闭用量提示" @click="dismissBubble">×</button>
     </div>
     <div class="pet-toolbar" role="group" aria-label="桌宠操作"><div><button @click="showUsage">用量</button><button @click="showAppearance">换角色</button><button @click="minimize">收起</button></div><div><button @click="routeTo('ledger')">账本 <span aria-hidden="true">↗</span></button><button @click="routeTo('models')">模型设置 <span aria-hidden="true">↗</span></button></div></div>

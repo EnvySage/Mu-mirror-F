@@ -48,6 +48,7 @@ try {
   assert.equal(await page.locator('.pet-bubble').count(),0,'history baseline must stay silent')
   recent = [{...old,id:'dismiss-first',label:'关闭提示回归',completedAt:'2026-11-14T01:10:00Z'},old]
   await waitFor(()=>page.locator('.pet-bubble-content').count(),count=>count===1,'first completion bubble not shown')
+  assert.equal(await page.locator('.pet-bubble-content b').innerText(),'关闭提示回归用量已记录','usage receipt must not claim the business operation completed')
   const bubbleBeforeHover = await page.locator('.pet-bubble').boundingBox()
   await page.locator('.pet-bubble-dismiss').hover()
   assert.equal((await page.locator('.pet-bubble').boundingBox()).y,bubbleBeforeHover.y,'hover must not move the bubble away from its close button')
