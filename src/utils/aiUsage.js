@@ -14,6 +14,11 @@ export function usageCaption(task) {
   const incomplete = Number(task.incomplete_count || 0)
   const gaps = [unknown ? `${unknown} 次用量未知` : '', incomplete ? '统计不完整' : ''].filter(Boolean)
   const credits = (task.credits || []).map(c => `${c.channel_name || '渠道'} ${formatCredits(c.amount)} ${c.unit || '积分'}`).join(' / ')
+  if (task.status === 'running' || Number(task.active_count) > 0) {
+    if (Number(task.total_tokens) > 0) return `已知 ${formatCount(task.total_tokens)} Token，仍在处理中`
+    if (credits) return `${credits}，仍在处理中`
+    return '正在处理中，用量待回传'
+  }
   if (Number(task.request_count) === 0 && !unknown && !incomplete && !credits) return '本次未调用模型'
   const hasTokens = task.total_tokens != null && (Number(task.total_tokens) > 0 || (!gaps.length && !credits))
   if (hasTokens) return `${gaps.length ? '已知 ' : ''}${formatCount(task.total_tokens)} Token${gaps.length ? `，另有${gaps.join('，')}` : ''}`

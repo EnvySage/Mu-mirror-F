@@ -74,3 +74,9 @@ test('restricted browser storage still deduplicates completion replays in memory
   assert.equal(tracker.accept('alice',[result]).length,1)
   assert.equal(tracker.accept('alice',[result]).length,0)
 })
+
+test('pending usage waits for receipts instead of claiming no model was called', () => {
+  assert.equal(usageCaption({status:'running',active_count:1,total_tokens:0,request_count:0}), '正在处理中，用量待回传')
+  assert.equal(usageCaption({status:'running',active_count:1,total_tokens:50,request_count:1}), '已知 50 Token，仍在处理中')
+  assert.equal(usageCaption({status:'complete',active_count:0,total_tokens:0,request_count:0}), '本次未调用模型')
+})

@@ -84,3 +84,36 @@ test('manual character and hidden preference restore per account without leaking
   assert.equal(state.data.preferences.character,'kimi')
   assert.equal(state.data.preferences.hidden,true)
 })
+
+test('cursor pagination stays bound to the last successful filter query until Apply', async () => {
+  const pages = []
+  const state = createAiUsageState({api:{summary:async()=>({total_tokens:100}),tasks:async query=>{pages.push(query);return {items:[],next_cursor:query.before?null:'cursor-today'} }}})
+  state.setAccount('alice')
+  await state.loadPanel()
+  state.data.filters.provider = 'claude'
+  state.data.filters.period = 'custom'
+  state.data.filters.from = 'invalid unsubmitted date'
+  await state.loadMore()
+  assert.deepEqual(pages[1],{period:'today',limit:30,before:'cursor-today'})
+  state.data.filters.period = 'month'
+  await state.loadPanel()
+  await state.loadMore()
+  assert.deepEqual(pages.at(-1),{period:'month',provider:'claude',limit:30,before:'cursor-today'})
+})
+
+test('returning from first-entry task detail loads overview once and preserves an existing overview', async () => {
+  let summaries = 0, pages = 0
+  const state = createAiUsageState({api:{summary:async()=>{summaries++;return {total_tokens:50}},tasks:async()=>{pages++;return {items:[{id:'task'}]}},detail:async id=>({id,attempts:[]})}})
+  state.setAccount('alice')
+  await state.openDetail('task')
+  assert.equal(summaries,0)
+  await state.returnToOverview()
+  assert.equal(state.data.detail,null)
+  assert.equal(state.data.summary.total_tokens,50)
+  assert.equal(state.data.tasks[0].id,'task')
+  assert.equal(summaries,1)
+  assert.equal(pages,1)
+  await state.openDetail('task')
+  await state.returnToOverview()
+  assert.equal(summaries,1,'returning to an already loaded overview does not duplicate refreshes')
+})

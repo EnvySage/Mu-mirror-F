@@ -6,7 +6,7 @@ const date = value => value ? new Date(value).toLocaleString('zh-CN', {timeZone:
 </script>
 <template>
   <section class="usage-detail">
-    <button class="usage-back" @click="usage.clearDetail()">← 返回用量记录</button>
+    <button class="usage-back" @click="usage.returnToOverview()">← 返回用量记录</button>
     <p v-if="usage.data.detailLoading" class="usage-message" role="status">正在读取请求明细…</p>
     <p v-else-if="usage.data.detailError" class="usage-message usage-error" role="alert">{{ usage.data.detailError }}</p>
     <template v-else-if="usage.data.detail">

@@ -10,7 +10,7 @@ await mkdir(output,{recursive:true})
 const browser = await chromium.launch({channel:'chrome',headless:true})
 const context = await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce'})
 const page = await context.newPage()
-const failures = [], queries = [], requests = []
+const failures = [], queries = [], taskQueries = [], requests = []
 page.on('pageerror', error => failures.push(error.message))
 const old = {id:'old',scene:'record_analysis',label:'随记整理',provider:'deepseek',model:'cn:deepseek-v4.1-flash',status:'complete',startedAt:'2026-11-14T01:00:00Z',completedAt:'2026-11-14T01:00:05Z',updatedAt:'2026-11-14T01:00:05Z',inputTokens:34,outputTokens:16,totalTokens:50,requestCount:1,unknownCount:0,incompleteCount:0,activeCount:0,credits:[]}
 let recent = [old], summaryTotal = 9000
@@ -26,7 +26,7 @@ const fixtureRoute = async route => {
   let data = []
   if (path === '/settings') data = {aiProvider:'anthropic',aiProtocol:'openai',aiModel:'cn:deepseek-v4.1-flash',aiApiKey:'masked',reviewMode:'manual',embeddingSource:'local',embeddingModel:'bge-m3'}
   else if (path === '/ai-usage/summary') { queries.push(Object.fromEntries(url.searchParams)); data = {inputTokens:7000,outputTokens:2000,totalTokens:summaryTotal,requestCount:14,taskCount:6,unknownCount:1,incompleteCount:1,activeCount:0,credits:[{channelKey:'a',channelName:'渠道 A',unit:'积分',amount:'123456789012345678.0000000001234'},{channelKey:'b',channelName:'渠道 B',unit:'点',amount:'0.42'}],timezone:'Asia/Shanghai',since:'2026-11-14T00:00:00Z'} }
-  else if (path === '/ai-usage/tasks') data = url.searchParams.has('period') || url.searchParams.has('from') ? {items:[{...old,id:url.searchParams.has('before')?'page2':'page1'}],nextCursor:url.searchParams.has('before')?null:'next'} : {items:recent,nextCursor:null}
+  else if (path === '/ai-usage/tasks') { taskQueries.push(Object.fromEntries(url.searchParams)); data = url.searchParams.has('period') || url.searchParams.has('from') ? {items:[{...old,id:url.searchParams.has('before')?'page2':'page1'}],nextCursor:url.searchParams.has('before')?null:'next'} : {items:recent,nextCursor:null} }
   else if (path.startsWith('/ai-usage/tasks/')) data = {...old,id:path.split('/').at(-1),attempts:[{id:'attempt',status:'success',model:old.model,inputTokens:34,outputTokens:16,totalTokens:50,credits:null,usageState:'complete',latencyMs:120,httpStatus:200}]}
   else if (path === '/glossary') data = {pending:[],confirmed:[],dismissed:[]}
   else if (path === '/mirror/stats') data = {todo:{total:0,openItems:[]}}
@@ -46,6 +46,21 @@ try {
   await pet.waitFor()
   assert.equal(await pet.getAttribute('data-character'),'deepseek')
   assert.equal(await page.locator('.pet-bubble').count(),0,'history baseline must stay silent')
+  recent = [{...old,id:'dismiss-first',label:'关闭提示回归',completedAt:'2026-11-14T01:10:00Z'},old]
+  await waitFor(()=>page.locator('.pet-bubble-content').count(),count=>count===1,'first completion bubble not shown')
+  const bubbleBeforeHover = await page.locator('.pet-bubble').boundingBox()
+  await page.locator('.pet-bubble-dismiss').hover()
+  assert.equal((await page.locator('.pet-bubble').boundingBox()).y,bubbleBeforeHover.y,'hover must not move the bubble away from its close button')
+  await page.locator('.pet-bubble-dismiss').click()
+  assert.equal(await page.locator('.pet-bubble-content').count(),0,'manual close must dismiss while pointer hovers inside the bubble')
+  recent = [{...old,id:'detail-first',label:'首次详情回归',completedAt:'2026-11-14T01:20:00Z'},...recent]
+  await waitFor(()=>page.locator('.pet-bubble-content').count(),count=>count===1,'detail completion bubble not shown')
+  await page.locator('.pet-bubble-content').click()
+  await page.locator('.usage-attempts li').waitFor()
+  await page.getByRole('button',{name:'返回用量记录',exact:false}).click()
+  await waitFor(()=>page.locator('.usage-total strong').count(),count=>count===1,'first detail return must initialize overview')
+  assert.equal(await page.locator('.usage-task').count(),1)
+  await page.keyboard.press('Escape')
   await page.locator('.pet-body').click()
   assert.equal(await pet.getAttribute('data-expression'),'shy')
   assert.equal(await page.locator('.usage-panel').count(),0,'local interaction must not open usage')
@@ -79,7 +94,12 @@ try {
   assert.equal(await page.locator('.usage-total strong').innerText(),'9,000')
   assert.match(await page.locator('.usage-credits').innerText(),/123,456,789,012,345,678\.0000000001234/)
   assert.match(await page.locator('.usage-gap').innerText(),/缺失部分没有按 0/)
+  await page.locator('.usage-filters summary').click()
+  await page.getByLabel('模型厂商',{exact:true}).selectOption('claude')
   await page.getByRole('button',{name:'加载更多记录',exact:true}).click()
+  assert.deepEqual(taskQueries.at(-1),{period:'today',limit:'30',before:'next'},'unsubmitted provider draft must not change the cursor query')
+  await page.getByLabel('模型厂商',{exact:true}).selectOption('')
+  await page.locator('.usage-filters summary').click()
   assert.equal(await page.locator('.usage-task').count(),2)
   assert.equal(await page.locator('.usage-total strong').innerText(),'9,000','pagination must not recalculate server totals')
   await page.locator('.usage-task').first().click()
@@ -142,7 +162,7 @@ try {
   assert.equal(await touchPage.locator('.desktop-pet,.usage-panel,.pet-appearance').count(),0,'wide touch device forcing desktop has no pet')
   await touchContext.close()
   assert.deepEqual(failures,[])
-  await writeFile(`${output}/result.json`,JSON.stringify({status:'passed',fixtures:true,queries,requestCount:requests.length},null,2))
+  await writeFile(`${output}/result.json`,JSON.stringify({status:'passed',fixtures:true,queries,taskQueries,requestCount:requests.length},null,2))
   console.log('Usage pet browser fixture checks passed')
 } catch (error) {
   await page.screenshot({path:`${output}/failure.png`})

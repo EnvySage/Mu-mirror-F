@@ -6,10 +6,10 @@ const defaults = () => ({ character:'auto', hidden:false, position:null })
 export function createAiUsageState({ api, read = () => null, write = () => {} }) {
   const data = reactive({ summary:null, liveSummary:null, tasks:[], recent:[], nextCursor:null, detail:null, error:'', detailError:'', pollError:'', loading:false, moreLoading:false, detailLoading:false, panelOpen:false, pickerOpen:false, notifications:[], preferences:defaults(), filters:{period:'today',from:'',to:'',scene:'',provider:'',model:''}, updatedAt:null })
   const tracker = createCompletionTracker({read,write})
-  let account = null, epoch = 0, panelGeneration = 0, detailGeneration = 0, pollPending = null
+  let account = null, epoch = 0, panelGeneration = 0, detailGeneration = 0, pollPending = null, appliedQuery = null
   function setAccount(next) {
     if (next === account) return
-    account = next; epoch++; panelGeneration++; detailGeneration++; pollPending = null
+    account = next; epoch++; panelGeneration++; detailGeneration++; pollPending = null; appliedQuery = null
     Object.assign(data, { summary:null,liveSummary:null,tasks:[],recent:[],nextCursor:null,detail:null,error:'',detailError:'',pollError:'',loading:false,moreLoading:false,detailLoading:false,panelOpen:false,pickerOpen:false,notifications:[],preferences:defaults(),updatedAt:null,filters:{period:'today',from:'',to:'',scene:'',provider:'',model:''} })
     try {
       const saved = JSON.parse(read(`mirror.pet.preferences.${account}`) || 'null')
@@ -29,16 +29,17 @@ export function createAiUsageState({ api, read = () => null, write = () => {} })
       const query = usageQuery(data.filters)
       const [summary, page] = await Promise.all([api.summary(query), api.tasks({...query,limit:30})])
       if (token !== epoch || generation !== panelGeneration) return
+      appliedQuery = { ...query }
       data.summary = summary; data.tasks = page.items || []; data.nextCursor = page.next_cursor || null; data.updatedAt = new Date().toISOString()
     } catch (cause) { if (token === epoch && generation === panelGeneration) data.error = cause.message || '用量暂时无法读取' }
     finally { if (token === epoch && generation === panelGeneration) data.loading = false }
   }
   async function loadMore() {
-    if (!account || !data.nextCursor || data.loading || data.moreLoading) return
+    if (!account || !appliedQuery || !data.nextCursor || data.loading || data.moreLoading) return
     const token = epoch, generation = panelGeneration
     data.moreLoading = true
     try {
-      const page = await api.tasks({...usageQuery(data.filters),limit:30,before:data.nextCursor})
+      const page = await api.tasks({...appliedQuery,limit:30,before:data.nextCursor})
       if (token !== epoch || generation !== panelGeneration) return
       data.tasks = [...new Map([...data.tasks,...page.items].map(task=>[task.id,task])).values()]
       data.nextCursor = page.next_cursor || null
@@ -56,6 +57,10 @@ export function createAiUsageState({ api, read = () => null, write = () => {} })
     finally { if (token === epoch && generation === detailGeneration) data.detailLoading = false }
   }
   function clearDetail() { detailGeneration++; data.detail = null; data.detailLoading = false; data.detailError = '' }
+  function returnToOverview() {
+    clearDetail()
+    if (!data.summary && !data.loading) return loadPanel()
+  }
   function poll({seed = false, claim = callback => callback()} = {}) {
     if (!account) return Promise.resolve()
     if (pollPending) return pollPending
@@ -73,5 +78,5 @@ export function createAiUsageState({ api, read = () => null, write = () => {} })
     return pending
   }
   function suspend() { data.notifications = []; tracker.reset() }
-  return {data,setAccount,setPreference,loadPanel,loadMore,openDetail,clearDetail,poll,suspend}
+  return {data,setAccount,setPreference,loadPanel,loadMore,openDetail,clearDetail,returnToOverview,poll,suspend}
 }
