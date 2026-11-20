@@ -81,7 +81,7 @@ cp .env.example .env.local
 
 ### Android 内测 APK
 
-使用 Capacitor 内置 Vue 构建产物。安卓构建将 API 连接到指定的生产 HTTPS 地址，H5 默认继续通过同源 `/api` 访问服务。
+使用 Capacitor 内置 Vue 构建产物。安卓构建将 API 连接到指定的生产 HTTPS 地址，H5 默认继续通过同源 `/api` 访问服务。模拟接口和演示数据仅在独立的预览构建中加载。
 
 应用名为 Mirror。桌面图标和启动图标以 H5 侧栏的 `public/mirror-app-icon.png` 为源，Android 适配资源位于 `android/app/src/main/res/mipmap-*`。
 

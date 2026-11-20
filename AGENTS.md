@@ -22,6 +22,10 @@ Vue 前端通过 Java 后端的 REST API 提供桌面和移动端界面。
 | --- | --- |
 | 弹射必须让可见立绘触达真实窗口边缘后再反射，缓动只改变速度；不能用随机中途控制点或带菜单留白的容器代替碰撞。 | `tests/pet-play.test.mjs` 检查直线飞行、法向反射和无跳点落地；`tests/browser/pet-play.mjs` 从实际 PNG 像素核对八角色轮廓，并逐帧检查每次反弹贴边，保存真实接触帧截图。 |
 
+## 对话顺序维护
+
+- `tests/browser/chat-stream.mjs` 验证没有今日会话时的首发、连续回复、刷新时乱序的历史和旧消息。修改消息顺序时从对话页面跑这些检查。
+
 ## 文档维护契约
 
 - **单一来源**：跨端状态写 B 仓 `docs/PROGRESS.md`；本仓启动/构建写 `README.md`；界面规范写 `docs/ui-redesign.md`；记录流程写 `docs/record-workflow.md`；成就素材写 `docs/achievement-*.md`。

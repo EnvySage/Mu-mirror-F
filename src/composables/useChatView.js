@@ -31,28 +31,6 @@ const actions = useActionsStore()
 const vault = useVaultStore()
 const toast = useToastStore()
 
-const orderedMessages = computed(() => {
-  const list = chat.messages
-  const out = []
-  const consumed = new Set()
-  for (const userMessage of list) {
-    if (userMessage.role !== 'user') continue
-    out.push(userMessage)
-
-    const userIds = new Set([String(userMessage.id)])
-    if (userMessage.serverMessageId) userIds.add(String(userMessage.serverMessageId))
-    for (const reply of list) {
-      if (reply.role !== 'ai' || !userIds.has(String(reply.actionSourceMessage))) continue
-      out.push(reply)
-      consumed.add(reply)
-    }
-  }
-  for (const message of list) {
-    if (!consumed.has(message) && !out.includes(message)) out.push(message)
-  }
-  return out
-})
-
 const input = computed({ get: () => chat.draft, set: value => { chat.draft = value } })
 const messagesEl = ref(null)
 const inputEl = ref(null)
@@ -447,7 +425,7 @@ async function onRemoveSession(id) {
 
 return {
   receiptEnabled, receiptBusy, visibleReceiptOffers, toggleReceipt, recognizeChatImage,
-  prepareReceipt, router, isMobile, chat, actions, vault, toast, orderedMessages, input,
+  prepareReceipt, router, isMobile, chat, actions, vault, toast, input,
   messagesEl, inputEl, sceneEl, sceneActive, mailDate, showSessions, sessionsDialog,
   sessionsMotion, showMemoryPanel, showMore, moreDialog, openMemory, openModels, openHistory,
   imageDraft, imageCount, onPasteImages, canSend, retryingSummaryId, visibleEndedSummaries,

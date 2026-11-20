@@ -15,6 +15,7 @@
 - Chat body text uses 13px on desktop and 14px in the mobile layout, with a 1.6 line height. Markdown paragraphs use a .45em gap; lists and headings follow the same compact rhythm.
 - Message bubbles use 10–12px vertical padding, with 12–14px between messages. Sender labels, retrieval references, and the full-reply control use smaller gaps so short replies occupy less of the viewport.
 - Long-reply excerpts inherit the bubble typography. The full-reply reader uses 14px text with a 1.65 line height.
+- Live chat appends each question and its reply together and updates the same reply during streaming. History follows the saved message sequence, using the response order for older histories without sequence IDs.
 - The composer starts at one line, grows with wrapped text or Shift+Enter, and scrolls internally after reaching 110px on desktop or 112px on mobile. Deleting text or sending a message restores the compact height; mobile action buttons retain 44px touch targets.
 
 ## 日记审核与五维成长 — 2026-11-26
@@ -23,6 +24,10 @@
 - 片段分类采用斜角单选标签，联想检索采用显示当前状态的斜轨开关，原因从旁边的说明按钮查看。标题、摘要、情绪使用独立的小工具入口，共用一块就地编辑区。
 - 五维审核沿一条分数轨迹显示菱形节点，选中维度的分数步进器和依据输入共占一行，依据随文字增高。五维总览只在选中行使用斜切色块，成长账本按时间排列积分节点，长依据与定义版本点开查看。
 - 本地 Graph 联调覆盖 1440px 桌面、390px 手机和 481×461 矮屏，检查了分段审核、分类和细节编辑、联想索引、成长分数与依据保存、账本展开及放弃确认。整理输出使用本地测试模型。
+
+## 登录反馈
+
+用户名或密码错误时，保留用户名和登录前的访问目标。密码框清空并聚焦，短暂震动，同时显示错误文字和粉色边框。开启系统减少动态效果时，使用文字和边框反馈。
 
 ## 侧栏音乐
 
