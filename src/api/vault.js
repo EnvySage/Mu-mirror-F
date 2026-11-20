@@ -1,4 +1,5 @@
 import request from './request'
+import { apiUrl } from './baseUrl'
 
 /**
  * Vault 资产 API（toolcalling-vault-design.md 3.1 + fix-batch B6/B7 审查修复批）
@@ -105,5 +106,5 @@ export async function fetchPreviewBlob(id) {
  * @param {number|string} id
  */
 export function vaultPreviewUrl(id) {
-  return `/api/vault/${id}/preview`
+  return apiUrl(`/vault/${id}/preview`)
 }

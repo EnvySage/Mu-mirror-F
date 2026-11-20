@@ -7,6 +7,11 @@ import { pdfResources } from './build/pdfResources.js'
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
+  if (mode === 'android') {
+    if (env.VITE_DEMO_PREVIEW === 'true' || !/^https:\/\/[^/]+\/api\/?$/.test(env.VITE_API_BASE_URL || '')) {
+      throw new Error('Android builds require a real HTTPS API and VITE_DEMO_PREVIEW disabled')
+    }
+  }
   return {
     plugins: [
       vue(),

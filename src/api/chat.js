@@ -1,9 +1,10 @@
 import request, { redirectToLogin } from './request'
+import { apiUrl } from './baseUrl'
 import { getStorage } from '@/utils/storage'
 
 export async function openChatStream(chatRequest, signal) {
   const token = getStorage('token')
-  const response = await fetch('/api/mirror/chat', {
+  const response = await fetch(apiUrl('/mirror/chat'), {
     method: 'POST',
     headers: {
       Accept: 'text/event-stream',
