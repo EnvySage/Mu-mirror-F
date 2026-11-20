@@ -7,7 +7,7 @@ import TarotFractures from './TarotFractures.vue'
 const props = defineProps({ card: Object, orientation: { type: String, default: 'upright' }, variant: { type: String, default: 'collection' }, lightweight: Boolean })
 const perspective = computed(() => tarotPerspective(props.card, props.orientation))
 const emit = defineEmits(['zoom', 'ready'])
-const root = ref(null), flip = ref(null), face = ref(null)
+const root = ref(null), flip = ref(null), face = ref(null), tiltLayer = ref(null)
 const faceVisible = ref(false)
 let context
 function tilt(event) {
@@ -22,11 +22,12 @@ if (props.lightweight) {
   watch(() => props.card, async (card, _, onCleanup) => {
     faceVisible.value = false
     if (!card) return
-    let current = true, folding, opening
+    let current = true, folding, opening, lifting
     onCleanup(() => {
       current = false
       folding?.cancel()
       opening?.cancel()
+      lifting?.cancel()
     })
     await nextTick()
     if (!current || !flip.value) return
@@ -43,15 +44,21 @@ if (props.lightweight) {
 
     try {
       const frames = [{ transform: 'scaleX(1)' }, { transform: 'scaleX(.06)' }]
-      folding = element.animate(frames, { duration: 120, easing: 'ease-in', fill: 'forwards' })
+      lifting = tiltLayer.value.animate([
+        { transform: 'translateY(0) rotate(0) scale(1)' },
+        { transform: 'translateY(-15px) rotate(6deg) scale(1.09)', offset: .4 },
+        { transform: 'translateY(0) rotate(0) scale(1)' },
+      ], { duration: 620, easing: 'cubic-bezier(.2,.7,.25,1)' })
+      const lifted = lifting.finished.catch(() => {})
+      folding = element.animate(frames, { duration: 230, easing: 'ease-in', fill: 'forwards' })
       await folding.finished
       if (!current) return
       faceVisible.value = true
       await nextTick()
       if (!current) return
-      opening = element.animate(frames.reverse(), { duration: 180, easing: 'ease-out' })
+      opening = element.animate(frames.reverse(), { duration: 350, easing: 'ease-out', fill: 'backwards' })
       folding.cancel()
-      await opening.finished
+      await Promise.all([opening.finished, lifted])
       if (current) emit('ready')
     } catch {
       if (current) {
@@ -91,7 +98,7 @@ onBeforeUnmount(() => context?.revert())
     <span v-if="card" class="spotlight-word" aria-hidden="true">{{ card.en }}</span>
     <template v-if="!lightweight"><i v-for="n in 5" :key="n" class="spotlight-shard" :style="{ '--angle': `${n * 71}deg`, '--reach': `${150 + n % 3 * 60}px` }" aria-hidden="true" /></template>
     <div class="spotlight-card-flight">
-      <div class="spotlight-tilt" @pointermove="tilt" @pointerleave="clearTilt">
+      <div ref="tiltLayer" class="spotlight-tilt" @pointermove="tilt" @pointerleave="clearTilt">
         <button ref="flip" class="spotlight-flip" aria-label="放大卡牌细节" :disabled="lightweight && !faceVisible" @click="emit('zoom')">
           <span v-if="card" ref="face" class="spotlight-face spotlight-front"><TarotArtwork :card="card" :orientation="orientation" /></span>
           <span class="spotlight-face spotlight-back" aria-hidden="true"><img src="/art/tarot/v1/back-preview.webp" alt="" width="1024" height="1536" /></span>
