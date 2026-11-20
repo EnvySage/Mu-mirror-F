@@ -35,6 +35,7 @@ watch(() => route.query.record, id => {
   if (route.name === 'records' && typeof id === 'string' && /^\d+$/.test(id)) ui.openRecordDetail(id)
 }, { immediate: true })
 const presentation = usePresentationMode()
+const isMobile = computed(() => presentation.mode.value === 'mobile')
 const recordsStore = useRecordsStore()
 const summariesStore = useSummariesStore()
 const statsStore = useStatsStore()
@@ -54,6 +55,8 @@ const recordFilter = ref('all')
 const selectedTag = ref('')
 const selectedMood = ref('')
 const selectedType = ref('')
+const filtersOpen = ref(false)
+const filterCount = computed(() => [selectedTag, selectedMood, selectedType].filter(filter => filter.value).length)
 function filterParams() {
   return { ...(selectedTag.value ? { tags: selectedTag.value } : {}), ...(selectedMood.value ? { mood: selectedMood.value } : {}), ...(selectedType.value ? { contentType: selectedType.value } : {}) }
 }
@@ -301,16 +304,53 @@ function onRetryRecord(record) {
 </script>
 
 <template>
-  <div class="page records-page">
+  <div class="page records-page" :class="{ 'records-mobile': isMobile }">
     <div class="page-content">
-      <PageMasthead title="日常记录" english="DAILY RECORDS" :description="subtitle"><button class="p3-button secondary" @click="openSummarySheet">每日总结</button></PageMasthead>
-      <button v-if="presentation.mode.value === 'mobile'" class="record-chat-entry" @click="router.push({ name: 'chat' })"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20 15a2 2 0 0 1-2 2H8l-4 3V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2ZM8 9h8M8 13h5" /></svg><span>和另一个自己聊聊</span><b aria-hidden="true">↗</b></button>
+      <PageMasthead title="日常记录" english="DAILY RECORDS" :description="subtitle">
+        <button v-if="!isMobile" class="p3-button secondary" @click="openSummarySheet">每日总结</button>
+        <button v-else-if="!isWide" type="button" class="p3-button secondary record-overview-toggle" aria-label="打开概览侧栏" @click="showSidebarDrawer = true">概览</button>
+      </PageMasthead>
+      <button v-if="isMobile" class="record-chat-entry" @click="router.push({ name: 'chat' })"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20 15a2 2 0 0 1-2 2H8l-4 3V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2ZM8 9h8M8 13h5" /></svg><span>和另一个自己聊聊</span><b aria-hidden="true">↗</b></button>
       <ActionCard v-if="deleteProposal" :proposal="deleteProposal" @updated="onDeleteActionUpdated" />
       <section class="record-intro" aria-label="记录此刻">
         <div class="record-date"><strong>{{ dayNumber }}</strong><span>{{ dayMonth }}<small>此刻的你</small></span></div>
         <div class="record-intro-copy"><h2>把今天，留给以后的自己。</h2><button class="record-capture" @click="ui.openWriteModal()"><span>此刻，有什么想记下来？</span><b aria-hidden="true">＋</b></button></div>
       </section>
-      <div class="record-toolbar"><div class="record-filters" aria-label="筛选记录"><button v-for="f in recordFilters" :key="f.key" :class="{ selected:recordFilter === f.key }" :aria-pressed="recordFilter === f.key" @click="recordFilter=f.key">{{ f.label }}<span v-if="f.key==='reviewing' && recordsStore.pendingRecords.length">{{ recordsStore.pendingRecords.length }}</span></button></div><label class="record-tag-filter">自由标签<select v-model="selectedTag" aria-label="按自由标签筛选"><option value="">全部标签</option><option v-for="tag in tagOptions" :key="tag" :value="tag">{{ tag }}</option></select></label><label class="record-tag-filter">情绪<select v-model="selectedMood" aria-label="按情绪筛选"><option value="">全部情绪</option><option v-for="(label,key) in moodMap" :key="key" :value="key">{{ label }}</option></select></label><label class="record-tag-filter">内容类型<select v-model="selectedType" aria-label="按内容类型筛选"><option value="">全部类型</option><option v-for="(label,key) in typeMap" :key="key" :value="key">{{ label }}</option></select></label><span class="record-count">{{ subtitle }}</span></div>
+      <div class="record-toolbar">
+        <div class="record-filters" role="group" aria-label="记录状态">
+          <button v-for="filter in recordFilters" :key="filter.key" type="button"
+            :class="{ selected: recordFilter === filter.key }" :aria-pressed="recordFilter === filter.key"
+            @click="recordFilter = filter.key">
+            {{ filter.label }}<span v-if="filter.key === 'reviewing' && recordsStore.pendingRecords.length">{{ recordsStore.pendingRecords.length }}</span>
+          </button>
+        </div>
+        <button v-if="isMobile" type="button" class="record-filter-toggle"
+          :aria-expanded="filtersOpen" aria-controls="record-filter-fields" @click="filtersOpen = !filtersOpen">
+          筛选<span v-if="filterCount">（{{ filterCount }}）</span>
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
+        </button>
+        <div v-show="!isMobile || filtersOpen" id="record-filter-fields" class="record-filter-fields">
+          <label class="record-tag-filter">自由标签
+            <select v-model="selectedTag" aria-label="按自由标签筛选">
+              <option value="">全部标签</option>
+              <option v-for="tag in tagOptions" :key="tag" :value="tag">{{ tag }}</option>
+            </select>
+          </label>
+          <label class="record-tag-filter">情绪
+            <select v-model="selectedMood" aria-label="按情绪筛选">
+              <option value="">全部情绪</option>
+              <option v-for="(label, key) in moodMap" :key="key" :value="key">{{ label }}</option>
+            </select>
+          </label>
+          <label class="record-tag-filter">内容类型
+            <select v-model="selectedType" aria-label="按内容类型筛选">
+              <option value="">全部类型</option>
+              <option v-for="(label, key) in typeMap" :key="key" :value="key">{{ label }}</option>
+            </select>
+          </label>
+        </div>
+        <span class="record-count">{{ subtitle }}</span>
+      </div>
       <div v-if="highlightedRecordHidden" class="record-arrival-notice" role="status">新记录已保存，但当前筛选中看不到。<button @click="revealHighlightedRecord">查看新记录</button></div>
       <!-- 桌面双栏：记录列（fluid）+ 侧栏 320px（≥1440px 显示，sticky） -->
       <div class="records-layout">
@@ -365,9 +405,9 @@ function onRetryRecord(record) {
       </div>
     </div>
 
-    <!-- 窄屏侧栏入口：悬浮按钮 → 抽屉（与 BottomNav 凸钮同区，避开导航高度） -->
+    <!-- 桌面紧凑布局使用悬浮入口。 -->
     <button
-      v-if="!isWide"
+      v-if="!isMobile && !isWide"
       type="button"
       class="sidebar-fab"
       aria-label="打开概览侧栏"

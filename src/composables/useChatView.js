@@ -1,11 +1,5 @@
-import LedgerActionForm from '@/components/ledger/LedgerActionForm.vue'
-import { recognizeLedgerEvidence } from '@/api/ledger'
-import { createPrepareKey } from '@/api/actions'
-import { autoReceiptEnabled, setAutoReceiptEnabled } from '@/utils/ledger'
-import { parseCitations, citeTitle } from '@/utils/chatViewCitations'
+import { useChatLedgerReceipt } from '@/composables/useChatLedgerReceipt'
 import { reportAchievementActivity } from '@/api/achievements'
-import ChatImageDraft from '@/components/molecules/ChatImageDraft.vue'
-import PageMasthead from '@/components/molecules/PageMasthead.vue'
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { usePresentationMode } from '@/composables/usePresentationMode'
@@ -15,17 +9,6 @@ import { useAuthStore } from '@/stores/auth'
 import { useActionsStore } from '@/stores/actions'
 import { useVaultStore } from '@/stores/vault'
 import { useToastStore } from '@/stores/toast'
-import ChatSessionsPanel from '@/components/organisms/ChatSessionsPanel.vue'
-import FilePreviewModal from '@/components/organisms/FilePreviewModal.vue'
-import VaultRefCard from '@/components/molecules/VaultRefCard.vue'
-import VaultUploadCard from '@/components/molecules/VaultUploadCard.vue'
-import VaultDigestReceipt from '@/components/molecules/VaultDigestReceipt.vue'
-import ActionCard from '@/components/organisms/ActionCard.vue'
-import ChatDaySummaryCard from '@/components/organisms/ChatDaySummaryCard.vue'
-import ChatMemoryPanel from '@/components/organisms/ChatMemoryPanel.vue'
-import CreatedRecordReceipt from '@/components/molecules/CreatedRecordReceipt.vue'
-import ToolTrail from '@/components/molecules/ToolTrail.vue'
-import FileTypeIcon from '@/components/atoms/FileTypeIcon.vue'
 import { validateVaultFile, deriveDisplayName, formatBytes } from '@/constants/fileTypes'
 import request from '@/api/request'
 import { retryDaySummary as apiRetryDaySummary } from '@/api/chat'
@@ -35,7 +18,6 @@ import { createMotionScope, duration, gsap, prefersReducedMotion } from '@/motio
 import { useOverlayMotion } from '@/motion/useOverlayMotion'
 import { useDialogFocus } from '@/composables/useDialogFocus'
 import { useSceneActivity } from '@/motion/useSceneActivity'
-import ChatMessageContent from '@/components/molecules/ChatMessageContent.vue'
 
 export function useChatView() {
 
@@ -49,7 +31,6 @@ const actions = useActionsStore()
 const vault = useVaultStore()
 const toast = useToastStore()
 
-
 const orderedMessages = computed(() => {
   const list = chat.messages
   const out = []
@@ -57,8 +38,6 @@ const orderedMessages = computed(() => {
   for (const userMessage of list) {
     if (userMessage.role !== 'user') continue
     out.push(userMessage)
-
-
 
     const userIds = new Set([String(userMessage.id)])
     if (userMessage.serverMessageId) userIds.add(String(userMessage.serverMessageId))
@@ -111,50 +90,10 @@ function openHistory() {
 
 const imageDraft = ref(null)
 const imageCount = ref(0)
-const receiptEnabled = ref(autoReceiptEnabled())
-const receiptBusy = ref(false)
-const receiptOffers = ref([])
-const receiptSession = computed(() => chat.activeSessionId || chat.sessionId || chat.todaySession?.id || 'new')
-const visibleReceiptOffers = computed(() => receiptOffers.value.filter(offer => offer.session === receiptSession.value
-  || offer.session === 'new' && receiptSession.value === chat.todaySession?.id))
-
-function toggleReceipt() {
-  receiptEnabled.value = !receiptEnabled.value
-  setAutoReceiptEnabled(receiptEnabled.value)
-  toast.info(receiptEnabled.value ? '可以识别对话中的支付截图' : '已关闭对话支付截图识别')
-}
-async function recognizeChatImage(image) {
-  if (!receiptEnabled.value || receiptBusy.value) return
-  if (image.file.size > 8 * 1024 * 1024) { toast.warning('凭证图片须小于 8 MB'); return }
-  const session = receiptSession.value
-  receiptBusy.value = true
-  try {
-    const saved = await vault.upload(image.file, '对话支付截图')
-    if (!saved.ok || !saved.item?.id) throw new Error(saved.error || '图片上传失败')
-    imageDraft.value?.removeById(image.id)
-    const result = await recognizeLedgerEvidence(saved.item.id)
-    if (result?.status === 'BILL' || result?.status === 'NEEDS_REVIEW' && result.draft?.flows?.length) {
-      const draft = result.draft || {}
-      receiptOffers.value.push({
-        id: saved.item.id, session, editing: false, busy: false, error: '', actionId: null, key: createPrepareKey(),
-        payload: { title: draft.title, description: draft.description, flows: (draft.flows || [{}]).map(flow => ({ ...flow, evidenceId: saved.item.id })), diaryMode: 'NONE' },
-      })
-      scrollToBottom()
-    } else toast.info(result?.message || '图片已保存在资产中，可以从账本手动记账。')
-  } catch (error) { toast.error(error.message || '图片未能识别，可以从账本手动记账') }
-  finally { receiptBusy.value = false }
-}
-async function prepareReceipt(offer, payload) {
-  if (offer.busy) return
-  offer.busy = true; offer.error = ''
-  try {
-    const card = await actions.prepare('ledger.create', payload, offer.key)
-    if (!card?.id) throw new Error('没有生成记账候选')
-    offer.actionId = card.id
-    offer.editing = false
-  } catch (error) { offer.error = error.message || '没有生成记账候选' }
-  finally { offer.busy = false }
-}
+const { receiptEnabled, receiptBusy, visibleReceiptOffers, toggleReceipt, recognizeChatImage, prepareReceipt, dismissReceiptOffer } = useChatLedgerReceipt({
+  onStoredImage: id => imageDraft.value?.removeById(id),
+  onOffer: scrollToBottom,
+})
 
 const removeImageGuard = ui.registerNavigationGuard('chat-images', () => !imageCount.value || window.confirm('离开后将清除尚未发送的图片预览，继续吗？'))
 onBeforeUnmount(removeImageGuard)
@@ -194,23 +133,17 @@ async function retrySummary(summary) {
 }
 function actionCardsFor(message) {
 
-
-
-
   if (message?.role !== 'ai') return []
   const sessionId = chat.activeSessionId || chat.sessionId
   return actions.inSession(sessionId).filter(card => String(card.source_message_id || card.sourceMessageId || '') === String(message.actionSourceMessage || message.serverMessageId || ''))
 }
 
-
 const receiptItems = computed(() =>
   vault.items.filter(i => i.digest_status === 'extracted' && i._receiptOpen)
 )
 
-
 const previewItem = ref(null)
 const previewMessageId = ref(null)
-
 
 const downloadingRef = ref(false)
 
@@ -238,12 +171,10 @@ async function downloadRef(item) {
   }
 }
 
-
 const activeSessionTitle = computed(() => {
   const s = chat.sessions.find(x => x.id === chat.activeSessionId)
   return s?.title || ''
 })
-
 
 const emptyTitle = computed(() => (chat.historyLoading ? '加载会话中…' : '开始今天的对话吧'))
 const emptyDesc = computed(() => {
@@ -264,7 +195,6 @@ onMounted(async () => {
   if (!chat.historyError && localStorage.getItem('mirror.home-page') === 'chat') reportAchievementActivity('home.opened', 'chat')
 })
 
-
 watch(() => ui.chatSessionsRequested, (v) => {
   if (v) {
     ui.consumeChatSessionsRequest()
@@ -272,18 +202,6 @@ watch(() => ui.chatSessionsRequested, (v) => {
     showSessions.value = true
   }
 })
-
-
-
-
-
-
-
-
-
-
-
-
 
 const chatScroll = useChatScroll(messagesEl,
   () => [chat.sending, chat.messages.map(m => `${m.id}:${(m.content || '').length}:${(m.thinking || '').length}:${m.status}:${m.toolsUsed?.length}:${m.vaultRefs?.length}:${m.createdRecords?.length}`).join(','), receiptItems.value.map(i => i.id).join(','), actions.inSession(chat.activeSessionId || chat.sessionId).map(card => `${card.id}:${card.status}`).join(',')],
@@ -293,7 +211,6 @@ async function scrollToBottom() {
   await nextTick()
   chatScroll.requestBottom({ force: true })
 }
-
 
 const bubbleScopes = new WeakMap()
 const enteredMessageIds = new Set(chat.messages.map(message => message.id))
@@ -336,14 +253,13 @@ async function send() {
   input.value = ''
   nextTick(autoGrow)
 
-
   scrollToBottom()
   const sent = await chat.sendMessage(text)
   // This view can finish awaiting after logout and a new login. Its old draft
   // must never be restored into the shared store of that new login.
   if (auth.user !== owner || auth.token !== token) return
-  if (sent === false) {
-    input.value = text
+  if (!sent) {
+    if (!input.value) input.value = text
     await nextTick()
     autoGrow()
     return
@@ -358,7 +274,6 @@ function onKeydown(e) {
     send()
   }
 }
-
 
 function openSource(source, message) {
   if (!source.recordId) return
@@ -381,16 +296,6 @@ async function refreshRun(message) {
   }
 }
 
-
-
-
-
-
-
-
-
-
-
 function openVaultRef(ref, message) {
   if (ref.deleted) {
     toast.info('文件已删除')
@@ -406,8 +311,6 @@ function openVaultRef(ref, message) {
 function onVaultPreviewLoaded() {
   if (previewMessageId.value && previewItem.value) reportAchievementActivity('vault.search_opened', previewItem.value.vaultItemId ?? previewItem.value.vault_item_id ?? previewItem.value.id, null, null, previewMessageId.value)
 }
-
-
 
 const fileInput = ref(null)
 const dragOver = ref(false)
@@ -441,7 +344,6 @@ function onDrop(e) {
   else if (files[0]) acceptFile(files[0])
 }
 
-
 function acceptFile(file) {
   if (file.type.startsWith('image/')) { imageDraft.value?.addFiles([file]); return }
   const v = validateVaultFile(file)
@@ -457,7 +359,6 @@ function acceptFile(file) {
   }
 }
 
-
 async function confirmUpload({ description, displayName }) {
   if (!pendingUpload.value) return
   const file = pendingUpload.value.file
@@ -466,8 +367,6 @@ async function confirmUpload({ description, displayName }) {
     toast.error(res.error || '上传失败')
     return
   }
-
-
 
   if (displayName && res.item) res.item.display_name = displayName
   pendingUpload.value = null
@@ -478,10 +377,7 @@ function cancelUpload() {
   pendingUpload.value = null
 }
 
-
-
 const busyReceiptId = ref(null)
-
 
 async function onReceiptConfirm(item) {
   busyReceiptId.value = item.id
@@ -496,7 +392,6 @@ async function onReceiptConfirm(item) {
   else toast.error(vault.error || '确认失败')
 }
 
-
 async function onReceiptSave(item, data) {
   busyReceiptId.value = item.id
   const ok = await vault.confirmDigest(item.id, {
@@ -510,7 +405,6 @@ async function onReceiptSave(item, data) {
   else toast.error(vault.error || '保存失败')
 }
 
-
 async function onReceiptSkip(item) {
   busyReceiptId.value = item.id
   const ok = await vault.update(item.id, { description: item.description })
@@ -521,7 +415,6 @@ async function onReceiptSkip(item) {
   else toast.error(vault.error || '操作失败')
 }
 
-
 async function onReceiptRemove(item) {
   busyReceiptId.value = item.id
   const ok = await vault.remove(item.id, { inline: true })
@@ -530,10 +423,9 @@ async function onReceiptRemove(item) {
   else toast.error(vault.error || '删除失败')
 }
 
-
 async function onOpenSession(id) {
   showSessions.value = false
-  await chat.loadSession(id)
+  if (!await chat.loadSession(id)) return
   if (chat.messages.length) reportAchievementActivity('session.opened', id)
   await scrollToBottom()
 }
@@ -545,9 +437,26 @@ async function onNewSession() {
 }
 
 async function onRemoveSession(id) {
-  await chat.removeSession(id)
+  if (!window.confirm('删除这个会话及其消息？此操作无法撤销。')) return
+  if (!await chat.removeSession(id)) {
+    toast.error('删除会话失败，请重试')
+    return
+  }
   chat.fetchSessions()
 }
 
-return { LedgerActionForm, receiptEnabled, receiptBusy, receiptOffers, visibleReceiptOffers, toggleReceipt, recognizeChatImage, prepareReceipt, parseCitations, citeTitle, ChatImageDraft, PageMasthead, ref, ChatSessionsPanel, FilePreviewModal, VaultRefCard, VaultUploadCard, VaultDigestReceipt, ActionCard, ChatDaySummaryCard, ChatMemoryPanel, CreatedRecordReceipt, ToolTrail, FileTypeIcon, ChatMessageContent, router, isMobile, chat, actions, vault, toast, orderedMessages, input, messagesEl, inputEl, sceneEl, sceneActive, mailDate, showSessions, sessionsDialog, sessionsMotion, showMemoryPanel, showMore, moreDialog, openMemory, openModels, openHistory, imageDraft, imageCount, onPasteImages, canSend, retryingSummaryId, visibleEndedSummaries, summaryActions, retrySummary, actionCardsFor, receiptItems, previewItem, downloadRef, activeSessionTitle, emptyTitle, emptyDesc, chatScroll, followingBottom, scrollToBottom, vMessageEnter, autoGrow, send, onKeydown, openSource, openCreatedRecord, refreshRun, openVaultRef, onVaultPreviewLoaded, fileInput, dragOver, pendingUpload, pickFile, onPickChange, onDragOver, onDragLeave, onDrop, confirmUpload, cancelUpload, busyReceiptId, onReceiptConfirm, onReceiptSave, onReceiptSkip, onReceiptRemove, onOpenSession, onNewSession, onRemoveSession }
+return {
+  receiptEnabled, receiptBusy, visibleReceiptOffers, toggleReceipt, recognizeChatImage,
+  prepareReceipt, router, isMobile, chat, actions, vault, toast, orderedMessages, input,
+  messagesEl, inputEl, sceneEl, sceneActive, mailDate, showSessions, sessionsDialog,
+  sessionsMotion, showMemoryPanel, showMore, moreDialog, openMemory, openModels, openHistory,
+  imageDraft, imageCount, onPasteImages, canSend, retryingSummaryId, visibleEndedSummaries,
+  summaryActions, retrySummary, actionCardsFor, receiptItems, previewItem, downloadRef,
+  activeSessionTitle, emptyTitle, emptyDesc, chatScroll, followingBottom, scrollToBottom, vMessageEnter,
+  autoGrow, send, onKeydown, openSource, openCreatedRecord, refreshRun, openVaultRef,
+  onVaultPreviewLoaded, fileInput, dragOver, pendingUpload, pickFile, onPickChange, onDragOver,
+  onDragLeave, onDrop, confirmUpload, cancelUpload, busyReceiptId, onReceiptConfirm,
+  onReceiptSave, onReceiptSkip, onReceiptRemove, onOpenSession, onNewSession, onRemoveSession,
+  dismissReceiptOffer,
+}
 }

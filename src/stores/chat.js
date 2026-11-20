@@ -1,5 +1,6 @@
-import { createClientChatMessageId, normalizeVaultRefs, normalizeToolsUsed, normalizeChatHistory } from '@/utils/chatMessages'
+import { createClientChatMessageId, normalizeChatEvidence, normalizeChatHistory } from '@/utils/chatMessages'
 import { createChatFrameHandler } from '@/utils/chatFrames'
+import { readEventStream } from '@/api/eventStream'
 import { ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import { getStorage, setStorage, removeStorage as removeAppStorage } from '@/utils/storage'
@@ -11,14 +12,13 @@ import {
   getTodaySession as apiGetTodaySession,
   resolveTodaySession as apiResolveTodaySession,
   getRun as apiGetRun,
+  openChatStream as apiOpenChatStream,
 } from '@/api/chat'
 import { useActionsStore } from '@/stores/actions'
 import { useAuthStore } from '@/stores/auth'
 import {
-  applyChatError,
   applyTransportError,
   createChatRequest,
-  normalizeCreatedRecords,
   retryChatRequest,
 } from '@/utils/chatProtocol'
 
@@ -29,6 +29,7 @@ const LAST_SESSION_KEY = 'last_chat_session'
 export const useChatStore = defineStore('chat', () => {
   const auth = useAuthStore()
   let accountEpoch = 0
+  let historyGeneration = 0
 
   const messages = ref([])
   // Draft remains session-scoped in memory so presentation changes can swap
@@ -84,8 +85,8 @@ export const useChatStore = defineStore('chat', () => {
         if (token !== recoveryToken) return
         const serverMessages = res.data?.messages || []
         if (serverMessages.filter(message => message.role === 'assistant').length > assistantCount) {
-          await loadSession(sessionIdToLoad, { preserveLocalState: true, recovery: true, force: true })
-          return
+          const loaded = await loadSession(sessionIdToLoad, { recovery: token })
+          if (loaded) return
         }
       } catch {
         // 网络抖动继续重试
@@ -119,45 +120,50 @@ export const useChatStore = defineStore('chat', () => {
     return todaySession.value
   }
 
-  async function fetchTodaySession() {
+  async function fetchTodaySession(isCurrent = () => true) {
     const epoch = accountEpoch
     const response = await apiGetTodaySession()
-    if (epoch !== accountEpoch) return null
+    if (epoch !== accountEpoch || !isCurrent()) return null
     return readDailyPayload(response?.data)
   }
 
-  async function ensureTodaySession() {
-    const epoch = accountEpoch
-    let current = await fetchTodaySession()
-    if (epoch !== accountEpoch) return null
+  async function ensureTodaySession(controller) {
+    const isCurrent = () => abortController === controller
+    let current = await fetchTodaySession(isCurrent)
+    if (!isCurrent()) return
     if (!current) {
       const response = await apiResolveTodaySession()
-      if (epoch !== accountEpoch) return null
+      if (!isCurrent()) return
       current = readDailyPayload(response?.data)
     }
     if (!current?.id) throw new Error('无法建立今日会话')
     if (String(activeSessionId.value || '') !== String(current.id)) {
-      const loaded = await loadSession(String(current.id))
-      if (epoch !== accountEpoch) return null
+      const loaded = await loadSession(String(current.id), { submission: controller })
+      if (!isCurrent()) return
       if (!loaded) throw new Error('无法读取今日会话')
     }
-    todaySession.value = current
-    return current
   }
 
   async function openTodaySession() {
-    const epoch = accountEpoch
+    const generation = ++historyGeneration
+    const isCurrent = () => generation === historyGeneration
+    stopRecovery()
+    hasLocalChatActivity = true
+    if (sending.value) abort()
+    historyLoading.value = true
     try {
-      const current = await fetchTodaySession()
-      if (epoch !== accountEpoch) return false
-      if (current?.id) return await loadSession(String(current.id))
+      const current = await fetchTodaySession(isCurrent)
+      if (!isCurrent()) return false
+      if (current?.id) return await loadSession(String(current.id), { generation })
       clearMessages()
       return false
     } catch (err) {
-      if (epoch !== accountEpoch) return false
+      if (!isCurrent()) return false
       console.error('Failed to open today session:', err)
       historyError.value = true
       return false
+    } finally {
+      if (isCurrent()) historyLoading.value = false
     }
   }
 
@@ -186,36 +192,51 @@ export const useChatStore = defineStore('chat', () => {
 
   const handleFrame = createChatFrameHandler({ sessionId, activeSessionId, saveSessionId, fallbackText: FALLBACK_TEXT })
 
-  async function sendMessage(content) {
-    const epoch = accountEpoch
-    const text = content.trim()
-    if (!text || sending.value) return
-    // Lock before resolving the session to prevent duplicate submissions.
+  function beginSend() {
+    const controller = new AbortController()
+    abortController = controller
     sending.value = true
     stopRecovery()
+    historyGeneration += 1
+    historyLoading.value = false
+    return controller
+  }
 
-    // Resolve the server day once before starting this turn. A stream that
-    // crosses midnight keeps its original session; the next send resolves again.
-    try {
-      await ensureTodaySession()
-    } catch (err) {
-      if (epoch !== accountEpoch) return false
-      sending.value = false
-      console.error("Failed to resolve today's chat session:", err)
-      historyError.value = true
-      return false
-    }
-    if (epoch !== accountEpoch) return false
+  function finishSend(controller) {
+    if (abortController !== controller) return
+    abortController = null
+    activeAiMessage = null
+    sending.value = false
+  }
 
-    discardRetry()
+  /** Return false only when the draft never reached the stream request. */
+  async function sendMessage(content) {
+    const text = content.trim()
+    if (!text || sending.value) return false
+    const controller = beginSend()
     hasLocalChatActivity = true
-    const request = createChatRequest(text, sessionId.value)
-    const userMsg = pushUser(text)
-    // 续聊中路由未知：不发眉标，等 meta 事件补上
-    const aiMsg = pushAiPlaceholder(null)
-    aiMsg.requestId = request.requestId
-    aiMsg.actionSourceMessage = userMsg.id
-    return runChatRequest(request, aiMsg, userMsg)
+    try {
+      // A turn keeps its original server day even when the stream crosses midnight.
+      await ensureTodaySession(controller)
+      if (abortController !== controller) return false
+
+      const request = createChatRequest(text, sessionId.value)
+      discardRetry()
+      const userMsg = pushUser(text)
+      const aiMsg = pushAiPlaceholder(null)
+      aiMsg.requestId = request.requestId
+      aiMsg.actionSourceMessage = userMsg.id
+      await runChatRequest(request, controller, aiMsg, userMsg)
+      return true
+    } catch (err) {
+      if (abortController === controller) {
+        console.error("Failed to prepare today's chat:", err)
+        historyError.value = true
+      }
+      return false
+    } finally {
+      finishSend(controller)
+    }
   }
 
   async function retryLastMessage(messageId = null) {
@@ -238,109 +259,43 @@ export const useChatStore = defineStore('chat', () => {
     message.vaultRefs = []
     message.createdRecords = []
     message.typing = true
-    return runChatRequest(retryChatRequest(request), message)
+    const controller = beginSend()
+    try {
+      return await runChatRequest(retryChatRequest(request), controller, message)
+    } finally {
+      finishSend(controller)
+    }
   }
 
-  async function runChatRequest(request, aiMsg, userMsg = null) {
-    const epoch = accountEpoch
-    sending.value = true
+  async function runChatRequest(request, controller, aiMsg, userMsg = null) {
     activeAiMessage = aiMsg
     const cards = useActionsStore()
     const aiIndex = messages.value.indexOf(aiMsg)
     const sourceUserMessage = userMsg || messages.value.slice(0, aiIndex).reverse().find(message => message.role === 'user') || null
 
     if (IS_DEMO_PREVIEW) {
-      try {
-        await new Promise(resolve => setTimeout(resolve, 650))
-        // Cancellation or a newer message may have replaced this mock run while it waited.
-        if (activeAiMessage !== aiMsg) return false
-        aiMsg.typing = false
-        aiMsg.status = 'completed'
-        aiMsg.route = 'reflection'
-        aiMsg.content = `这是预览环境中的示例回应。你提到“${request.question.slice(0, 80)}”，可以先把它拆成一件具体的小事，再看看它和最近的节奏、感受有什么联系。演示对话不会发送到 AI 服务，也不会保存。`
-      } finally {
-        if (activeAiMessage === aiMsg) {
-          sending.value = false
-          activeAiMessage = null
-        }
-      }
+      await new Promise(resolve => setTimeout(resolve, 650))
+      if (controller.signal.aborted) return false
+      aiMsg.typing = false
+      aiMsg.status = 'completed'
+      aiMsg.route = 'reflection'
+      aiMsg.content = `这是预览环境中的示例回应。你提到“${request.question.slice(0, 80)}”，可以先把它拆成一件具体的小事，再看看它和最近的节奏、感受有什么联系。演示对话不会发送到 AI 服务，也不会保存。`
       return true
     }
 
-    const controller = new AbortController()
-    abortController = controller
-    let receivedTerminal = false
-
     try {
-      const token = getStorage('token')
-      const res = await fetch('/api/mirror/chat', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify(request),
-        signal: controller.signal,
-      })
-      if (epoch !== accountEpoch || controller.signal.aborted) return false
-
-      if (!res.ok || !res.body) {
-        // 401 未授权：清凭证跳登录（与 request.js 拦截器同口径）
-        if (res.status === 401) {
-          removeAppStorage('token')
-          removeAppStorage('user')
-          removeAppStorage('token_expires')
-          window.location.href = '/auth/login'
-        }
-        throw new Error(`chat http ${res.status}`)
-      }
-
-      const reader = res.body.getReader()
-      const decoder = new TextDecoder()
-      let buffer = ''
-
-      while (true) {
-        const { done, value } = await reader.read()
-        if (epoch !== accountEpoch || controller.signal.aborted) return false
-        if (done) break
-        buffer += decoder.decode(value, { stream: true })
-
-        // SSE 以空行分帧
-        let idx
-        while ((idx = buffer.indexOf('\n\n')) !== -1) {
-          const frame = buffer.slice(0, idx)
-          buffer = buffer.slice(idx + 2)
-          if (handleFrame(frame, aiMsg, sourceUserMessage, cards)) receivedTerminal = true
-        }
-      }
-      // 残余帧（部分实现最后不带空行）
-      if (buffer.trim()) {
-        if (handleFrame(buffer, aiMsg, sourceUserMessage, cards)) receivedTerminal = true
-      }
-
-      // A clean EOF without a done event is still an interrupted stream.
-      if (!receivedTerminal && aiMsg.status !== 'cancelled') applyTransportError(aiMsg, FALLBACK_TEXT)
+      const body = await apiOpenChatStream(request, controller.signal)
+      if (controller.signal.aborted) return false
+      const complete = await readEventStream(body, controller.signal, frame => handleFrame(frame, aiMsg, sourceUserMessage, cards))
+      if (complete) return true
     } catch (err) {
-      if (epoch !== accountEpoch) return false
-      if (err.name === 'AbortError') return
-      console.error('Chat stream failed:', err)
-      applyTransportError(aiMsg, FALLBACK_TEXT)
-    } finally {
-      if (abortController === controller) abortController = null
-      if (activeAiMessage === aiMsg) {
-        sending.value = false
-        activeAiMessage = null
-      }
+      if (!controller.signal.aborted) console.error('Chat stream failed:', err)
     }
-    if (epoch !== accountEpoch) return false
-    if (receivedTerminal || aiMsg.status !== 'transport_error') {
-      aiMsg.retryable = false
-      if (pendingRetry?.message === aiMsg) pendingRetry = null
-    } else {
-      aiMsg.retryable = true
+    if (!controller.signal.aborted) {
+      applyTransportError(aiMsg, FALLBACK_TEXT)
       pendingRetry = { request: retryChatRequest(request), message: aiMsg }
     }
-    return receivedTerminal
+    return false
   }
 
   async function refreshRun(message) {
@@ -354,17 +309,16 @@ export const useChatStore = defineStore('chat', () => {
       if (!run) return null
       message.status = run.status || message.status
       message.outcome = run.outcome || null
-      message.errorCode = run.error_code || null
+      message.errorCode = run.error_code ?? run.errorCode ?? null
+      if (['completed', 'failed', 'cancelled', 'abandoned'].includes(run.status)) {
+        if (pendingRetry?.message === message) discardRetry()
+        message.errorMessage = ''
+      }
       if (run.assistant) {
         const assistant = run.assistant
         if (assistant.id != null) message.serverMessageId = String(assistant.id)
         if (typeof assistant.content === 'string') message.content = assistant.content
-        message.sources = (assistant.sources || [])
-          .filter(source => source && source.record_id > 0)
-          .map(source => ({ n: source.n ?? null, recordId: source.record_id, quote: source.quote || '', date: source.date || '' }))
-        message.toolsUsed = normalizeToolsUsed(assistant.tools_used || [])
-        message.vaultRefs = normalizeVaultRefs(assistant.vault_refs || [])
-        message.createdRecords = normalizeCreatedRecords(assistant.created_records || [])
+        Object.assign(message, normalizeChatEvidence(assistant))
       }
       message.typing = false
       return run
@@ -416,27 +370,27 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
-  async function loadSession(id, { preserveLocalState = false, recovery = false, force = false } = {}) {
+  async function loadSession(id, { preserveLocalState = false, recovery = null, submission = null, generation = ++historyGeneration } = {}) {
     const epoch = accountEpoch
-    if (!recovery) stopRecovery()
-    if (!preserveLocalState && !force) {
+    const isCurrent = () => epoch === accountEpoch && generation === historyGeneration
+      && (recovery === null || recovery === recoveryToken)
+      && (!submission || submission === abortController)
+      && (!preserveLocalState || (!hasLocalChatActivity && !sending.value && messages.value.length === 0))
+    if (recovery === null) stopRecovery()
+    if (!preserveLocalState && recovery === null && !submission) {
       hasLocalChatActivity = true
       if (sending.value) abort()
     }
-    discardRetry()
     historyLoading.value = true
     historyError.value = false
     try {
       const res = await apiGetSession(id)
-      if (epoch !== accountEpoch) return false
-      // 自动恢复可能与用户发送、点选其他会话或新建会话并发；本地操作优先。
-      if (preserveLocalState && !force && (hasLocalChatActivity || sending.value || messages.value.length > 0)) {
-        return false
-      }
+      if (!isCurrent()) return false
       const data = res.data
       const cards = useActionsStore()
-      const sessionActions = Array.isArray(data?.actions) ? data.actions : await cards.loadForSession(id, { isCurrent: () => epoch === accountEpoch }).catch(() => [])
-      if (epoch !== accountEpoch) return false
+      const sessionActions = Array.isArray(data?.actions) ? data.actions : await cards.loadForSession(id, { isCurrent }).catch(() => [])
+      if (!isCurrent()) return false
+      discardRetry()
       sessionActions.forEach(card => cards.upsert(card))
       daySummary.value = data?.daySummary || data?.day_summary || null
       const list = normalizeChatHistory(data?.messages, createClientChatMessageId)
@@ -445,17 +399,17 @@ export const useChatStore = defineStore('chat', () => {
       sessionId.value = id
       // 历史会话设为当前会话 → 同步写入存档
       saveSessionId(id)
-      if (recovery) stopRecovery()
-      else maybeStartRecovery(id, list)
+      if (recovery !== null) stopRecovery()
+      else if (!submission) maybeStartRecovery(id, list)
       return true
     } catch (err) {
-      if (epoch !== accountEpoch) return false
+      if (!isCurrent()) return false
       console.error('Failed to load session:', err)
       historyError.value = true
       // Numeric codes are server rejections; other failures are transport errors.
       return false
     } finally {
-      if (epoch === accountEpoch) historyLoading.value = false
+      if (epoch === accountEpoch && generation === historyGeneration) historyLoading.value = false
     }
   }
 
@@ -469,6 +423,7 @@ export const useChatStore = defineStore('chat', () => {
       if (String(todaySession.value?.id || '') === String(id)) todaySession.value = null
       // 删的是当前打开的会话 → 回到新会话空态
       if (activeSessionId.value === id) {
+        if (sending.value) abort()
         clearMessages()
       }
       // 删的是存档会话 → 清存档（下次进页不再尝试恢复）
@@ -513,21 +468,23 @@ export const useChatStore = defineStore('chat', () => {
     if (hasLocalChatActivity || sending.value || messages.value.length > 0) return false
     if (restoreInProgress) return restoreInProgress
 
+    const generation = ++historyGeneration
+    const isCurrent = () => epoch === accountEpoch && generation === historyGeneration
     restoreInProgress = (async () => {
       // The server owns Asia/Shanghai day boundaries. Never auto-restore a
       // yesterday session just because it was the last locally saved one.
       historyLoading.value = true
       try {
-        const current = await fetchTodaySession()
-        if (epoch !== accountEpoch) return false
-        if (current?.id) return await loadSession(String(current.id), { preserveLocalState: true })
+        const current = await fetchTodaySession(isCurrent)
+        if (!isCurrent()) return false
+        if (current?.id) return await loadSession(String(current.id), { preserveLocalState: true, generation })
         if (!sessionsLoaded.value) await fetchSessions()
       } catch (err) {
-        if (epoch !== accountEpoch) return false
+        if (!isCurrent()) return false
         console.error('Failed to resolve today session:', err)
         historyError.value = true
       } finally {
-        if (epoch === accountEpoch) historyLoading.value = false
+        if (isCurrent()) historyLoading.value = false
       }
       return false
     })()
@@ -539,6 +496,8 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   function clearMessages() {
+    historyGeneration += 1
+    historyLoading.value = false
     stopRecovery()
     hasLocalChatActivity = true
     discardRetry()

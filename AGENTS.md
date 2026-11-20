@@ -6,7 +6,7 @@ Vue 前端通过 Java 后端的 REST API 提供桌面和移动端界面。
 - 写新组件或规则前先找现有实现。业务 API 复用 [请求封装](src/api/request.js)，其中统一处理认证和响应字段转换。
 - pre-commit 对超过约 20KB 的文本文件给出提醒；按职责评估是否拆分。高风险改动仍须同步维护文档。
 - 新克隆后运行 `git config core.hooksPath .githooks` 启用钩子。
-- 新增页面时同时检查 [路由](src/router/index.js)、[布局页面映射](src/router/presentationPages.js) 和桌面、移动端入口。
+- 新增页面时在 [路由](src/router/index.js) 登记视图、移动标题和转场文字，并检查桌面与移动端入口。
 - 涉及记录审核时先读 [记录流程](docs/record-workflow.md)，记录保存、AI 整理和后续记忆授权各有独立语义。
 
 ## 成就素材维护

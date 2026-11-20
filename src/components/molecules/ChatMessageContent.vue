@@ -1,11 +1,13 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import ChatMarkdown from './ChatMarkdown.vue'
 import DetailSheet from '@/components/organisms/DetailSheet.vue'
 const props = defineProps({ content: { type: String, default: '' }, sources: { type: Array, default: () => [] }, vaultRefs: { type: Array, default: () => [] }, streaming: Boolean })
 const emit = defineEmits(['open-source', 'open-vault'])
 const open = ref(false)
-const long = computed(() => !props.streaming && props.content.length > 900)
+const streamedHere = ref(false)
+watch(() => props.streaming, streaming => { if (streaming) streamedHere.value = true }, { immediate: true })
+const long = computed(() => !streamedHere.value && props.content.length > 900)
 const excerpt = computed(() => props.content.slice(0, 360).replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/(^|\n)#{1,6}\s/g, '$1').replace(/[*`_]/g, '').trim() + '…')
 function forward(event, value) { open.value = false; emit(event, value) }
 </script>

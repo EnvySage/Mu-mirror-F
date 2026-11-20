@@ -1,5 +1,7 @@
 import { normalizeChatMeta, normalizeChatDone, applyChatError } from './chatProtocol.js'
-import { normalizeVaultRefs, normalizeToolsUsed } from './chatMessages.js'
+import { normalizeVaultRefs, normalizeToolsUsed, normalizeChatSources } from './chatMessages.js'
+
+const RUN_STATUSES = ['completed', 'failed', 'cancelled', 'abandoned', 'running', 'cancel_requested']
 
 function parseData(raw) {
 try {
@@ -53,11 +55,7 @@ return function handleFrame(frame, aiMsg, userMsg, cards) {
       }
       break
     case 'sources':
-      if (Array.isArray(payload)) {
-        aiMsg.sources = payload
-          .filter(s => s && s.record_id > 0)
-          .map(s => ({ n: s.n ?? null, recordId: s.record_id, quote: s.quote || '', date: s.date || '' }))
-      }
+      if (Array.isArray(payload)) aiMsg.sources = normalizeChatSources(payload)
       break
     case 'vault_refs':
       if (Array.isArray(payload)) aiMsg.vaultRefs = normalizeVaultRefs(payload)
@@ -67,12 +65,15 @@ return function handleFrame(frame, aiMsg, userMsg, cards) {
       if (payload) cards.upsert(payload)
       break
     case 'done': {
-      const done = normalizeChatDone(payload || {})
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) break
+      const done = normalizeChatDone(payload)
+      // Legacy responses may only identify the persisted assistant message.
+      if (payload.status === undefined ? done.assistantMessageId == null : !RUN_STATUSES.includes(payload.status)) break
       if (done.assistantMessageId != null) aiMsg.serverMessageId = String(done.assistantMessageId)
       aiMsg.typing = false
       aiMsg.status = done.status
       aiMsg.outcome = done.outcome
-      aiMsg.errorCode = done.errorCode
+      aiMsg.errorCode = done.errorCode ?? aiMsg.errorCode
       aiMsg.runId = done.runId || aiMsg.runId
       aiMsg.requestId = done.requestId || aiMsg.requestId
       aiMsg.route = done.route || aiMsg.route
@@ -88,7 +89,13 @@ return function handleFrame(frame, aiMsg, userMsg, cards) {
       return true
     }
     case 'error':
-      applyChatError(aiMsg, payload || {}, fallbackText)
+      if (payload?.code === 'RUN_IN_PROGRESS') {
+        aiMsg.typing = false
+        aiMsg.status = 'running'
+        aiMsg.runId = payload.runId ?? payload.run_id ?? aiMsg.runId
+      } else if (payload) {
+        applyChatError(aiMsg, payload, fallbackText)
+      }
       break
     default:
       break

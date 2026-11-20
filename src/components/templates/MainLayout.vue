@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, shallowRef, onBeforeUnmount, onMounted, watch } from 'vue'
+import { computed, provide, ref, shallowRef, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useUIStore } from '@/stores/ui'
 import { useAuthStore } from '@/stores/auth'
@@ -29,9 +29,10 @@ import { usePresentationMode } from '@/composables/usePresentationMode'
 import PresentationLayout from '@/components/templates/PresentationLayout.vue'
 import DesktopLayout from '@/components/templates/DesktopLayout.vue'
 import MobileLayout from '@/components/templates/MobileLayout.vue'
-import { resolvePresentationPage } from '@/router/presentationPages'
 import DesktopPet from '@/components/pet/DesktopPet.vue'
 import { useDesktopPetGate } from '@/composables/useDesktopPetGate'
+import MusicWidget from '@/components/molecules/MusicWidget.vue'
+import { musicPlayerKey, useMusicPlayer } from '@/composables/useMusicPlayer'
 
 const router = useRouter()
 const route = useRoute()
@@ -43,6 +44,8 @@ const glossary = useGlossaryStore()
 const statsStore = useStatsStore()
 const presentation = usePresentationMode()
 const desktopPetAllowed = useDesktopPetGate()
+const music = useMusicPlayer({ account: () => auth.user?.id, preview: IS_DEMO_PREVIEW })
+provide(musicPlayerKey, music)
 const mobileExploreOpen = ref(false)
 const topScrollTarget = shallowRef(null)
 function onPageScroll(event) {
@@ -61,14 +64,17 @@ function updateChatViewport() {
 }
 onMounted(() => {
   updateChatViewport()
+  presentation.updateWidth()
   window.visualViewport?.addEventListener('resize', updateChatViewport)
   window.visualViewport?.addEventListener('scroll', updateChatViewport)
   window.addEventListener('resize', updateChatViewport)
+  window.addEventListener('resize', presentation.updateWidth)
 })
 onBeforeUnmount(() => {
   window.visualViewport?.removeEventListener('resize', updateChatViewport)
   window.visualViewport?.removeEventListener('scroll', updateChatViewport)
   window.removeEventListener('resize', updateChatViewport)
+  window.removeEventListener('resize', presentation.updateWidth)
 })
 useRecordWorkflows()
 watch([() => route.fullPath, () => presentation.mode.value], () => { mobileExploreOpen.value = false; topScrollTarget.value = null; mobileCaptureOpen.value = false })
@@ -80,22 +86,22 @@ const pageComponent = shallowRef(null)
 const renderedPage = ref(route.name)
 watch(pageComponent, () => { topScrollTarget.value = null })
 const renderedDate = ref(route.params.date)
+const renderedCurtain = ref('')
 let pageGeneration = 0
 const routeWipe = ref(null)
 const { hooks: routeMotion, waitForIdle } = useRouteMotion(routeWipe)
-// Resolve async views before passing them to Transition. An unresolved async
-// placeholder has no stable parent for an interrupted out-in DOM handoff.
-watch([() => route.name, () => presentation.mode.value], async ([name, mode]) => {
+// The router resolves the view before committing the route. Wait for the
+// current reveal so rapid navigation hands off directly to the latest view.
+watch(() => route.name, async name => {
   const generation = ++pageGeneration
-  const candidate = resolvePresentationPage(mode, name)
-  const resolved = candidate?.__asyncLoader ? await candidate.__asyncLoader() : candidate
-  // Finish the current reveal before handing off again. Rapid clicks coalesce
-  // to the latest destination instead of resetting a half-visible curtain.
+  const view = route.matched.at(-1)?.components?.default
+  if (!route.meta.requiresAuth || !view) return
   await waitForIdle()
   if (generation !== pageGeneration) return
   renderedPage.value = name
   renderedDate.value = route.params.date
-  pageComponent.value = resolved
+  renderedCurtain.value = route.meta.curtain
+  pageComponent.value = view
 }, { immediate: true })
 watch(() => route.params.date, date => { if (renderedPage.value === 'records') renderedDate.value = date })
 onBeforeUnmount(() => { pageGeneration += 1 })
@@ -118,10 +124,7 @@ useTodoPolling({
 })
 
 /** 移动端 header 标题（对话页等也走这里） */
-const mobileTitle = computed(() => {
-  const names = { records: '记录', calendar: '日历', chat: '对话', vault: '我的资产', mirror: '镜子', tarot: '塔罗', gallery: '展览馆', settings: '设置', models: '模型设置', aiUsage: 'AI 用量', ledger: '账本' }
-  return names[route.name] || ''
-})
+const mobileTitle = computed(() => route.meta.title || '')
 
 onMounted(() => {
   settingsStore.fetchSettings()
@@ -152,7 +155,11 @@ watch(() => route.name, () => {
   <div class="app" :class="[`presentation-mode-${presentation.mode.value}`, { 'is-chat-fullscreen': mobileChat }]" :style="mobileChat ? { '--chat-viewport-height': `${chatViewportHeight}px`, '--chat-viewport-top': `${chatViewportTop}px` } : undefined" :data-entry-ready="!!pageComponent">
     <div class="app-water" aria-hidden="true" />
     <PersonaBackdrop />
-    <DesktopLayout><AppSidebar /></DesktopLayout>
+    <DesktopLayout>
+      <AppSidebar>
+        <template #music><MusicWidget v-if="presentation.mode.value === 'desktop'" :player="music" /></template>
+      </AppSidebar>
+    </DesktopLayout>
     <main class="main" tabindex="-1" @scroll.capture.passive="onPageScroll">
       <div v-if="IS_DEMO_PREVIEW && !mobileChat" class="preview-banner" role="note">
         <span>PUBLIC PREVIEW</span><i />演示环境 · 虚构样例数据，不会保存
@@ -173,12 +180,14 @@ watch(() => route.name, () => {
       <BackToTop :target="topScrollTarget" />
       <div ref="routeWipe" class="route-wipe" aria-hidden="true">
         <i class="wipe-band wipe-band-back" /><i class="wipe-band wipe-band-front" />
-        <span>{{ ({ records: 'RECORDS', calendar: 'CALENDAR', mirror: 'REFLECT', tarot: 'TAROT', gallery: 'GALLERY', chat: 'DIALOGUE', vault: 'ARCHIVE', settings: 'SYSTEM', models: 'MODELS', ledger: 'LEDGER' })[renderedPage] }}</span>
+        <span>{{ renderedCurtain }}</span>
       </div>
       <DetailPanel />
     </main>
     <BottomNav v-if="!mobileChat" :explore-open="mobileExploreOpen" @explore="mobileExploreOpen = true" @create="mobileCaptureOpen = true" />
-    <MobileExploreSheet :open="mobileExploreOpen" @close="mobileExploreOpen = false" />
+    <MobileExploreSheet :open="mobileExploreOpen" @close="mobileExploreOpen = false">
+      <template #music><MusicWidget v-if="mobileExploreOpen" :player="music" /></template>
+    </MobileExploreSheet>
     <MobileCapturePicker :open="mobileCaptureOpen" @close="mobileCaptureOpen = false" @diary="ui.openWriteModal()" @ledger="openLedgerCapture" />
     <WriteModal :show="ui.showWriteModal" @close="ui.closeWriteModal()" @saved="(record) => ui.highlightRecordId = record?.id ?? null" />
     <SummarySheet :show="ui.showSummarySheet" @close="ui.closeSummarySheet()" />

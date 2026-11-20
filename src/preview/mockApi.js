@@ -375,6 +375,11 @@ function route(config) {
   if (path === '/api/todos') return result(config, { todos: clone(todos) })
   if (path === '/api/vault' || path.startsWith('/api/vault/')) return vaultFixtureRoute(config, path, method, body, result)
   if (path === '/api/mirror/sessions') return result(config, [])
+  if (path === '/api/ai-usage/summary') {
+    return result(config, { totalTokens: 0, inputTokens: 0, outputTokens: 0, taskCount: 0,
+      requestCount: 0, unknownCount: 0, incompleteCount: 0, activeCount: 0, credits: [], timezone: 'Asia/Shanghai' })
+  }
+  if (path === '/api/ai-usage/tasks') return result(config, { items: [], nextCursor: null })
   const session = path.match(/^\/api\/mirror\/sessions\/([^/]+)$/)
   if (session && method === 'GET') return result(config, { id: session[1], messages: [] })
   if (path.startsWith('/api/')) return result(config)

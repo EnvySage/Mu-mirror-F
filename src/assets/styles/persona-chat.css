@@ -53,11 +53,10 @@
 .mobile-chat .chat-messages { padding:12px 12px 10px; overscroll-behavior:contain; }
 .mobile-chat .chat-msg { gap:0; margin-bottom:12px; padding:0; }
 .mobile-chat .message-avatar,.mobile-chat .message-sender { display:none; }
-.mobile-chat .chat-msg-bubble { max-width:94%; min-width:0; padding:10px 12px; font-size:14px; line-height:1.6; background:#edf3f5!important; border-radius:9px!important; filter:none; box-shadow:none!important; }
+.mobile-chat .chat-msg-bubble { max-width:94%; min-width:0; padding:10px 12px; font-size:15px; line-height:1.6; background:#edf3f5!important; border-radius:9px!important; filter:none; box-shadow:none!important; }
 .mobile-chat .chat-msg-user .chat-msg-bubble { max-width:88%; background:#b4e9ef!important; }
 .mobile-chat .chat-msg-bubble::before,.mobile-chat .chat-msg-bubble::after { display:none; }
 .mobile-chat .chat-msg-bubble-receipt { max-width:100%; width:100%; padding:0; background:transparent!important; }
-.mobile-chat .chat-msg-bubble :deep(.chat-md),.mobile-chat .chat-msg-bubble :deep(.message-excerpt) { font-size:14px; line-height:1.6; }
 .mobile-chat .chat-input-bar { min-height:56px; gap:7px; padding:5px 8px max(5px,env(safe-area-inset-bottom,0px)); margin:0; background:#eaf2f3; border-top:1px solid #bcd4dd; }
 .mobile-chat .chat-input-bar::before,.mobile-chat .chat-input-bar::after { display:none; }
 .mobile-chat .chat-input { min-height:34px; max-height:112px; padding:4px 8px; font-size:16px; line-height:22px; border-radius:7px; background:white; overflow-y:auto; }

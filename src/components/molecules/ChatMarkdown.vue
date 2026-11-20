@@ -26,27 +26,17 @@ function citeTitle(source) {
   return [source.date, source.quote].filter(Boolean).join(' · ')
 }
 
-const html = computed(() => {
-  const placeholders = []
-  const source = String(props.content || '').replace(/\[(F?)(\d{1,3})\](?!\()/g, (m, file, num) => {
-    const index = placeholders.length
-    placeholders.push({ file: !!file, n: Number(num) })
-    return `\u0000CITE${index}\u0000`
-  })
-  return renderMarkdown(source).replace(/\u0000CITE(\d+)\u0000/g, (_, raw) => {
-    const item = placeholders[Number(raw)]
-    if (!item) return ''
-    if (item.file) {
-      const ref = props.vaultRefs.find(r => Number(r.n) === item.n)
-      if (!ref) return `<span class="cite-file-plain">[F${item.n}]</span>`
-      return `<button type="button" class="cite-file-chip" data-vault-n="${item.n}" title="文件 · ${escapeHtml(ref.displayName)}">`
-        + `<span class="cite-file-name">${escapeHtml(ref.displayName)}</span></button>`
-    }
-    const citation = findSource(item.n)
-    if (!citation) return `<span>[${item.n}]</span>`
-    return `<button type="button" class="cite-chip" data-cite-n="${item.n}" title="${escapeHtml(citeTitle(citation))}">${item.n}</button>`
-  })
-})
+const html = computed(() => renderMarkdown(props.content, (file, n) => {
+  if (file) {
+    const ref = props.vaultRefs.find(r => Number(r.n) === n)
+    if (!ref) return `<span class="cite-file-plain">[F${n}]</span>`
+    return `<button type="button" class="cite-file-chip" data-vault-n="${n}" title="文件 · ${escapeHtml(ref.displayName)}">`
+      + `<span class="cite-file-name">${escapeHtml(ref.displayName)}</span></button>`
+  }
+  const citation = findSource(n)
+  if (!citation) return null
+  return `<button type="button" class="cite-chip" data-cite-n="${n}" title="${escapeHtml(citeTitle(citation))}">${n}</button>`
+}))
 
 function onClick(event) {
   const target = event.target instanceof Element ? event.target : null

@@ -35,6 +35,7 @@ function switchPage(page) {
 </script>
 <template>
  <aside class="sidebar" aria-label="主导航">
+  <div class="sidebar-scroll">
   <a class="brand" href="/records" @click.prevent="switchPage('records')"><img class="brand-icon" src="/mirror-app-icon.png" alt=""><span class="brand-name">MIRROR<small>记录，让自己显影</small></span></a>
   <div class="sidebar-date"><strong>{{ dateLabel.replace('/', '.') }}</strong><span>{{ weekday }}<i>今天也值得被记住</i></span></div>
   <nav ref="navEl" class="sidebar-nav">
@@ -52,10 +53,14 @@ function switchPage(page) {
    <a class="author" href="https://github.com/EnvySage" target="_blank" rel="noopener noreferrer">Made by EnvySage <span>↗</span></a>
    <div class="projects"><a v-for="p in projects" :key="p.label" :href="p.url" target="_blank" rel="noopener noreferrer">{{ p.label }}</a></div>
   </div>
+  </div>
+  <div v-if="$slots.music" class="sidebar-music"><slot name="music" /></div>
  </aside>
 </template>
 <style scoped>
-.sidebar { display:none; flex:0 0 var(--sidebar-width); width:var(--sidebar-width); min-height:0; flex-direction:column; padding:30px 18px 18px; background:#040d30f2; border-right:1px solid #5580cf38; color:white; overflow-y:auto; }
+.sidebar { display:none; flex:0 0 var(--sidebar-width); width:var(--sidebar-width); min-height:0; flex-direction:column; background:#040d30f2; border-right:1px solid #5580cf38; color:white; }
+.sidebar-scroll { display:flex; flex:1; min-height:0; flex-direction:column; padding:30px 18px 18px; overflow-y:auto; }
+.sidebar-music { flex:none; padding:9px 13px 12px; border-top:1px solid #70b9df27; }
 @media(min-width:900px){.sidebar{display:flex}}
 .brand{display:flex;gap:9px;align-items:center;padding:0 6px;color:white}.brand-icon{width:43px;height:43px;flex:none;object-fit:contain}.brand-name{font:italic 900 31px/.85 var(--font-display);letter-spacing:-.04em}.brand-name small{display:block;font:10px/1.5 var(--font);letter-spacing:.08em;color:#9db7e5;margin-top:7px}
 .sidebar-date{margin:36px 6px 28px;display:flex;gap:12px;align-items:center}.sidebar-date strong{font:italic 700 43px/1 var(--font-display);letter-spacing:-.04em}.sidebar-date>span{font:700 17px/1.3 var(--font-display);color:var(--cyan);text-transform:uppercase}.sidebar-date i{display:block;font:normal 9px/1.8 var(--font);color:#8ba5cf}
@@ -65,7 +70,7 @@ function switchPage(page) {
 .presentation-mode-button { display:flex; align-items:center; gap:10px; width:100%; padding:8px 0 14px; color:#a7bfe7; font-size:12px; }
 .presentation-mode-button svg { width:19px; height:19px; }
 .user-row{border-top:1px solid #5275b43d;padding:19px 0 16px;display:flex;gap:9px;align-items:center}.user-avatar{width:32px;height:35px;display:grid;place-items:center;background:#143570;color:var(--cyan);font:italic 800 23px var(--font-display);clip-path:polygon(0 0,100% 0,100% 83%,75% 100%,0 100%)}.user-row strong{display:block;font-size:12px}.user-row span{display:block;color:#809cc7;font-size:9px}.user-row .online-dot{margin-left:auto;width:5px;height:5px;background:var(--cyan);border-radius:50%}.author{display:flex;justify-content:space-between;color:#91aad3;font:12px var(--font-display)}.projects{display:flex;gap:12px;margin-top:11px}.projects a{color:#7794c1;font-size:9px}
-@media(max-height:820px){.sidebar{padding-top:24px}.sidebar-date{margin:28px 6px 18px}.nav-row{min-height:56px}.sidebar-write{margin-top:22px}.sidebar-bottom{padding-top:8px}}
+@media(max-height:820px){.sidebar-scroll{padding-top:24px}.sidebar-date{margin:28px 6px 18px}.nav-row{min-height:56px}.sidebar-write{margin-top:22px}.sidebar-bottom{padding-top:8px}}
 .sidebar-nav { position:relative; --nav-row-height:64px; }
 .nav-row { height:var(--nav-row-height); min-height:var(--nav-row-height); z-index:1; }
 .nav-track { position:absolute; left:0; top:0; height:var(--nav-row-height); opacity:0; background:var(--cyan); border-left:3px solid white; box-shadow:4px 4px 0 var(--electric); pointer-events:none; }
