@@ -2,7 +2,6 @@ import axios from 'axios'
 import { apiBaseUrl } from './baseUrl'
 import { getStorage, removeStorage } from '@/utils/storage'
 import { IS_DEMO_PREVIEW } from '@/preview/mode'
-import { demoApiAdapter } from '@/preview/mockApi'
 
 /**
  * 将 camelCase 转为 snake_case
@@ -54,7 +53,12 @@ function isMetadataObject(data) {
 const request = axios.create({
   baseURL: apiBaseUrl,
   timeout: 15000,
-  ...(IS_DEMO_PREVIEW ? { adapter: demoApiAdapter } : {}),
+  ...(IS_DEMO_PREVIEW ? {
+    async adapter(config) {
+      const { demoApiAdapter } = await import('@/preview/mockApi')
+      return demoApiAdapter(config)
+    },
+  } : {}),
   headers: {
     'Content-Type': 'application/json',
   },
@@ -98,13 +102,14 @@ request.interceptors.response.use(
     return res
   },
   (error) => {
-    // 401 未授权：清除 Token，跳转登录
-    if (error.response?.status === 401) {
+    // 登录请求负责显示凭据错误，受保护的请求仍处理会话过期。
+    if (error.response?.status === 401 && !error.config?.skipAuthRedirect) {
       redirectToLogin()
     }
     const msg = error.response?.data?.message || error.message || '网络错误'
     const err = new Error(msg)
     err.code = error.response?.status
+    err.businessCode = error.response?.data?.code
     return Promise.reject(err)
   },
 )

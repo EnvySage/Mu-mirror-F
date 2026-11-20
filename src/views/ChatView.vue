@@ -19,7 +19,7 @@ import { parseCitations, citeTitle } from '@/utils/chatViewCitations'
 
 const {
   receiptEnabled, receiptBusy, visibleReceiptOffers, toggleReceipt, recognizeChatImage,
-  prepareReceipt, router, isMobile, chat, actions, vault, toast, orderedMessages, input,
+  prepareReceipt, router, isMobile, chat, actions, vault, toast, input,
   messagesEl, inputEl, sceneEl, sceneActive, mailDate, showSessions, sessionsDialog,
   sessionsMotion, showMemoryPanel, showMore, moreDialog, openMemory, openModels, openHistory,
   imageDraft, imageCount, onPasteImages, canSend, retryingSummaryId, visibleEndedSummaries,
@@ -106,7 +106,7 @@ const {
           />
           <div v-show="chat.messages.length || visibleReceiptOffers.length" ref="messagesEl" class="chat-messages" aria-live="polite" aria-relevant="additions" tabindex="0" aria-label="对话消息" @scroll.passive="chatScroll.onScroll" @wheel.passive="chatScroll.onWheel" @touchstart.passive="chatScroll.onTouchStart" @touchmove.passive="chatScroll.onTouchMove" @keydown="chatScroll.onKeydown">
             <div
-              v-for="msg in orderedMessages"
+              v-for="msg in chat.messages"
               :key="msg.id"
               v-message-enter="{ id: msg.id, animate: chat.sending && !chat.historyLoading }"
               :class="['chat-msg', msg.role === 'user' ? 'chat-msg-user' : 'chat-msg-ai']"

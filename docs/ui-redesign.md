@@ -15,7 +15,12 @@
 - Chat body text uses 13px on desktop and 14px in the mobile layout, with a 1.6 line height. Markdown paragraphs use a .45em gap; lists and headings follow the same compact rhythm.
 - Message bubbles use 10–12px vertical padding, with 12–14px between messages. Sender labels, retrieval references, and the full-reply control use smaller gaps so short replies occupy less of the viewport.
 - Long-reply excerpts inherit the bubble typography. The full-reply reader uses 14px text with a 1.65 line height.
+- Live chat appends each question and its reply together and updates the same reply during streaming. History follows the saved message sequence, using the response order for older histories without sequence IDs.
 - The composer starts at one line, grows with wrapped text or Shift+Enter, and scrolls internally after reaching 110px on desktop or 112px on mobile. Deleting text or sending a message restores the compact height; mobile action buttons retain 44px touch targets.
+
+## 登录反馈
+
+用户名或密码错误时，保留用户名和登录前的访问目标。密码框清空并聚焦，短暂震动，同时显示错误文字和粉色边框。开启系统减少动态效果时，使用文字和边框反馈。
 
 ## 侧栏音乐
 

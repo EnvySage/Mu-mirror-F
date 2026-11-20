@@ -74,9 +74,22 @@ export function normalizeChatEvidence(message) {
   }
 }
 
+function historyInMessageOrder(messages) {
+  // Stored messages have sequential PostgreSQL IDs. Keep the supplied order
+  // for legacy histories without a complete set of sequence IDs.
+  const entries = messages.map(message => {
+    const id = String(message.id ?? '')
+    return { message, sequence: /^[1-9]\d*$/.test(id) ? BigInt(id) : null }
+  })
+  if (entries.some(entry => entry.sequence === null)) return messages
+  return entries
+    .sort((a, b) => a.sequence < b.sequence ? -1 : a.sequence > b.sequence ? 1 : 0)
+    .map(entry => entry.message)
+}
+
 export function normalizeChatHistory(messages, nextId) {
   let lastUserMessageId = null
-  return (messages || []).map(m => {
+  return historyInMessageOrder(messages || []).map(m => {
     const role = m.role === 'assistant' ? 'ai' : 'user'
     const serverMessageId = m.id == null || String(m.id) === '' ? null : String(m.id)
     const id = serverMessageId || String(nextId())

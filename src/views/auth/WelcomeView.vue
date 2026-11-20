@@ -9,18 +9,25 @@ const route = useRoute()
 const auth = useAuthStore()
 const enterMirror = inject(loginEntranceKey, navigate => navigate())
 const entering = ref(false)
+const INVALID_CREDENTIALS_CODE = 4013
 
 const mode = ref('login')
 const username = ref('')
 const password = ref('')
 const confirmPassword = ref('')
+const passwordInput = ref(null)
 
 const errorMsg = ref('')
 const fieldErrors = ref({ username: '', password: '', confirmPassword: '' })
+const invalidCredentials = ref(false)
+const passwordError = computed(() => invalidCredentials.value
+  ? '用户名或密码错误，请重试。'
+  : fieldErrors.value.password)
 
 function clearErrors() {
   errorMsg.value = ''
   fieldErrors.value = { username: '', password: '', confirmPassword: '' }
+  invalidCredentials.value = false
 }
 
 function validateUsername() {
@@ -85,10 +92,12 @@ async function handleSubmit() {
   const cValid = validateConfirmPassword()
   if (!uValid || !pValid || !cValid) return
 
+  const submittedUsername = username.value
+  const submittedPassword = password.value
   entering.value = true
   try {
     if (mode.value === 'login') {
-      await auth.login(username.value, password.value)
+      await auth.login(submittedUsername, submittedPassword)
     } else {
       await auth.register(username.value, password.value)
     }
@@ -101,7 +110,15 @@ async function handleSubmit() {
         : (localStorage.getItem('mirror.presentation-mode') === 'mobile' || (localStorage.getItem('mirror.presentation-mode') !== 'desktop' && window.innerWidth < 900) ? '/chat' : '/records'))
     await enterMirror(() => router.push(destination))
   } catch (err) {
-    errorMsg.value = err.message || '操作失败，请重试'
+    if (mode.value === 'login' && (err.businessCode ?? err.code) === INVALID_CREDENTIALS_CODE) {
+      invalidCredentials.value = true
+      if (username.value === submittedUsername && password.value === submittedPassword) {
+        password.value = ''
+        passwordInput.value?.focus()
+      }
+    } else {
+      errorMsg.value = err.message || '操作失败，请重试'
+    }
   } finally {
     entering.value = false
   }
@@ -141,7 +158,7 @@ function switchMode(newMode) {
             class="form-input"
             :class="{ error: fieldErrors.username }"
             :placeholder="mode === 'register' ? '请输入用户名（3-50个字符）' : '请输入用户名'"
-            @input="validateUsername"
+            @input="invalidCredentials = false; validateUsername()"
           >
           <div v-if="fieldErrors.username" class="form-error show">{{ fieldErrors.username }}</div>
         </div>
@@ -150,14 +167,17 @@ function switchMode(newMode) {
           <label class="form-label" for="auth-password">密码</label>
           <input
             id="auth-password" :autocomplete="mode === 'login' ? 'current-password' : 'new-password'"
+            ref="passwordInput"
             v-model="password"
             type="password"
             class="form-input"
-            :class="{ error: fieldErrors.password }"
+            :class="{ error: passwordError, 'credential-rejected': invalidCredentials }"
+            :aria-invalid="!!passwordError"
+            :aria-describedby="passwordError ? 'auth-password-error' : undefined"
             :placeholder="mode === 'register' ? '请输入密码（6-20个字符）' : '请输入密码'"
-            @input="validatePassword"
+            @input="invalidCredentials = false; validatePassword()"
           >
-          <div v-if="fieldErrors.password" class="form-error show">{{ fieldErrors.password }}</div>
+          <div v-if="passwordError" id="auth-password-error" class="form-error show" :role="invalidCredentials ? 'alert' : undefined">{{ passwordError }}</div>
         </div>
 
         <div v-if="mode === 'register'" class="form-group">
@@ -206,6 +226,7 @@ function switchMode(newMode) {
 .form-input{width:100%;padding:14px 13px;background:#0d2944;border:1px solid #476581;border-left:3px solid #719aa8;border-radius:0;color:#f1f9ff;font:14px var(--font);outline:none;transition:background .2s,border-color .2s}
 .form-input::placeholder{font-size:12px;color:#92adbd}.form-input:focus{border-color:#93edf0;background:#103756;box-shadow:3px 3px 0 #1b53b7}
 .form-input.error{border-color:#f488ad}.form-error{font-size:12px;color:#ffaec9;margin-top:7px}
+.form-input.credential-rejected{animation:auth-credential-shake .34s ease-out}
 .btn{position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:53px;padding:14px 24px;margin-top:8px;border:0;border-radius:0;background:#8ee8ea;color:#0c2942;font-size:15px;font-weight:900;box-shadow:6px 6px 0 #1b51c1;transform:skew(-6deg);cursor:pointer;transition:transform .25s cubic-bezier(.34,1.56,.64,1),background .2s,box-shadow .2s}
 .btn:after{content:'↗';font-size:25px;line-height:1}.btn:hover:not(:disabled){background:#e7f6ec;transform:skew(-6deg) translate(-3px,-3px);box-shadow:10px 10px 0 #1b51c1}.btn:active:not(:disabled){transform:skew(-6deg) translate(3px,3px);box-shadow:2px 2px 0 #1b51c1}.btn:disabled{opacity:.45;cursor:not-allowed}
 .auth-footer{margin-top:35px;padding-top:20px;border-top:1px solid #64839555}.auth-footer-text{font-size:12px;color:#a6bccb}.auth-link{border:0;padding:7px;background:transparent;color:#99ebec;font-size:12px;cursor:pointer;text-decoration:underline;text-underline-offset:4px}
@@ -213,6 +234,7 @@ function switchMode(newMode) {
 .btn-loading{width:16px;height:16px;border:2px solid #0c294244;border-top-color:#0c2942;border-radius:50%;animation:auth-spin .7s linear infinite}
 button:focus-visible,a:focus-visible{outline:3px solid #f688b2;outline-offset:5px}
 @keyframes auth-spin{to{rotate:360deg}}
+@keyframes auth-credential-shake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-5px)}40%{transform:translateX(5px)}80%{transform:translateX(3px)}}
 @media(max-width:699px){.auth-page{max-width:430px}.auth-eyebrow{font-size:28px;margin-bottom:17px}.auth-title{font-size:25px}.auth-header{padding-bottom:20px}.auth-form{gap:18px}.auth-footer{margin-top:28px}.form-input{font-size:16px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>

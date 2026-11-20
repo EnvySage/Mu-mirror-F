@@ -15,7 +15,7 @@ export function register(data) {
  * @returns {Promise<{ code: number, data: { token: string, tokenType: string, expiresIn: number, user: { id: string, username: string, createdAt: string } } }>}
  */
 export function login(data) {
-  return request.post('/auth/login', data)
+  return request.post('/auth/login', data, { skipAuthRedirect: true })
 }
 
 /**

@@ -9,9 +9,13 @@ export function entryHeadline(entry) {
   const net = Number(entry.net_expense || 0)
   return { amount: Math.abs(net), label: net < 0 ? '净收回' : '净支出', tone: net < 0 ? 'recovery' : 'expense' }
 }
-export const shanghaiToday = () => new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
-}).format(new Date())
+export function shanghaiToday(now = new Date()) {
+  const parts = new Intl.DateTimeFormat('en', {
+    timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(now)
+  const { year, month, day } = Object.fromEntries(parts.map(({ type, value }) => [type, value]))
+  return `${year}-${month}-${day}`
+}
 
 export function shiftDay(date, days) {
   const utc = new Date(date + 'T00:00:00Z')
