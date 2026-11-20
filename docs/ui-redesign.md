@@ -36,6 +36,8 @@
 
 塔罗牌桌、收藏和历史用 520px 宽的 WebP，收藏列表按需加载。放大欣赏先显示原尺寸 WebP，当前卡牌的原 PNG 解码后再换图，保留缩放、位移和正逆位。Android 从生产站点获取 PNG，加载失败时继续显示包内 WebP。成就展览用带透明通道的 WebP 图集。新增或替换素材时，同步生成对应 WebP 并检查牌面和成就文字。
 
+Android 和触屏端抽牌时让牌背停在揭牌位置，牌面 WebP 解码后用一次横向缩放完成翻转。玻璃碎片在这一路径中作为静态背景，原图预览使用深蓝底。启用系统减少动态效果时，牌面就绪后直接显示。
+
 ## Achievement notification batches — 2026-11-13
 
 - One pending award keeps the existing detail reveal. Multiple pending awards share one compact dialog, at most 640px wide: three columns on desktop, two on mobile. The list scrolls vertically when needed; the accept-all footer stays visible.

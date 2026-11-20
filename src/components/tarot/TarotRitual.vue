@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { gsap, prefersReducedMotion } from '@/motion/core'
+import { prefersLightweightTarotMotion } from '@/motion/tarotMotion'
 import { useDialogFocus } from '@/composables/useDialogFocus'
 import TarotClock from './TarotClock.vue'
 import TarotSpotlight from './TarotSpotlight.vue'
@@ -8,6 +9,7 @@ import TarotSpotlight from './TarotSpotlight.vue'
 const props = defineProps({ mode: String, result: Object, error: String })
 const emit = defineEmits(['confirm', 'close', 'inspect'])
 const dialog = ref(null), phase = ref('waiting'), ready = ref(false), dismissing = ref(false)
+const lightweight = prefersLightweightTarotMotion()
 const variant = computed(() => props.result?.newlyCollected ? 'new' : props.mode === 'question' ? 'reading' : 'daily')
 let context, intro, alive = true
 useDialogFocus(() => true, dialog, '.ritual-confirm', dismiss)
@@ -19,11 +21,11 @@ function dismiss() {
   if (prefersReducedMotion()) { emit('close'); return }
   context.add(() => {
     const timeline = gsap.timeline({ onComplete: () => { if (alive) emit('close') } })
-    if (phase.value === 'revealed') {
+    if (!lightweight && phase.value === 'revealed') {
       timeline.to('.spotlight-card-flight', { scale: .45, y: '+=130', rotation: 3, opacity: 0, duration: .55, ease: 'power3.in', overwrite: 'auto' }, 0)
         .to('.spotlight-copy, .ritual-footer, .spotlight-echoes', { opacity: 0, y: 14, duration: .25 }, 0)
     }
-    timeline.to(dialog.value, { opacity: 0, duration: .3, ease: 'power2.inOut' }, phase.value === 'revealed' ? .25 : 0)
+    timeline.to(dialog.value, { opacity: 0, duration: lightweight ? .22 : .3, ease: 'power2.inOut' }, !lightweight && phase.value === 'revealed' ? .25 : 0)
   })
 }
 
@@ -44,6 +46,12 @@ async function confirm() {
   if (!alive) return
   const complete = () => { if (alive) { phase.value = 'drawing'; settle() } }
   if (prefersReducedMotion() || retry) { complete(); return }
+  if (lightweight) {
+    const clock = dialog.value.querySelector('.ritual-clock-layer')
+    if (clock) context.add(() => gsap.to(clock, { opacity: 0, duration: .18, onComplete: complete }))
+    else complete()
+    return
+  }
   context.add(() => {
     const timeline = gsap.timeline({ onComplete: complete })
     if (props.mode === 'question') {
@@ -59,7 +67,7 @@ async function confirm() {
 onMounted(() => {
   context = gsap.context(() => {}, dialog.value)
   if (props.mode === 'daily') { confirm(); return }
-  if (!prefersReducedMotion()) context.add(() => {
+  if (!prefersReducedMotion() && !lightweight) context.add(() => {
     intro = gsap.timeline()
       .from('.question-clock', { scale: .12, rotation: 55, opacity: 0, duration: .95, ease: 'expo.out' })
       .from('.ritual-question', { y: 25, scale: .8, opacity: 0, duration: .55, ease: 'power3.out' }, .35)
@@ -70,9 +78,9 @@ onBeforeUnmount(() => { alive = false; context?.revert() })
 
 <template>
   <Teleport to="body">
-    <section ref="dialog" class="tarot-ritual" :class="[`phase-${phase}`, `ritual-mode-${mode}`, { 'is-dismissing': dismissing }]" role="dialog" aria-modal="true" :aria-label="phase === 'waiting' ? '默念你的问题' : '抽牌展示'" tabindex="-1">
+    <section ref="dialog" class="tarot-ritual" :class="[`phase-${phase}`, `ritual-mode-${mode}`, { 'is-dismissing': dismissing, 'ritual-lightweight': lightweight }]" role="dialog" aria-modal="true" :aria-label="phase === 'waiting' ? '默念你的问题' : '抽牌展示'" tabindex="-1">
       <div class="ritual-backdrop" aria-hidden="true" />
-      <div v-if="phase !== 'revealed'" class="ritual-deck" aria-hidden="true"><img v-for="n in 3" :key="n" src="/art/tarot/v1/back-preview.webp" alt="" :style="{ '--fan': `${(n - 2) * 14}deg` }" /></div>
+      <div v-if="!lightweight && phase !== 'revealed'" class="ritual-deck" aria-hidden="true"><img v-for="n in 3" :key="n" src="/art/tarot/v1/back-preview.webp" alt="" :style="{ '--fan': `${(n - 2) * 14}deg` }" /></div>
       <div v-if="mode === 'question' && ['waiting', 'closing'].includes(phase)" class="ritual-clock-layer">
         <TarotClock />
         <button class="ritual-clock-trigger ritual-confirm" :disabled="phase !== 'waiting'" aria-label="默念好了，揭开这张牌" @click="confirm">
@@ -83,12 +91,12 @@ onBeforeUnmount(() => { alive = false; context?.revert() })
         </button>
         <span class="ritual-pause-note">不必急着回答，时间留给你。</span>
       </div>
-      <div class="ritual-iris" aria-hidden="true" />
-      <div v-if="phase === 'revealed' && result?.card" class="ritual-result">
-        <TarotSpotlight :card="result.card" :orientation="result.orientation" :variant="variant" @ready="ready = true" @zoom="!dismissing && $emit('inspect', result.card, result.orientation)" />
+      <div v-if="!lightweight" class="ritual-iris" aria-hidden="true" />
+      <div v-if="lightweight ? phase !== 'waiting' : phase === 'revealed' && result?.card" class="ritual-result">
+        <TarotSpotlight :card="phase === 'revealed' ? result?.card : null" :orientation="result?.orientation" :variant="variant" :lightweight="lightweight" @ready="ready = true" @zoom="!dismissing && $emit('inspect', result.card, result.orientation)" />
       </div>
       <header class="ritual-header"><span>{{ phase === 'revealed' && result?.newlyCollected ? '一张新牌，加入你的故事。' : mode === 'question' ? '问一问' : '今日牌签' }}</span><button class="ritual-close" :disabled="dismissing" @click="dismiss">{{ phase === 'waiting' ? '稍后再抽' : '返回牌桌' }} ×</button></header>
-      <div v-if="phase === 'drawing'" class="ritual-progress" role="status">正在揭开这次相遇…</div>
+      <div v-if="phase === 'drawing' || (lightweight && phase === 'revealed' && !ready)" class="ritual-progress" role="status">正在揭开这次相遇…</div>
       <div v-if="phase === 'failed'" class="ritual-failure" role="alert"><p>{{ error }}</p><button class="ritual-confirm" @click="confirm">重新找回这张牌</button></div>
       <footer v-if="phase === 'revealed'" class="ritual-footer"><small>{{ result?.drawDate || '此刻' }}<template v-if="result?.newlyCollected"> · 首次获得</template></small><button :disabled="!ready || dismissing" @click="dismiss">{{ result?.newlyCollected ? '收下这张牌' : mode === 'question' ? '查看这张牌的启发' : '回到今日牌' }} <span aria-hidden="true">↗</span></button></footer>
     </section>
@@ -98,6 +106,9 @@ onBeforeUnmount(() => { alive = false; context?.revert() })
 <style scoped>
 .tarot-ritual{position:fixed;inset:0;z-index:1100;isolation:isolate;overflow:hidden;background:#0b3761;color:white;outline:none}
 .is-dismissing{cursor:wait}
+.ritual-lightweight :deep(.clock-face){filter:none;transform:none}
+.ritual-lightweight :deep(.clock-hands){animation:none}
+.ritual-lightweight :deep(.clock-wake){box-shadow:none}
 .ritual-clock-trigger{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;background:transparent;cursor:pointer}.ritual-clock-trigger:focus-visible{outline:2px solid #72edff;outline-offset:-8px}.ritual-pause-note{pointer-events:none}
 .ritual-backdrop{position:absolute;inset:0;z-index:-2;background:linear-gradient(135deg,#0e6a9f42,#12377066),url('/art/water-surface.webp') center/cover;opacity:1}.ritual-clock-layer{position:absolute;inset:0;overflow:hidden;background:radial-gradient(ellipse at center,#1045cbaa,#041021bb 72%);z-index:2}
 .ritual-question{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-9deg);text-align:left;color:white;width:max-content;max-width:90vw;padding:30px;background:transparent;border:0;text-shadow:4px 5px 0 #020d4680}

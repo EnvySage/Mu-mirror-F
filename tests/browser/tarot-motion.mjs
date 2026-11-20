@@ -5,13 +5,48 @@ const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODUL
 const base = process.env.TAROT_PREVIEW_URL || 'http://127.0.0.1:5190/tarot'
 const browser = await chromium.launch({ channel: 'chrome', headless: true })
 try {
+  const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+  const cdp = await mobile.context().newCDPSession(mobile)
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 })
+  let releaseFace
+  const faceGate = new Promise(resolve => { releaseFace = resolve })
+  await mobile.route(url => /\/art\/tarot\/.*(?<!back)-preview\.webp$/.test(url.pathname), async route => {
+    await faceGate
+    await route.continue()
+  })
+  try {
+    await mobile.goto(base)
+    await mobile.getByRole('button', { name: '抽取今日牌', exact: true }).click()
+    const stage = mobile.locator('.ritual-lightweight')
+    const back = stage.locator('.spotlight-back')
+    const front = stage.locator('.spotlight-front')
+    await front.locator('img').waitFor({ state: 'attached' })
+    await back.locator('img').evaluate(image => image.decode())
+    const card = await stage.locator('.spotlight-flip').elementHandle()
+    assert.ok(await back.isVisible(), 'the back remains visible with a deliberately slow front image')
+    assert.equal(await front.isVisible(), false)
+    assert.equal(await stage.locator('.ritual-footer button').isDisabled(), true)
+    assert.equal(await stage.locator('.ritual-iris, .spotlight-shard').count(), 0)
+    releaseFace()
+    await stage.locator('.ritual-footer button:enabled').waitFor()
+    assert.ok(await card.evaluate(element => element === document.querySelector('.ritual-lightweight .spotlight-flip')), 'the same card element completes the flip')
+    assert.ok(await front.isVisible())
+    assert.equal(await back.isVisible(), false)
+  } finally {
+    releaseFace()
+    await mobile.close()
+  }
+  console.log('PASS throttled touch screen: one continuous card, decoded front and lightweight effects')
+
   for (const width of [375, 768, 1440]) {
     const page = await browser.newPage({ viewport: { width, height: 600 }, reducedMotion: 'reduce' })
     await page.goto(base)
     await page.getByRole('button', { name: '抽取今日牌', exact: true }).waitFor()
     for (const tab of ['每日运势', '问一问', '收藏册']) {
-      await page.getByRole('button', { name: new RegExp(`^${tab}`) }).click()
-      const content = page.locator('.tarot-content')
+      await page.getByRole(tab === '收藏册' ? 'link' : 'button', { name: new RegExp(`^${tab}`) }).click()
+      const content = page.locator(tab === '收藏册' ? '.gallery-content' : '.tarot-content')
+      await content.waitFor()
+      if (tab === '收藏册') await content.locator('.tarot-exhibit-grid .tarot-card').first().waitFor()
       await content.evaluate(e => { e.scrollTop = 0 })
       const bounds = await content.boundingBox()
       await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
@@ -50,9 +85,11 @@ try {
     assert.equal(await page.getByText('问一问的牌，不计入收藏', { exact: true }).count(), 1)
     await page.locator('.ritual-footer button').click()
     await page.locator('.tarot-ritual').waitFor({ state: 'hidden' })
-    await page.getByRole('button', { name: /^收藏册/ }).click()
-    assert.equal(await page.locator('.collection-grid .tarot-card.locked').count(), 78)
-    await page.getByRole('button', { name: '每日运势', exact: true }).click()
+    await page.getByRole('link', { name: /^收藏册/ }).click()
+    const locked = page.locator('.tarot-exhibit-grid .tarot-card.locked')
+    await locked.first().waitFor()
+    assert.equal(await locked.count(), 78)
+    await page.getByRole('link', { name: /前往牌桌/ }).click()
     await page.getByRole('button', { name: '点击牌背，抽取今日牌', exact: true }).click()
     await page.locator('.ritual-footer button:enabled').waitFor()
     await page.getByText('初次相遇 / 新收藏', { exact: true }).waitFor()
@@ -74,8 +111,9 @@ try {
       assert.equal(await page.locator('.tarot-ritual').count(), 1, 'exit remains visible during the card motion')
     }
     await page.locator('.tarot-ritual').waitFor({ state: 'hidden' })
-    await page.getByRole('button', { name: /^收藏册/ }).click()
-    assert.equal(await page.locator('.collection-grid .tarot-card.locked').count(), 77)
+    await page.getByRole('link', { name: /^收藏册/ }).click()
+    await locked.first().waitFor()
+    assert.equal(await locked.count(), 77)
     await page.getByRole('button', { name: /^放大欣赏/ }).click()
     assert.equal(await page.getByText('初次相遇 / 新收藏', { exact: true }).count(), 0, 'viewing an owned card does not replay acquisition')
     const zoom = page.getByLabel('卡面原图，可双指或滚轮缩放、拖动查看', { exact: true })
@@ -107,7 +145,7 @@ try {
     await page.keyboard.press('Escape')
     await page.locator('.tarot-gallery').waitFor({ state: 'hidden' })
     assert.equal(await page.getByRole('dialog').count(), 0)
-    const content = page.locator('.tarot-content')
+    const content = page.locator('.gallery-content')
     await content.evaluate(e => { e.scrollTop = 0 })
     const bounds = await content.boundingBox()
     // A real touch swipe must still scroll after both fullscreen displays close.
