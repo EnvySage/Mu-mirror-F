@@ -83,6 +83,8 @@ cp .env.example .env.local
 
 使用 Capacitor 内置 Vue 构建产物。安卓构建将 API 连接到指定的生产 HTTPS 地址，H5 默认继续通过同源 `/api` 访问服务。
 
+应用名为 Mirror。桌面图标和启动图标以 H5 侧栏的 `public/mirror-app-icon.png` 为源，Android 适配资源位于 `android/app/src/main/res/mipmap-*`。
+
 1. 准备 Android SDK 36 和 JDK 21，设置 `ANDROID_HOME` 与 `JAVA_HOME`。
 2. 将 `VITE_API_BASE_URL` 设为实际后端的 HTTPS 地址，以 `/api` 结尾，或写入本地 `.env.android.local`。
 3. 执行 `npm run build:android`，在 `android/` 中运行 `gradlew.bat assembleDebug`。
