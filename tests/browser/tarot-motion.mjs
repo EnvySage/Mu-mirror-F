@@ -16,7 +16,21 @@ try {
   })
   try {
     await mobile.goto(base)
-    await mobile.getByRole('button', { name: '抽取今日牌', exact: true }).click()
+    await mobile.getByRole('button', { name: '问一问', exact: true }).click()
+    await mobile.getByRole('button', { name: '心里有个问题，抽一张', exact: true }).click()
+    async function waitForClockScale(min, max) {
+      await mobile.waitForFunction(([min, max]) => {
+        const clock = document.querySelector('.ritual-lightweight .question-clock')
+        if (!clock) return false
+        const matrix = new DOMMatrixReadOnly(getComputedStyle(clock).transform)
+        const scale = Math.hypot(matrix.m11, matrix.m12)
+        return scale >= min && scale <= max
+      }, [min, max], { timeout: 3000 })
+    }
+    await waitForClockScale(.4, .94)
+    await waitForClockScale(.99, 1.01)
+    await mobile.getByRole('button', { name: '默念好了，揭开这张牌', exact: true }).click()
+    await waitForClockScale(.2, .85)
     const stage = mobile.locator('.ritual-lightweight')
     const back = stage.locator('.spotlight-back')
     const front = stage.locator('.spotlight-front')
@@ -28,6 +42,7 @@ try {
     assert.equal(await stage.locator('.ritual-footer button').isDisabled(), true)
     assert.equal(await stage.locator('.ritual-iris, .spotlight-shard').count(), 0)
     releaseFace()
+    await mobile.waitForFunction(() => document.querySelector('.spotlight-lightweight .spotlight-tilt')?.getAnimations().some(animation => animation.playState === 'running'))
     await stage.locator('.ritual-footer button:enabled').waitFor()
     assert.ok(await card.evaluate(element => element === document.querySelector('.ritual-lightweight .spotlight-flip')), 'the same card element completes the flip')
     assert.ok(await front.isVisible())
@@ -36,7 +51,7 @@ try {
     releaseFace()
     await mobile.close()
   }
-  console.log('PASS throttled touch screen: one continuous card, decoded front and lightweight effects')
+  console.log('PASS throttled touch screen: clock entrance and collapse, then one continuous card lift and flip')
 
   for (const width of [375, 768, 1440]) {
     const page = await browser.newPage({ viewport: { width, height: 600 }, reducedMotion: 'reduce' })

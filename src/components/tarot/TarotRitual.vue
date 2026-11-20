@@ -47,8 +47,12 @@ async function confirm() {
   const complete = () => { if (alive) { phase.value = 'drawing'; settle() } }
   if (prefersReducedMotion() || retry) { complete(); return }
   if (lightweight) {
-    const clock = dialog.value.querySelector('.ritual-clock-layer')
-    if (clock) context.add(() => gsap.to(clock, { opacity: 0, duration: .18, onComplete: complete }))
+    if (props.mode === 'question') context.add(() => {
+      gsap.timeline({ onComplete: complete })
+        .to('.ritual-question', { y: 18, opacity: 0, duration: .24, ease: 'power2.in' }, 0)
+        .to('.question-clock', { scale: .18, rotation: -95, opacity: 0, duration: .55, ease: 'power2.inOut' }, 0)
+        .to('.ritual-clock-layer', { opacity: 0, duration: .22 }, .35)
+    })
     else complete()
     return
   }
@@ -67,10 +71,10 @@ async function confirm() {
 onMounted(() => {
   context = gsap.context(() => {}, dialog.value)
   if (props.mode === 'daily') { confirm(); return }
-  if (!prefersReducedMotion() && !lightweight) context.add(() => {
+  if (!prefersReducedMotion()) context.add(() => {
     intro = gsap.timeline()
-      .from('.question-clock', { scale: .12, rotation: 55, opacity: 0, duration: .95, ease: 'expo.out' })
-      .from('.ritual-question', { y: 25, scale: .8, opacity: 0, duration: .55, ease: 'power3.out' }, .35)
+      .from('.question-clock', { scale: lightweight ? .42 : .12, rotation: 55, opacity: 0, duration: lightweight ? .64 : .95, ease: lightweight ? 'power3.out' : 'expo.out' })
+      .from('.ritual-question', { y: 25, scale: .8, opacity: 0, duration: .55, ease: 'power3.out' }, lightweight ? .16 : .35)
   })
 })
 onBeforeUnmount(() => { alive = false; context?.revert() })
@@ -109,6 +113,7 @@ onBeforeUnmount(() => { alive = false; context?.revert() })
 .ritual-lightweight :deep(.clock-face){filter:none;transform:none}
 .ritual-lightweight :deep(.clock-hands){animation:none}
 .ritual-lightweight :deep(.clock-wake){box-shadow:none}
+.ritual-lightweight:has(.spotlight-face-visible) .ritual-progress{visibility:hidden}
 .ritual-clock-trigger{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;background:transparent;cursor:pointer}.ritual-clock-trigger:focus-visible{outline:2px solid #72edff;outline-offset:-8px}.ritual-pause-note{pointer-events:none}
 .ritual-backdrop{position:absolute;inset:0;z-index:-2;background:linear-gradient(135deg,#0e6a9f42,#12377066),url('/art/water-surface.webp') center/cover;opacity:1}.ritual-clock-layer{position:absolute;inset:0;overflow:hidden;background:radial-gradient(ellipse at center,#1045cbaa,#041021bb 72%);z-index:2}
 .ritual-question{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-9deg);text-align:left;color:white;width:max-content;max-width:90vw;padding:30px;background:transparent;border:0;text-shadow:4px 5px 0 #020d4680}
