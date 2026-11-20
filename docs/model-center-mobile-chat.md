@@ -5,10 +5,15 @@ Implemented on the `ai` branch. Existing Tarot changes are retained.
 ## Interaction
 
 - `/models`: named model connections, explicit save vs apply, a test of the draft without switching the effective connection, and a separate memory-retrieval tab.
+- The empty configuration list offers one creation button. Once a profile exists, the button moves to the list header.
 - Provider presets supply protocol and service root. Model IDs remain editable to support account-specific availability and newly released models.
 - Secrets are encrypted by the backend. List responses contain availability flags only. Blank keys on edit retain the saved key.
 - Applying a profile updates the existing effective settings used by AI requests. Editing an applied profile is pending until explicitly applied again.
 - Mobile `/chat` removes application navigation and decorative framing, retains history/today/memory actions, and uses the visible viewport for keyboard space. Desktop presentation remains independent.
+- Auto layout follows the 900px viewport boundary without remounting the active page. A manual layout choice overrides the boundary. Drafts and the current chat transcript survive the switch.
+- Session preparation and streaming share one send lock. The latest history selection owns the transcript, including when the previous request returns late. Opening a session is keyboard accessible, and deleting it requires confirmation.
+- The stream reader accepts LF, CRLF and CR, including UTF-8 and newline sequences split between chunks. An invalid or missing completion frame leaves the turn eligible for same-request retry. After a turn reaches the stream request, the question stays in the transcript and recovery does not refill or overwrite the composer.
+- Long replies streamed in the current view stay open after completion. Previously loaded long replies use the full-reply reader. Inline and fenced code display citation-shaped text literally.
 - Records contains a mobile chat entry. Explore also opens chat. Calendar replaces chat in the bottom navigation.
 - The default home is records; explicit user preference for chat remains honored.
 - Logging out or changing the account/credential synchronously clears chat messages, unsent draft, active session, session list, daily summaries and retry/recovery state. Re-entering chat restores the current account's server-owned daily session without selecting history manually. Revisiting chat within the same login preserves local messages and draft. Last-session markers are scoped by user ID.

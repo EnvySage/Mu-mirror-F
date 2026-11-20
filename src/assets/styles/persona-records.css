@@ -4,6 +4,29 @@
 .records-page .record-date{color:#133776;border-color:#13488040;transform:rotate(-6deg)}.records-page .record-date strong{font-size:92px;text-shadow:4px 3px #ff6e9f}.records-page .record-date span{color:#174591}.records-page .record-date small{color:#2a5781}
 .records-page .record-intro-copy h2{color:#112d60;font-size:clamp(18px,2vw,25px)}.records-page .record-capture{background:#f7f7ec;color:#23467a;border:0;box-shadow:5px 5px 0 #ff5a9a;transform:skew(-5deg);font-weight:750}.records-page .record-capture b{color:#0e4bea}.records-page .record-capture:hover{background:#e4f9fc}
 .records-page .record-toolbar{gap:14px;margin-bottom:27px;border-bottom:2px dashed #7dc5f94d;flex-wrap:wrap}.records-page .record-filters{flex-wrap:wrap;gap:10px}.records-page .record-filters button{border:1px solid #91c5f54d;background:#0b265bba;min-height:40px;transform:skew(-6deg);font-weight:750}.records-page .record-filters button.selected{color:#123265;background:#67edf4;box-shadow:4px 4px 0 #ff5a9b;border-color:transparent}
+.records-page.records-mobile .record-toolbar { display:grid; grid-template-columns:auto minmax(0,1fr); gap:8px 12px; margin:14px 0 18px; padding-bottom:9px; }
+.records-mobile .record-filters { grid-column:1 / -1; }
+.records-mobile .record-filter-toggle { grid-column:1; grid-row:2; justify-self:start; }
+.records-mobile .record-count { grid-column:2; grid-row:2; justify-self:end; }
+.records-mobile .record-filter-fields { grid-column:1 / -1; grid-row:3; display:grid; padding:8px 10px; border:1px solid #91c5f54d; background:#0b265bba; }
+.records-mobile .record-tag-filter { display:grid; grid-template-columns:4em minmax(0,1fr); }
+.records-mobile .record-tag-filter select { width:100%; }
+
+@media (max-width:760px) {
+  .records-page.records-mobile .record-intro { min-height:0; padding:21px 20px; margin-bottom:16px; }
+  .records-mobile .record-intro-copy h2 { margin-bottom:0; }
+  .records-page.records-mobile .record-capture { margin-top:11px; }
+}
+@media (max-width:360px) {
+  .records-mobile :deep(.masthead) { flex-wrap:nowrap; padding:14px 0 12px; }
+  .records-mobile :deep(.masthead-en) { font-size:32px; }
+  .records-mobile .record-overview-toggle { min-height:36px; padding:7px 9px; }
+  .records-page.records-mobile .record-intro { padding:17px 18px; }
+  .records-page.records-mobile .record-toolbar { margin-bottom:10px; }
+  .records-page.records-mobile .record-filters { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .records-page.records-mobile .record-filters button { padding-inline:3px; white-space:nowrap; }
+  .records-mobile .record-filters span { padding-inline:3px; margin-left:4px; }
+}
 .records-page .records-grid{gap:38px;padding-top:10px}.records-page .records-day,.records-page .records-day.rail-offset-b{grid-template-columns:75px minmax(0,1fr);gap:20px}
 .records-page .date-rail,.records-page .rail-offset-b .date-rail{align-items:center;justify-content:flex-start;padding:16px 0 0;text-align:center}
 .records-page .date-rail time{position:relative;z-index:1;display:block;padding:14px 7px;background:#65e8f0;color:#103268;transform:rotate(-7deg);font:900 15px/1.5 var(--font-display);box-shadow:4px 4px 0 #ff63a0;width:100%}

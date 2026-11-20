@@ -1,4 +1,25 @@
-import request from './request'
+import request, { redirectToLogin } from './request'
+import { getStorage } from '@/utils/storage'
+
+export async function openChatStream(chatRequest, signal) {
+  const token = getStorage('token')
+  const response = await fetch('/api/mirror/chat', {
+    method: 'POST',
+    headers: {
+      Accept: 'text/event-stream',
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(chatRequest),
+    signal,
+  })
+  if (signal.aborted) return null
+  if (response.status === 401) redirectToLogin()
+  if (!response.ok || !response.body || !response.headers.get('Content-Type')?.toLowerCase().startsWith('text/event-stream')) {
+    throw new Error(`Chat stream HTTP ${response.status}`)
+  }
+  return response.body
+}
 
 /**
  * 会话列表（updated_at 倒序；不含消息，历史走 /{id}）

@@ -6,6 +6,7 @@ import { createPinia, defineStore, disposePinia, setActivePinia } from 'pinia'
 import * as messages from '../src/utils/chatMessages.js'
 import * as protocol from '../src/utils/chatProtocol.js'
 import { createChatFrameHandler } from '../src/utils/chatFrames.js'
+import { readEventStream } from '../src/api/eventStream.js'
 
 const source = (await readFile(new URL('../src/stores/chat.js', import.meta.url), 'utf8'))
   .replace(/^import[\s\S]*?from ['"][^'"]+['"]\r?\n/gm, '')
@@ -19,10 +20,11 @@ function fixture(api = {}, fetch = async () => { throw new Error('unexpected str
   const saved = new Map()
   const cards = { clear() {}, upsert() {}, loadForSession: async () => [] }
   const bindings = {
-    ...messages, ...protocol, createChatFrameHandler, ref, watch, defineStore,
+    ...messages, ...protocol, createChatFrameHandler, readEventStream, ref, watch, defineStore,
     useAuthStore: () => auth, useActionsStore: () => cards, IS_DEMO_PREVIEW: false,
     getStorage: key => saved.get(key) || null, setStorage: (key, value) => saved.set(key, value),
-    removeAppStorage: key => saved.delete(key), fetch,
+    removeAppStorage: key => saved.delete(key),
+    apiOpenChatStream: async (request, signal) => (await fetch('/api/mirror/chat', { body: JSON.stringify(request), signal })).body,
     apiGetSessions: async () => ({ data: [] }), apiGetSession: async id => history(id, id),
     apiDeleteSession: async () => ({}), apiGetTodaySession: async () => ({ data: { session: { id: auth.user.id } } }),
     apiResolveTodaySession: async () => { throw new Error('unexpected create') }, apiGetRun: async () => ({}),
@@ -101,7 +103,7 @@ test('queued stream frames are ignored after logout even when the transport comp
   const chunk = deferred(), reading = deferred(); let signal
   const f = fixture({}, async (_url, options) => {
     signal = options.signal
-    return { ok: true, body: { getReader: () => ({ read: () => { reading.resolve(); return chunk.promise } }) } }
+    return { body: { getReader: () => ({ read: () => { reading.resolve(); return chunk.promise }, releaseLock() {} }) } }
   })
   try {
     const send = f.store.sendMessage('hello'); await reading.promise
@@ -163,5 +165,86 @@ test('late automatic restore cannot clear the next accounts restoration guard', 
     assert.equal(calls, 2)
     second.resolve({ data: { session: { id: 'new-session' } } }); await Promise.all([current, repeated])
     assert.equal(f.store.messages[0].content, 'new-session')
+  } finally { f.dispose() }
+})
+
+test('the first send holds the lock while loading today’s history', async () => {
+  const ready = deferred(), detail = deferred(), posted = []
+  const f = fixture({ apiGetSession: () => { ready.resolve(); return detail.promise } }, async (_url, options) => {
+    posted.push(JSON.parse(options.body).question)
+    return new Response('event: done\ndata: {"status":"completed"}\n\n')
+  })
+  try {
+    const first = f.store.sendMessage('第一条')
+    await ready.promise
+    assert.equal(f.store.sending, true)
+    await f.store.sendMessage('第二条')
+    detail.resolve(history('account-a', '历史'))
+    await first
+    assert.deepEqual(posted, ['第一条'])
+  } finally { detail.resolve(history('account-a', '')); f.dispose() }
+})
+
+test('only the last selected session can update the visible history', async () => {
+  const earlier = deferred()
+  const f = fixture({ apiGetSession: id => id === 'earlier' ? earlier.promise : Promise.resolve(history(id, '最新会话')) })
+  try {
+    const pending = f.store.loadSession('earlier')
+    await f.store.loadSession('latest')
+    earlier.resolve(history('earlier', '旧会话'))
+    assert.equal(await pending, false)
+    assert.equal(f.store.activeSessionId, 'latest')
+    assert.equal(f.store.messages[0].content, '最新会话')
+  } finally { f.dispose() }
+})
+
+test('deleting the active conversation invalidates its unfinished stream', async () => {
+  const reading = deferred(), chunk = deferred()
+  let signal
+  const f = fixture({}, async (_url, options) => {
+    signal = options.signal
+    return { body: { getReader: () => ({ read: () => { reading.resolve(); return chunk.promise }, releaseLock() {} }) } }
+  })
+  try {
+    const send = f.store.sendMessage('正在回答的问题')
+    await reading.promise
+    await f.store.removeSession('account-a')
+    assert.equal(signal.aborted, true)
+    chunk.resolve({ done: true })
+    await send
+    assert.equal(f.store.activeSessionId, null)
+    assert.deepEqual(f.store.messages, [])
+  } finally { chunk.resolve({ done: true }); f.dispose() }
+})
+
+test('a transmitted turn stays in the transcript and retries with its original request id', async () => {
+  const requests = []
+  const f = fixture({}, async (_url, options) => {
+    requests.push(JSON.parse(options.body))
+    const delta = 'event: delta\ndata: {"content":"回答"}\n\n'
+    return new Response(requests.length === 1 ? delta : `${delta}event: done\ndata: {"status":"completed"}`)
+  })
+  try {
+    assert.equal(await f.store.sendMessage('问题'), true)
+    const reply = f.store.messages.at(-1)
+    assert.equal(reply.status, 'transport_error')
+    assert.equal(reply.content, '回答')
+    await f.store.retryLastMessage(reply.id)
+    assert.deepEqual(requests[0], requests[1])
+    assert.equal(f.store.messages.at(-1).status, 'completed')
+  } finally { f.dispose() }
+})
+
+test('a stream accepts mixed line endings and Chinese split across byte chunks', async () => {
+  const encoder = new TextEncoder()
+  const bytes = encoder.encode('event: delta\r\ndata: {"content":"中文"}\r\n\r\nevent: done\rdata: {"status":"completed"}\n\r')
+  const f = fixture({}, async () => new Response(new ReadableStream({ start(controller) {
+    for (const byte of bytes) controller.enqueue(Uint8Array.of(byte))
+    controller.close()
+  } })))
+  try {
+    await f.store.sendMessage('问题')
+    assert.equal(f.store.messages.at(-1).content, '中文')
+    assert.equal(f.store.messages.at(-1).status, 'completed')
   } finally { f.dispose() }
 })

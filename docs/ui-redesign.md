@@ -24,6 +24,14 @@
 - 五维审核沿一条分数轨迹显示菱形节点，选中维度的分数步进器和依据输入共占一行，依据随文字增高。五维总览只在选中行使用斜切色块，成长账本按时间排列积分节点，长依据与定义版本点开查看。
 - 本地 Graph 联调覆盖 1440px 桌面、390px 手机和 481×461 矮屏，检查了分段审核、分类和细节编辑、联想索引、成长分数与依据保存、账本展开及放弃确认。整理输出使用本地测试模型。
 
+## 侧栏音乐
+
+桌面侧栏底部和手机「探索」共用一台折角唱机。收起时展示封面、唱盘与唱臂。展开时唱臂抬起，唱盘滑到左侧，曲名、艺人、播放控件和进度条依次显现。列表向上浮出，可直接点歌。播放时唱盘转动；启用系统减少动态效果时各状态直接切换。
+
+手机「探索」首排展示塔罗和展览馆的大图入口，使用塔罗 v1 牌背、愚者，以及 M-01、R-01 蚀刻成就章的 WebP 缩略图（`public/art/explore/`）。悬停或键盘聚焦时，图案轻微错开。其他入口在下方紧凑排布，抽屉高度最多半屏，矮屏可滚动入口区域。曲目浮窗不占用抽屉布局高度。
+
+「设置 → 本地音乐」负责导入和移除，每个账号在当前浏览器可保存三首。按需加载 `music-metadata` 读取文件中的曲名、艺人、专辑和封面，空标题回退为文件名，缺少封面时显示几何图案。曲库通过 IndexedDB 按账号保存，刷新后恢复并停在暂停态。演示环境首次提供一首试听音，首次导入时让出位置。播放状态、进度和静音复用 VueUse 的 `useMediaControls`，切换页面与布局时继续播放。
+
 ## Achievement notification batches — 2026-11-13
 
 - One pending award keeps the existing detail reveal. Multiple pending awards share one compact dialog, at most 640px wide: three columns on desktop, two on mobile. The list scrolls vertically when needed; the accept-all footer stays visible.

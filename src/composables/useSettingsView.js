@@ -29,7 +29,7 @@ const scrollArea = ref(null)
 usePaperEntrance(scrollArea, () => true, '.settings-identity, .settings-group')
 const activeSection = ref('settings-presentation')
 const sections = [
-  ['presentation', 'DISPLAY', '页面呈现'], ['model', 'CONNECTION', '模型中心'],
+  ['presentation', 'DISPLAY', '页面呈现'], ['music', 'MUSIC', '本地音乐'], ['model', 'CONNECTION', '模型中心'],
   ['authorization', 'PERMISSION', 'AI 使用与授权'],
   ['glossary', 'LEXICON', '个人词典'], ['memory', 'MEMORY', '镜子的记忆'], ['data', 'ARCHIVE', '数据与账号'],
 ]

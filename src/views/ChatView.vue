@@ -1,6 +1,36 @@
 <script setup>
 import { useChatView } from '@/composables/useChatView'
-const { LedgerActionForm, receiptEnabled, receiptBusy, receiptOffers, visibleReceiptOffers, toggleReceipt, recognizeChatImage, prepareReceipt, parseCitations, citeTitle, ChatImageDraft, PageMasthead, ref, ChatSessionsPanel, FilePreviewModal, VaultRefCard, VaultUploadCard, VaultDigestReceipt, ActionCard, ChatDaySummaryCard, ChatMemoryPanel, CreatedRecordReceipt, ToolTrail, FileTypeIcon, ChatMessageContent, router, isMobile, chat, actions, vault, toast, orderedMessages, input, messagesEl, inputEl, sceneEl, sceneActive, mailDate, showSessions, sessionsDialog, sessionsMotion, showMemoryPanel, showMore, moreDialog, openMemory, openModels, openHistory, imageDraft, imageCount, onPasteImages, canSend, retryingSummaryId, visibleEndedSummaries, summaryActions, retrySummary, actionCardsFor, receiptItems, previewItem, downloadRef, activeSessionTitle, emptyTitle, emptyDesc, chatScroll, followingBottom, scrollToBottom, vMessageEnter, autoGrow, send, onKeydown, openSource, openCreatedRecord, refreshRun, openVaultRef, onVaultPreviewLoaded, fileInput, dragOver, pendingUpload, pickFile, onPickChange, onDragOver, onDragLeave, onDrop, confirmUpload, cancelUpload, busyReceiptId, onReceiptConfirm, onReceiptSave, onReceiptSkip, onReceiptRemove, onOpenSession, onNewSession, onRemoveSession } = useChatView()
+import LedgerActionForm from '@/components/ledger/LedgerActionForm.vue'
+import ChatImageDraft from '@/components/molecules/ChatImageDraft.vue'
+import PageMasthead from '@/components/molecules/PageMasthead.vue'
+import ChatSessionsPanel from '@/components/organisms/ChatSessionsPanel.vue'
+import FilePreviewModal from '@/components/organisms/FilePreviewModal.vue'
+import VaultRefCard from '@/components/molecules/VaultRefCard.vue'
+import VaultUploadCard from '@/components/molecules/VaultUploadCard.vue'
+import VaultDigestReceipt from '@/components/molecules/VaultDigestReceipt.vue'
+import ActionCard from '@/components/organisms/ActionCard.vue'
+import ChatDaySummaryCard from '@/components/organisms/ChatDaySummaryCard.vue'
+import ChatMemoryPanel from '@/components/organisms/ChatMemoryPanel.vue'
+import CreatedRecordReceipt from '@/components/molecules/CreatedRecordReceipt.vue'
+import ToolTrail from '@/components/molecules/ToolTrail.vue'
+import FileTypeIcon from '@/components/atoms/FileTypeIcon.vue'
+import ChatMessageContent from '@/components/molecules/ChatMessageContent.vue'
+import { parseCitations, citeTitle } from '@/utils/chatViewCitations'
+
+const {
+  receiptEnabled, receiptBusy, visibleReceiptOffers, toggleReceipt, recognizeChatImage,
+  prepareReceipt, router, isMobile, chat, actions, vault, toast, orderedMessages, input,
+  messagesEl, inputEl, sceneEl, sceneActive, mailDate, showSessions, sessionsDialog,
+  sessionsMotion, showMemoryPanel, showMore, moreDialog, openMemory, openModels, openHistory,
+  imageDraft, imageCount, onPasteImages, canSend, retryingSummaryId, visibleEndedSummaries,
+  summaryActions, retrySummary, actionCardsFor, receiptItems, previewItem, downloadRef,
+  activeSessionTitle, emptyTitle, emptyDesc, chatScroll, followingBottom, scrollToBottom, vMessageEnter,
+  autoGrow, send, onKeydown, openSource, openCreatedRecord, refreshRun, openVaultRef,
+  onVaultPreviewLoaded, fileInput, dragOver, pendingUpload, pickFile, onPickChange, onDragOver,
+  onDragLeave, onDrop, confirmUpload, cancelUpload, busyReceiptId, onReceiptConfirm,
+  onReceiptSave, onReceiptSkip, onReceiptRemove, onOpenSession, onNewSession, onRemoveSession,
+  dismissReceiptOffer,
+} = useChatView()
 </script>
 
 <template>
@@ -90,7 +120,7 @@ const { LedgerActionForm, receiptEnabled, receiptBusy, receiptOffers, visibleRec
                   <ChatMessageContent
                     v-if="msg.role === 'ai'"
                     :content="msg.content"
-                    :streaming="chat.sending"
+                    :streaming="chat.sending && msg.requestId != null && msg.status == null"
                     :sources="msg.sources"
                     :vault-refs="msg.vaultRefs"
                     @open-source="source => openSource(source, msg)"
@@ -154,7 +184,7 @@ const { LedgerActionForm, receiptEnabled, receiptBusy, receiptOffers, visibleRec
                 />
 
                 <div v-if="msg.outcome === 'action_unknown' || ['running', 'cancel_requested'].includes(msg.status)" class="chat-msg-state chat-msg-state-pending">
-                  <span>保存结果待确认</span>
+                  <span>{{ msg.outcome === 'action_unknown' ? '保存结果待确认' : '本轮仍在处理' }}</span>
                   <button type="button" :disabled="msg.checkingRun || !msg.runId" @click="refreshRun(msg)">
                     {{ msg.checkingRun ? '正在查询…' : '查询本轮状态' }}
                   </button>
@@ -164,7 +194,7 @@ const { LedgerActionForm, receiptEnabled, receiptBusy, receiptOffers, visibleRec
                 </div>
                 <div v-else-if="msg.status === 'transport_error'" class="chat-msg-state chat-msg-state-error">
                   <span>{{ msg.errorMessage || '连接中断，本轮可能仍在服务端处理' }}</span>
-                  <button v-if="msg.retryable" type="button" @click="chat.retryLastMessage(msg.id)">重试本轮</button>
+                  <button v-if="msg.retryable" type="button" :disabled="chat.sending || msg.checkingRun" @click="chat.retryLastMessage(msg.id)">重试本轮</button>
                   <button v-if="msg.runId" type="button" :disabled="msg.checkingRun" @click="refreshRun(msg)">
                     {{ msg.checkingRun ? '正在查询…' : '查询本轮状态' }}
                   </button>
@@ -192,7 +222,7 @@ const { LedgerActionForm, receiptEnabled, receiptBusy, receiptOffers, visibleRec
                 <section v-else class="chat-ledger-offer" aria-label="支付截图识别结果">
                   <strong>这像一张支付截图，要生成记账卡吗？</strong>
                   <LedgerActionForm v-if="offer.editing" :proposal="offer" :busy="offer.busy" @save="prepareReceipt(offer, $event)" @cancel="offer.editing = false" />
-                  <div v-else><button type="button" @click="offer.editing = true">生成记账卡</button><button type="button" @click="receiptOffers = receiptOffers.filter(item => item !== offer)">暂不记账</button></div>
+                  <div v-else><button type="button" @click="offer.editing = true">生成记账卡</button><button type="button" @click="dismissReceiptOffer(offer)">暂不记账</button></div>
                   <p v-if="offer.error" role="alert">{{ offer.error }}</p>
                 </section>
               </div>

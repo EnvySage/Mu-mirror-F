@@ -11,13 +11,16 @@ const emit = defineEmits(['close'])
 const dialog = ref(null), route = useRoute(), router = useRouter()
 const ui = useUIStore(), glossary = useGlossaryStore(), presentation = usePresentationMode()
 let tween
+const featured = [
+  { page: 'tarot', label: '塔罗牌', back: '/art/explore/tarot-back.webp', front: '/art/explore/tarot-fool.webp' },
+  { page: 'gallery', label: '展览馆', back: '/art/explore/medal-mirror.webp', front: '/art/explore/medal-record.webp' },
+]
 const destinations = [
-  { page: 'gallery', label: '展览馆', note: '成就章与塔罗收藏', icon: 'M3 4h18v16H3zM6 7h12v10H6zM12 8l3 4-3 4-3-4z' },
-  { page: 'ledger', label: '记账与愿望', note: '看收支，离愿望近一点', icon: 'M5 3h14v18l-3-2-4 2-4-2-3 2zM8 8h8M8 12h8M8 16h5' },
-  { page: 'chat', label: '对话', note: '和另一个自己聊聊', icon: 'M20 15a2 2 0 0 1-2 2H8l-4 3V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2ZM8 9h8M8 13h5' },
-  { page: 'vault', label: '记忆资产', note: '文档与素材', icon: 'M3 4h18v5H3ZM5 9v11h14V9M9 13h6' },
-  { action: 'summary', label: '每日总结', note: '回看今天的片段', icon: 'M14 3H6v18h14V9ZM14 3v6h6M8 13h8M8 17h5' },
-  { page: 'settings', label: '设置', note: '偏好与资料管理', icon: 'M4 7h6M14 7h6M4 17h10M18 17h2M10 5h4v4h-4ZM14 15h4v4h-4Z' },
+  { page: 'ledger', label: '记账与愿望', icon: 'M5 3h14v18l-3-2-4 2-4-2-3 2zM8 8h8M8 12h8M8 16h5' },
+  { page: 'chat', label: '对话', icon: 'M20 15a2 2 0 0 1-2 2H8l-4 3V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2ZM8 9h8M8 13h5' },
+  { page: 'vault', label: '记忆资产', icon: 'M3 4h18v5H3ZM5 9v11h14V9M9 13h6' },
+  { action: 'summary', label: '每日总结', icon: 'M14 3H6v18h14V9ZM14 3v6h6M8 13h8M8 17h5' },
+  { page: 'settings', label: '设置', icon: 'M4 7h6M14 7h6M4 17h10M18 17h2M10 5h4v4h-4ZM14 15h4v4h-4Z' },
 ]
 watch(() => props.open, async open => {
   await nextTick()
@@ -39,7 +42,8 @@ function backdrop(event) {
   if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) close()
 }
 function trapTab(event) {
-  const items = [...dialog.value.querySelectorAll('button:not(:disabled)')]
+  const items = [...dialog.value.querySelectorAll('button:not(:disabled), input[type="range"]:not(:disabled)')]
+    .filter(item => item.getClientRects().length && !item.closest('[inert]'))
   const first = items[0], last = items.at(-1)
   if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus() }
   else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus() }
@@ -64,35 +68,136 @@ onBeforeUnmount(() => { tween?.kill(); dialog.value?.close() })
 <template>
   <Teleport to="body">
     <dialog ref="dialog" id="mobile-explore" class="mobile-explore" aria-labelledby="explore-title" @cancel.prevent="close" @close="close" @click="backdrop" @keydown.tab="trapTab">
-      <header class="explore-heading"><div><small>生活不止一面</small><h2 id="explore-title">探索</h2></div><button class="explore-close" aria-label="关闭探索" autofocus @click="close">×</button></header>
+      <header class="explore-heading"><h2 id="explore-title">探索</h2><button class="explore-close" aria-label="关闭探索" autofocus @click="close">×</button></header>
       <nav class="explore-destinations" aria-label="探索功能">
-        <button class="explore-tarot" :aria-current="route.name === 'tarot' ? 'page' : undefined" @click="choose({ page: 'tarot' })">
-          <span class="explore-tarot-art" aria-hidden="true"><img src="/art/tarot/v1/back.png" alt="" /><img src="/art/tarot/v1/00-fool.png" alt="" /></span>
-          <span class="explore-tarot-copy"><strong>塔罗牌</strong><small><span>每日一张</span><span>问一问</span><span>相遇记录</span></small><i aria-hidden="true">↗</i></span>
-        </button>
-        <button v-for="item in destinations" :key="item.page || item.action" class="explore-destination" :class="{ 'explore-gallery': item.page === 'gallery' }" :aria-current="route.name === item.page ? 'page' : undefined" @click="choose(item)">
+        <div class="explore-features">
+          <button v-for="item in featured" :key="item.page" type="button" class="explore-feature"
+            :class="`explore-feature-${item.page}`" :aria-current="route.name === item.page ? 'page' : undefined" @click="choose(item)">
+            <span class="explore-feature-art" aria-hidden="true">
+              <img :src="item.back" class="explore-feature-back" alt="" />
+              <img :src="item.front" class="explore-feature-front" alt="" />
+            </span>
+            <span class="explore-feature-title">{{ item.label }}</span>
+            <span class="explore-feature-arrow" aria-hidden="true">↗</span>
+          </button>
+        </div>
+        <button v-for="item in destinations" :key="item.page || item.action" type="button" class="explore-destination"
+          :aria-current="route.name === item.page ? 'page' : undefined" @click="choose(item)">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path :d="item.icon" /></svg>
-          <strong>{{ item.label }}<span v-if="item.page === 'settings' && glossary.pendingCount" class="explore-count">{{ glossary.pendingCount }}</span></strong><small>{{ item.note }}</small>
+          <span>{{ item.label }}</span>
+          <small v-if="item.page === 'settings' && glossary.pendingCount" class="explore-count">{{ glossary.pendingCount }}</small>
+        </button>
+        <button type="button" class="explore-destination explore-layout"
+          :aria-label="presentation.mode.value === 'mobile' ? '切换到桌面布局' : '切换到手机布局'" @click="switchLayout">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 4h18v12H3zM8 20h8m-4-4v4" /></svg>
+          <span>{{ presentation.mode.value === 'mobile' ? '桌面布局' : '手机布局' }}</span>
         </button>
       </nav>
-      <button class="explore-layout" @click="switchLayout">{{ presentation.mode.value === 'mobile' ? '切换到桌面布局' : '切换到手机布局' }} <span aria-hidden="true">↗</span></button>
+      <div v-if="$slots.music" class="explore-music"><slot name="music" /></div>
     </dialog>
   </Teleport>
 </template>
 
 <style scoped>
-.mobile-explore{position:fixed;inset:auto 0 0;width:min(100% - 20px,520px);max-height:calc(100dvh - 28px - env(safe-area-inset-top,0px));margin:auto auto 0;padding:22px 22px max(20px,env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain;background:linear-gradient(145deg,#164e7df0,#0b254cf0);color:#e9f4f5;border:1px solid #94c3cd52;border-bottom:0;border-radius:0 24px 0 0;box-shadow:0 -15px 70px #0006}
-.mobile-explore::backdrop{background:#010918ac;backdrop-filter:blur(7px)}
-.explore-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:22px}.explore-heading small{font-size:11px;color:#a4c0ca}.explore-heading h2{font-size:32px;font-weight:900;line-height:1.4;transform:rotate(-5deg);transform-origin:left center}.explore-close{width:44px;height:44px;font-size:28px;color:#bdd6df}
-.explore-destinations{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.explore-destinations button{text-align:left;position:relative;min-width:0}.explore-destinations button[aria-current=page]{outline:1px solid #b7e4e9;outline-offset:-1px}
-.explore-tarot{grid-column:1/-1;min-height:148px;overflow:hidden;background:radial-gradient(ellipse at 30% 70%,#598f9d45,transparent 70%);border:1px solid #b9dfe333;border-radius:3px 16px 3px 3px;margin-bottom:4px}
-.explore-tarot-art{position:absolute;left:25px;top:20px;width:95px;height:144px}.explore-tarot-art img{position:absolute;width:78px;height:117px;object-fit:cover;transform:rotate(-16deg);box-shadow:4px 8px 18px #0006}.explore-tarot-art img+img{left:26px;top:2px;transform:rotate(8deg)}
-.explore-tarot-copy{position:relative;display:block;margin-left:146px;padding:24px 12px 20px 0}.explore-tarot-copy strong{display:block;font-size:26px;transform:rotate(-4deg)}.explore-tarot-copy small{display:block;font-size:10px;color:#bed6dc;margin-top:12px;line-height:1.8}.explore-tarot-copy i{display:block;font-size:24px;margin-top:4px;color:#b5dce0;font-style:normal}
-.explore-tarot-copy small span{display:inline-block;white-space:nowrap}.explore-tarot-copy small span+span:before{content:'·';margin:0 4px}
-.explore-destination{padding:17px 16px;min-height:117px;border:1px solid #b7dbe71c;background:#a3c4d307;border-radius:3px}.explore-destination{clip-path:polygon(7% 0,100% 5%,96% 84%,85% 100%,0 94%);transform:rotate(-1deg);background:linear-gradient(120deg,#8bcfdf16,#7fbce605)}.explore-destination:nth-child(even){transform:rotate(1.5deg);clip-path:polygon(0 8%,90% 0,100% 18%,96% 100%,4% 94%)}.explore-destination svg{width:23px;height:23px;color:#a8cbd7;margin-bottom:6px}.explore-destination strong{display:block;font-size:15px}.explore-destination small{display:block;font-size:10px;color:#91acbb;margin-top:5px}.explore-count{font-size:10px;margin-left:6px;color:#a1e9e5}
-.explore-layout{display:flex;align-items:center;justify-content:space-between;min-height:44px;width:100%;margin-top:16px;color:#9bb7c6;font-size:12px}.explore-layout span{font-size:18px}
-.explore-destinations .explore-gallery{display:grid;grid-template-columns:auto 1fr;column-gap:12px;grid-column:1/-1;min-height:62px;align-items:center;padding:10px 17px;background:#72effb20;border-color:#83d9e969}
-.explore-gallery svg{grid-row:span 2;margin-bottom:0;color:#89f3fa}.explore-gallery small{margin-top:0}
-@media(max-width:359px){.mobile-explore{padding:18px 15px}.explore-tarot-art{left:12px}.explore-tarot-copy{margin-left:126px}.explore-tarot-copy strong{font-size:23px}}
-@media(max-height:600px){.mobile-explore{padding-top:14px}.explore-heading{margin-bottom:14px}.explore-heading h2{font-size:26px}.explore-tarot{min-height:130px}.explore-tarot-art{top:12px}.explore-tarot-copy{padding-block:16px}.explore-destination{min-height:105px;padding:12px 16px}}
+.mobile-explore {
+  position: fixed;
+  inset: auto 0 0;
+  width: min(calc(100% - 32px), 490px);
+  max-width: none;
+  max-height: 50dvh;
+  margin: auto auto 0;
+  padding: 8px 14px max(8px, env(safe-area-inset-bottom));
+  overflow: hidden;
+  background: linear-gradient(145deg, #164e7d, #0b254c 82%);
+  color: #e9f4f5;
+  border: 1px solid #94c3cd52;
+  border-bottom: 0;
+  border-radius: 3px 23px 0 0;
+  box-shadow: 0 -14px 46px #0005;
+}
+.mobile-explore[open] { display: flex; flex-direction: column; }
+.mobile-explore::backdrop { background: #01091884; backdrop-filter: blur(2px); }
+.explore-heading { display: flex; flex: none; align-items: center; justify-content: space-between; padding-left: 3px; margin-bottom: 6px; }
+.explore-heading h2 { font-size: 23px; font-weight: 900; line-height: 1.2; transform: rotate(-4deg); }
+.explore-close { width: 40px; height: 40px; font-size: 25px; color: #bdd6df; }
+.explore-destinations {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px;
+  min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+}
+.explore-features { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 3px; }
+.explore-feature {
+  position: relative; min-width: 0; height: 124px; overflow: hidden; isolation: isolate;
+  color: #f3faff; text-align: left; border: 1px solid #73b8e48a; border-radius: 3px 10px 3px 3px;
+  background: #0a2b67;
+}
+.explore-feature-gallery { background: #173857; border-color: #c8ab72a8; }
+.explore-feature::before {
+  content: ''; position: absolute; inset: 0; z-index: -1;
+  background: repeating-linear-gradient(135deg, #5794e827 0 1px, transparent 1px 13px), linear-gradient(132deg, transparent 33%, #2079c94f 33% 70%, transparent 70%);
+}
+.explore-feature-gallery::before {
+  background: repeating-linear-gradient(135deg, #ffd29318 0 1px, transparent 1px 13px), linear-gradient(132deg, transparent 33%, #ad805146 33% 70%, transparent 70%);
+}
+.explore-feature-art { position: absolute; inset: 0; pointer-events: none; }
+.explore-feature-art img { position: absolute; display: block; height: auto; transform: var(--art-rest); }
+.explore-feature-tarot .explore-feature-back {
+  --art-rest: rotate(-18deg); --art-hover: translate(-7px, -4px) rotate(-26deg);
+  width: 45%; max-width: 76px; top: 14%; right: 28%; filter: drop-shadow(2px 4px 3px #07122a);
+}
+.explore-feature-tarot .explore-feature-front {
+  --art-rest: rotate(12deg); --art-hover: translate(4px, -5px) rotate(17deg);
+  width: 44%; max-width: 78px; top: 6%; right: 11%; filter: drop-shadow(2px 4px 3px #07122a);
+}
+.explore-feature-gallery .explore-feature-back {
+  --art-rest: rotate(-14deg); --art-hover: translate(-8px, -3px) rotate(-21deg);
+  width: 44%; max-width: 86px; top: 14%; right: 35%; filter: drop-shadow(1px 3px 4px #07122a);
+}
+.explore-feature-gallery .explore-feature-front {
+  --art-rest: rotate(8deg); --art-hover: translate(4px, -6px) rotate(14deg);
+  width: 54%; max-width: 106px; top: 10%; right: 9%; filter: drop-shadow(1px 4px 4px #07122a);
+}
+.explore-feature-title {
+  position: absolute; left: 8px; bottom: 8px; max-width: calc(100% - 36px); padding: 2px 7px;
+  transform: skewX(-7deg); color: #102648; background: #8eeaff;
+  box-shadow: 2px 2px 0 #234ed1; white-space: nowrap; font-size: 16px; font-weight: 900;
+}
+.explore-feature-gallery .explore-feature-title { background: #f0d18e; box-shadow: 2px 2px 0 #a76847; }
+.explore-feature-arrow { position: absolute; bottom: 7px; right: 9px; font-size: 16px; text-shadow: 1px 2px 3px #041425; }
+.explore-feature[aria-current='page'] { border-color: #86f3ff; }
+.explore-feature:focus-visible { outline: 2px solid var(--cyan); outline-offset: -2px; }
+.explore-destination {
+  display: grid; place-items: center; align-content: center; gap: 5px;
+  min-width: 0; min-height: 46px; padding: 4px 2px; position: relative;
+  color: #dfedf5; font-size: 11px; line-height: 1.2; text-align: center;
+  border: 1px solid #9ec2e028; border-radius: 2px 7px 2px 2px;
+  background: linear-gradient(132deg, #88c2e121 0 89%, #10284d30 89%);
+}
+.explore-destination:hover, .explore-destination[aria-current='page'] { border-color: #80e8f288; background: #72effb24; }
+.explore-destination:focus-visible, .explore-close:focus-visible { outline: 2px solid var(--cyan); outline-offset: -2px; }
+.explore-destination > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.explore-destination svg { width: 20px; height: 20px; color: #aee7f4; }
+.explore-count { position: absolute; top: 3px; right: 5px; color: #a1e9e5; font-size: 10px; }
+.explore-layout { color: #aad1e9; }
+.explore-music {
+  --music-list-limit: clamp(38px, calc(50dvh - 162px), 152px);
+  flex: none; margin-top: 6px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .explore-feature-art img { transition: transform .36s var(--motion-enter); }
+  .explore-feature:focus-visible .explore-feature-art img { transform: var(--art-hover); }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .explore-feature:hover .explore-feature-art img { transform: var(--art-hover); }
+}
+@media (max-width: 359px) { .explore-feature-title { font-size: 14px; } }
+@media (max-height: 600px) {
+  .mobile-explore { padding-block: 6px max(6px, env(safe-area-inset-bottom)); }
+  .explore-close { height: 36px; }
+  .explore-feature { height: 94px; }
+  .explore-destination { min-height: 44px; padding-block: 3px; }
+  .explore-heading h2 { font-size: 21px; }
+}
+@media (max-height: 460px) and (min-width: 480px) {
+  .explore-music { --music-list-limit: clamp(58px, calc(50dvh - 130px), 100px); }
+}
 </style>

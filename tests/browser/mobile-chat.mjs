@@ -41,6 +41,10 @@ try {
       await page.getByRole('dialog',{name:'聊天记忆管理'}).waitFor()
       await page.getByRole('dialog',{name:'聊天记忆管理'}).getByRole('button',{name:'关闭',exact:true}).click()
       // Seed user-visible fixture bubbles to verify reading space and scrolling.
+      await page.waitForFunction(() => {
+        const chat = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('chat')
+        return chat?.todaySessionLoaded && !chat.historyLoading
+      })
       await page.evaluate(async()=>{
         const {useChatStore}=await import('/src/stores/chat.js')
         const chat=useChatStore()
@@ -61,6 +65,16 @@ try {
         const resized=await page.locator('.chat-input-bar').boundingBox()
         assert.ok(resized.y+resized.height<=421,'composer follows viewport reduction')
         await page.setViewportSize({width,height})
+        if (mode==='auto') {
+          await page.evaluate(() => { window.originalChatPage = document.querySelector('.chat-page') })
+          await page.setViewportSize({width:1024,height:720})
+          await page.locator('.presentation-mode-desktop .chat-page').waitFor()
+          assert.equal(await input.inputValue(),'保留输入草稿')
+          assert.ok(await page.evaluate(() => window.originalChatPage === document.querySelector('.chat-page')))
+          await page.setViewportSize({width,height})
+          await page.locator('.presentation-mode-mobile .chat-page').waitFor()
+          assert.equal(await page.locator('.chat-msg').count(),12)
+        }
       }
       await input.fill('')
       await page.getByRole('button',{name:'返回记录',exact:true}).click()

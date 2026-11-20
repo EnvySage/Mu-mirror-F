@@ -1,5 +1,6 @@
 <script setup>
 import { useSettingsView } from '@/composables/useSettingsView'
+import MusicLibrarySettings from '@/components/organisms/MusicLibrarySettings.vue'
 const { reportAchievementActivity, vReadEnd, PageMasthead, ref, SettingsItem, TermCard, SelectMenu, router, settingsStore, auth, glossary, presentation, homePage, scrollArea, activeSection, sections, trackSection, jumpSection, setHomePage, dismissedOpen, confirmedOpen, addOpen, addDraft, busyTermId, onTermConfirm, onTermSave, onTermDismiss, onTermRestore, onTermOpenSource, submitAdd, handleExtract, halfLifeDraft, halfLifeEditing, halfLifeValue, effectiveHalfLife, lookbackSelectOptions, lookbackSaving, lookbackValue, onLookbackChange, setDefaultRecordMode, saveHalfLife, halfLifePreview, exportingKind, handleExport, handleLogout } = useSettingsView()
 </script>
 
@@ -21,6 +22,10 @@ const { reportAchievementActivity, vReadEnd, PageMasthead, ref, SettingsItem, Te
           <div class="presentation-setting"><div><strong>当前布局</strong><small>切换不会中断正在进行的对话</small></div><div class="presentation-buttons"><button :aria-pressed="presentation.override.value === 'auto'" @click="presentation.requestMode('auto')">自动</button><button :aria-pressed="presentation.mode.value === 'mobile' && presentation.override.value !== 'auto'" @click="presentation.requestMode('mobile')">手机</button><button :aria-pressed="presentation.mode.value === 'desktop' && presentation.override.value !== 'auto'" @click="presentation.requestMode('desktop')">桌面</button></div></div>
           <label class="presentation-setting"><span><strong>默认首页</strong><small>自动进入记录；也可以固定进入对话</small></span><select aria-label="默认首页" :value="homePage" @change="setHomePage($event.target.value)"><option value="auto">自动</option><option value="chat">对话</option><option value="records">记录</option></select></label>
         </div>
+      </div>
+      <div class="settings-group" id="settings-music">
+        <div class="settings-group-title">本地音乐</div>
+        <div class="settings-card card"><MusicLibrarySettings /></div>
       </div>
       <div class="settings-group" id="settings-model">
         <div class="settings-group-title">模型中心</div>

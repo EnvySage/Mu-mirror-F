@@ -36,6 +36,15 @@ test('file references keep one strong source and failed replies preserve partial
   assert.equal(message.status, 'failed')
 })
 
+test('an invalid done frame cannot mark a partial reply complete', () => {
+  const handle = createChatFrameHandler({ sessionId: { value: null }, activeSessionId: { value: null }, saveSessionId() {}, fallbackText: 'Unavailable' })
+  const message = { content: 'Partial answer', typing: false, status: null }
+  for (const payload of ['INVALID', '{}', '{"status":"unexpected"}']) {
+    assert.equal(handle(`event: done\ndata: ${payload}`, message), false)
+    assert.equal(message.status, null)
+  }
+})
+
 test('history replay keeps assistant and user identities attached to their own turn', () => {
   const messages = normalizeChatHistory([
     { id: 20, role: 'user', content: 'First question' },

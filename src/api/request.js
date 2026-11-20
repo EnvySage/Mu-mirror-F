@@ -59,6 +59,13 @@ const request = axios.create({
   },
 })
 
+export function redirectToLogin() {
+  removeStorage('token')
+  removeStorage('user')
+  removeStorage('token_expires')
+  window.location.href = '/auth/login'
+}
+
 // 请求拦截器：自动携带 Token
 request.interceptors.request.use(
   (config) => {
@@ -92,10 +99,7 @@ request.interceptors.response.use(
   (error) => {
     // 401 未授权：清除 Token，跳转登录
     if (error.response?.status === 401) {
-      removeStorage('token')
-      removeStorage('user')
-      removeStorage('token_expires')
-      window.location.href = '/auth/login'
+      redirectToLogin()
     }
     const msg = error.response?.data?.message || error.message || '网络错误'
     const err = new Error(msg)

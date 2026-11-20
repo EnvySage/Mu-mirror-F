@@ -20,7 +20,7 @@ const props = defineProps({
   /** 当前打开会话的会话标题（rail 头部展示） */
   activeTitle: { type: String, default: '' },
 })
-const emit = defineEmits(['close'])
+const emit = defineEmits(['close', 'new-session', 'open-session', 'remove-session'])
 
 const chat = useChatStore()
 
@@ -100,13 +100,12 @@ const groupedSessions = computed(() => {
             v-for="s in group.items"
             :key="s.id"
             :class="['session-item', { active: s.id === chat.activeSessionId }]"
-            @click="emit('open-session', s.id)"
           >
-            <div class="session-item-main">
-              <div class="session-item-title">{{ s.title || '未命名会话' }}</div>
-              <div class="session-item-time">{{ timeAgo(s.updated_at) }}</div>
-            </div>
-            <button class="session-item-del" title="删除会话" @click.stop="emit('remove-session', s.id)">
+            <button type="button" class="session-item-main" :aria-current="s.id === chat.activeSessionId ? 'true' : undefined" @click="emit('open-session', s.id)">
+              <span class="session-item-title">{{ s.title || '未命名会话' }}</span>
+              <span class="session-item-time">{{ timeAgo(s.updated_at) }}</span>
+            </button>
+            <button type="button" class="session-item-del" :aria-label="`删除会话：${s.title || '未命名会话'}`" title="删除会话" @click="emit('remove-session', s.id)">
               <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>
             </button>
           </div>
@@ -155,23 +154,25 @@ const groupedSessions = computed(() => {
 .session-group:first-child .session-group-label { margin-top: 6px; }
 .session-item {
   display: flex; align-items: center; gap: 10px;
-  padding: 11px 8px; border-radius: var(--radius-sm);
-  cursor: pointer; transition: background .15s;
+  padding: 0 8px; border-radius: var(--radius-sm);
+  transition: background .15s;
 }
 .session-item:hover { background: var(--ink-2); }
 .session-item.active { box-shadow: inset 0 0 0 1.5px var(--accent); background: var(--accent-soft); }
-.session-item-main { flex: 1; min-width: 0; }
+.session-item-main { flex: 1; min-width: 0; padding: 11px 0; cursor: pointer; text-align: left; }
+.session-item :is(.session-item-main, .session-item-del):focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 .session-item-title {
+  display: block;
   font-size: 13.5px; color: var(--text-hi);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.session-item-time { font-family: var(--font-mono); font-size: 11px; color: var(--text-low); margin-top: 3px; }
+.session-item-time { display:block; font-family: var(--font-mono); font-size: 11px; color: var(--text-low); margin-top: 3px; }
 .session-item-del {
   width: 26px; height: 26px; border-radius: 8px; flex-shrink: 0;
   display: grid; place-items: center; opacity: 0; transition: opacity .15s;
 }
-.session-item:hover .session-item-del { opacity: 1; }
+.session-item:hover .session-item-del,.session-item:focus-within .session-item-del { opacity: 1; }
 .session-item-del svg { width: 13px; height: 13px; stroke: var(--danger); fill: none; }
 .session-item-del:hover { background: var(--danger-bg); }
-/* 触屏无 hover：常驻栏内删除钮常显（rail 是桌面形态，保留 hover 规则即可） */
+@media (hover:none) { .session-item-del { width:40px; height:40px; opacity:1; } }
 </style>

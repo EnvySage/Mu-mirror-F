@@ -17,14 +17,16 @@ const mode = ref(resolvePresentationMode(override.value, typeof window !== 'unde
 
 export function usePresentationMode() {
   const ui = useUIStore()
+  function updateWidth() {
+    mode.value = resolvePresentationMode(override.value, window.innerWidth)
+    ui.isMobile = mode.value === 'mobile'
+  }
   function requestMode(nextMode) {
     if (!['auto', 'desktop', 'mobile'].includes(nextMode)) return
     override.value = nextMode
-    mode.value = resolvePresentationMode(nextMode, window.innerWidth)
     writePreference(nextMode)
-    ui.isMobile = mode.value === 'mobile'
+    updateWidth()
   }
-  // Deliberately no resize listener: the active conversation stays mounted.
   ui.isMobile = mode.value === 'mobile'
-  return { mode: computed(() => mode.value), override: computed(() => override.value), requestMode }
+  return { mode: computed(() => mode.value), override: computed(() => override.value), requestMode, updateWidth }
 }

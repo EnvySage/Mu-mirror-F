@@ -39,9 +39,10 @@ function safeUrl(url) {
  * 行内代码先摘出占位（\x00N\x00 控制符包裹，与正文字符空间零重叠——
  * 纯数字空格占位会把正文 " 0 " 误替换成代码），最后统一回填
  * @param {string} s 已 escape 的行文本
+ * @param {(file: boolean, number: number) => string | null} [renderReference] 引用标记的可信 HTML
  * @returns {string}
  */
-function renderInline(s) {
+function renderInline(s, renderReference) {
   const codes = []
   let out = String(s).replace(/`([^`]+)`/g, (_, c) => {
     codes.push(`<code>${c}</code>`)
@@ -52,7 +53,8 @@ function renderInline(s) {
     .replace(/(^|[^\w])__([^_]+)__(?=$|[^\w])/g, '$1<strong>$2</strong>')
     .replace(/\*([^*\n]+)\*/g, '<em>$1</em>')
     .replace(/(^|[^\w\\])_([^_\n]+)_(?=$|[^\w])/g, '$1<em>$2</em>')
-    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, text, url) => {
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)|\[(F?)(\d{1,3})\]/g, (m, text, url, file, number) => {
+      if (number !== undefined) return renderReference?.(file === 'F', Number(number)) ?? m
       const u = safeUrl(url)
       return u ? `<a href="${u}" target="_blank" rel="noopener">${text}</a>` : m
     })
@@ -62,17 +64,19 @@ function renderInline(s) {
 /**
  * Markdown → HTML（块级逐行状态机；输入已整体 escape）
  * @param {string} md 原始 markdown 文本
+ * @param {(file: boolean, number: number) => string | null} [renderReference] 可选的引用渲染器
  * @returns {string} 安全 HTML（配合 v-html 使用）
  */
-export function renderMarkdown(md) {
+export function renderMarkdown(md, renderReference) {
   const lines = escapeHtml(md == null ? '' : md).replace(/\r\n?/g, '\n').split('\n')
+  const inline = text => renderInline(text, renderReference)
   const out = []
   let para = []
   let i = 0
 
   const flushPara = () => {
     if (para.length) {
-      out.push(`<p>${para.map(renderInline).join('<br>')}</p>`)
+      out.push(`<p>${para.map(inline).join('<br>')}</p>`)
       para = []
     }
   }
@@ -105,7 +109,7 @@ export function renderMarkdown(md) {
     if (h) {
       flushPara()
       const lv = h[1].length
-      out.push(`<h${lv}>${renderInline(h[2])}</h${lv}>`)
+      out.push(`<h${lv}>${inline(h[2])}</h${lv}>`)
       i += 1
       continue
     }
@@ -117,7 +121,7 @@ export function renderMarkdown(md) {
         buf.push(lines[i].replace(/^\s*&gt;\s?/, ''))
         i += 1
       }
-      out.push(`<blockquote>${buf.map(renderInline).join('<br>')}</blockquote>`)
+      out.push(`<blockquote>${buf.map(inline).join('<br>')}</blockquote>`)
       continue
     }
     // 无序列表 - / * / +
@@ -125,7 +129,7 @@ export function renderMarkdown(md) {
       flushPara()
       const items = []
       while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) {
-        items.push(`<li>${renderInline(lines[i].replace(/^\s*[-*+]\s+/, ''))}</li>`)
+        items.push(`<li>${inline(lines[i].replace(/^\s*[-*+]\s+/, ''))}</li>`)
         i += 1
       }
       out.push(`<ul>${items.join('')}</ul>`)
@@ -136,7 +140,7 @@ export function renderMarkdown(md) {
       flushPara()
       const items = []
       while (i < lines.length && /^\s*\d+[.)]\s+/.test(lines[i])) {
-        items.push(`<li>${renderInline(lines[i].replace(/^\s*\d+[.)]\s+/, ''))}</li>`)
+        items.push(`<li>${inline(lines[i].replace(/^\s*\d+[.)]\s+/, ''))}</li>`)
         i += 1
       }
       out.push(`<ol>${items.join('')}</ol>`)
