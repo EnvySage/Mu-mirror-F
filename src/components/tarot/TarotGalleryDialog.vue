@@ -6,7 +6,9 @@ import { apiBaseUrl } from '@/api/baseUrl'
 import { useDialogFocus } from '@/composables/useDialogFocus'
 import { reportAchievementActivity } from '@/api/achievements'
 import { vReadEnd } from '@/composables/useReadingEnd'
+import { prefersLightweightTarotMotion } from '@/motion/tarotMotion'
 const props = defineProps({ card: Object, orientation: String, locked: Boolean, entry: Object, cards: { type: Array, default: () => [] } })
+const lightweight = prefersLightweightTarotMotion()
 const meaningOrientation = ref('upright')
 const activeOrientation = computed(() => props.entry ? meaningOrientation.value : props.orientation || 'upright')
 const perspective = computed(() => tarotPerspective(props.card, activeOrientation.value))
@@ -100,7 +102,7 @@ function key(e) {
 <template>
   <Teleport to="body">
     <Transition name="gallery-fade">
-      <section v-if="card" ref="dialog" class="tarot-gallery" role="dialog" aria-modal="true" :aria-label="`欣赏${card.name}`" tabindex="-1" @keydown="key">
+      <section v-if="card" ref="dialog" class="tarot-gallery" :class="{ 'gallery-lightweight': lightweight }" role="dialog" aria-modal="true" :aria-label="`欣赏${card.name}`" tabindex="-1" @keydown="key">
         <div ref="viewport" class="gallery-canvas" :class="{ enlarged: scale > 1 }" tabindex="0" aria-label="卡面原图，可双指或滚轮缩放、拖动查看"
           @wheel.prevent="wheel" @dblclick="doubleClick" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up" @lostpointercapture="up">
           <img ref="picture" :src="displayedImage" :alt="card.name" width="1024" height="1536" draggable="false" :style="{ transform: `translate(${x}px,${y}px) scale(${scale}) rotate(${activeOrientation === 'reversed' ? 180 : 0}deg)` }" />
@@ -129,6 +131,8 @@ function key(e) {
 <style scoped>
 .meaning-controls{display:flex;gap:9px;margin-bottom:13px}.meaning-controls button{min-height:40px;padding:7px 10px;border:1px solid #97bac5;color:#e9f7f3;font-size:12px}.meaning-controls button[aria-pressed=true]{background:#d4eee6;color:#153b51}
 .tarot-gallery{position:fixed;inset:0;z-index:1120;color:white;background:#052a4e9c;backdrop-filter:blur(20px);overflow:hidden;outline:none}
+.tarot-gallery.gallery-lightweight{background:#092644;backdrop-filter:none}
+.gallery-lightweight :is(.gallery-close,.gallery-controls button){backdrop-filter:none}
 .gallery-canvas{position:absolute;inset:0 42% 0 0;display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:none;overscroll-behavior:contain;cursor:zoom-in;outline:none}
 .gallery-canvas.enlarged{cursor:grab}.gallery-canvas.enlarged:active{cursor:grabbing}
 .gallery-canvas img{display:block;flex:none;width:min(54vw,55dvh);height:min(82dvh,81vw);max-width:none;object-fit:contain;user-select:none;-webkit-user-select:none;will-change:transform}

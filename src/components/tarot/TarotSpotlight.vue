@@ -1,22 +1,69 @@
 <script setup>
-import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { gsap, prefersReducedMotion } from '@/motion/core'
 import TarotArtwork from './TarotArtwork.vue'
 import { tarotPerspective, orientationLabel } from '@/utils/tarotPresentation'
 import TarotFractures from './TarotFractures.vue'
-const props = defineProps({ card: { type: Object, required: true }, orientation: { type: String, default: 'upright' }, variant: { type: String, default: 'collection' } })
+const props = defineProps({ card: Object, orientation: { type: String, default: 'upright' }, variant: { type: String, default: 'collection' }, lightweight: Boolean })
 const perspective = computed(() => tarotPerspective(props.card, props.orientation))
 const emit = defineEmits(['zoom', 'ready'])
-const root = ref(null)
+const root = ref(null), flip = ref(null), face = ref(null)
+const faceVisible = ref(false)
 let context
 function tilt(event) {
-  if (event.pointerType !== 'mouse' || prefersReducedMotion()) return
+  if (props.lightweight || event.pointerType !== 'mouse' || prefersReducedMotion()) return
   const rect = event.currentTarget.getBoundingClientRect()
   event.currentTarget.style.setProperty('--tilt-x', `${-(event.clientY - rect.top - rect.height / 2) / rect.height * 9}deg`)
   event.currentTarget.style.setProperty('--tilt-y', `${(event.clientX - rect.left - rect.width / 2) / rect.width * 12}deg`)
 }
 function clearTilt(event) { event.currentTarget.style.setProperty('--tilt-x', '0deg'); event.currentTarget.style.setProperty('--tilt-y', '0deg') }
+
+if (props.lightweight) {
+  watch(() => props.card, async (card, _, onCleanup) => {
+    faceVisible.value = false
+    if (!card) return
+    let current = true, folding, opening
+    onCleanup(() => {
+      current = false
+      folding?.cancel()
+      opening?.cancel()
+    })
+    await nextTick()
+    if (!current || !flip.value) return
+
+    // Hold the back while the front bitmap decodes. A failed image uses TarotArtwork's fallback.
+    try { await face.value?.querySelector('img')?.decode() } catch {}
+    if (!current) return
+    const element = flip.value
+    if (prefersReducedMotion() || !element.animate) {
+      faceVisible.value = true
+      emit('ready')
+      return
+    }
+
+    try {
+      const frames = [{ transform: 'scaleX(1)' }, { transform: 'scaleX(.06)' }]
+      folding = element.animate(frames, { duration: 120, easing: 'ease-in', fill: 'forwards' })
+      await folding.finished
+      if (!current) return
+      faceVisible.value = true
+      await nextTick()
+      if (!current) return
+      opening = element.animate(frames.reverse(), { duration: 180, easing: 'ease-out' })
+      folding.cancel()
+      await opening.finished
+      if (current) emit('ready')
+    } catch {
+      if (current) {
+        faceVisible.value = true
+        emit('ready')
+      }
+    }
+  }, { immediate: true })
+}
+
 onMounted(() => {
+  if (props.lightweight) return
   if (prefersReducedMotion()) { emit('ready'); return }
   context = gsap.context(() => {
     const timeline = gsap.timeline({ onComplete: () => emit('ready') })
@@ -36,23 +83,23 @@ onBeforeUnmount(() => context?.revert())
 </script>
 
 <template>
-  <div ref="root" class="tarot-spotlight" :class="`spotlight-${variant}`">
+  <div ref="root" class="tarot-spotlight" :class="[`spotlight-${variant}`, { 'spotlight-lightweight': lightweight, 'spotlight-face-visible': faceVisible }]">
     <div class="spotlight-haze" aria-hidden="true" />
     <TarotFractures class="spotlight-fractures" />
     <div class="spotlight-echoes" aria-hidden="true"><img v-for="n in 2" :key="n" src="/art/tarot/v1/back-preview.webp" alt="" /></div>
-    <div class="spotlight-orbit" aria-hidden="true"><span>{{ card.number }}</span><i /></div>
-    <span class="spotlight-word" aria-hidden="true">{{ card.en }}</span>
-    <i v-for="n in 5" :key="n" class="spotlight-shard" :style="{ '--angle': `${n * 71}deg`, '--reach': `${150 + n % 3 * 60}px` }" aria-hidden="true" />
+    <div class="spotlight-orbit" aria-hidden="true"><span v-if="card">{{ card.number }}</span><i /></div>
+    <span v-if="card" class="spotlight-word" aria-hidden="true">{{ card.en }}</span>
+    <template v-if="!lightweight"><i v-for="n in 5" :key="n" class="spotlight-shard" :style="{ '--angle': `${n * 71}deg`, '--reach': `${150 + n % 3 * 60}px` }" aria-hidden="true" /></template>
     <div class="spotlight-card-flight">
       <div class="spotlight-tilt" @pointermove="tilt" @pointerleave="clearTilt">
-        <button class="spotlight-flip" :aria-label="`放大卡牌细节`" @click="emit('zoom')">
-          <span class="spotlight-face spotlight-front"><TarotArtwork :card="card" :orientation="orientation" /></span>
+        <button ref="flip" class="spotlight-flip" aria-label="放大卡牌细节" :disabled="lightweight && !faceVisible" @click="emit('zoom')">
+          <span v-if="card" ref="face" class="spotlight-face spotlight-front"><TarotArtwork :card="card" :orientation="orientation" /></span>
           <span class="spotlight-face spotlight-back" aria-hidden="true"><img src="/art/tarot/v1/back-preview.webp" alt="" width="1024" height="1536" /></span>
         </button>
       </div>
       <span class="spotlight-shadow" aria-hidden="true" />
     </div>
-    <div class="spotlight-copy">
+    <div v-if="card" class="spotlight-copy" :aria-hidden="lightweight && !faceVisible">
       <span class="spotlight-edition">{{ variant === 'new' ? '初次相遇 / 新收藏' : variant === 'reading' ? '这一刻的启发' : variant === 'daily' ? '今日相遇' : '牌面鉴赏' }}</span>
       <div class="spotlight-name"><span>{{ card.number }}</span><h2>{{ card.name }}</h2></div>
       <p class="spotlight-keyword">{{ orientationLabel(orientation) }} · {{ perspective.keyword }}</p>
@@ -93,6 +140,16 @@ onBeforeUnmount(() => context?.revert())
 @media(max-height:550px) and (min-width:701px){.spotlight-copy{top:10%}.spotlight-edition{padding:6px 16px;font-size:10px}.spotlight-name{margin:8px 0 0;gap:10px}.spotlight-name h2{font-size:34px}.spotlight-name>span{font-size:45px}.spotlight-keyword{font-size:12px;margin:6px 0 10px}.spotlight-headline{font-size:16px;line-height:1.5;margin-bottom:10px}.spotlight-copy small{font-size:10px}.spotlight-collected{font-size:10px;padding:5px 10px}}
 @media(prefers-reduced-motion:reduce){.spotlight-tilt{transition:none}}
 .spotlight-action{font-size:13px;line-height:1.7;color:#bbd8e2;margin:0 0 12px;max-width:28em;border-left:2px solid #b6dfd4;padding-left:10px}
+.spotlight-lightweight,.spotlight-lightweight .spotlight-card-flight{perspective:none}
+.spotlight-lightweight :is(.spotlight-flip,.spotlight-tilt,.spotlight-face){transform:none;transform-style:flat}
+.spotlight-lightweight .spotlight-face{box-shadow:8px 10px 0 #0005}
+.spotlight-lightweight .spotlight-shadow{display:none}
+.spotlight-lightweight .spotlight-echoes img{animation:none}
+.spotlight-lightweight .spotlight-front,.spotlight-lightweight.spotlight-face-visible .spotlight-back{visibility:hidden}
+.spotlight-lightweight.spotlight-face-visible .spotlight-front{visibility:visible}
+.spotlight-lightweight .spotlight-copy{opacity:0;transition:opacity .18s ease}
+.spotlight-lightweight.spotlight-face-visible .spotlight-copy{opacity:1}
+@media(prefers-reduced-motion:reduce){.spotlight-lightweight .spotlight-copy{transition:none}}
 @media(max-width:700px){.spotlight-headline{font-size:14px;line-height:1.65;max-width:26em}.spotlight-action{font-size:11px;line-height:1.6;margin:0 0 8px}.spotlight-copy{max-width:85%}}
 @media(max-height:550px) and (min-width:701px){.spotlight-headline{font-size:13px;line-height:1.6;margin-bottom:8px}.spotlight-action{font-size:11px;line-height:1.6;margin-bottom:8px}}
 </style>
