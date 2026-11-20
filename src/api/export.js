@@ -6,6 +6,7 @@
  */
 
 import { getStorage, removeStorage } from '@/utils/storage'
+import { apiUrl } from './baseUrl'
 
 /**
  * 触发浏览器下载（a[download] + objectURL）
@@ -45,7 +46,7 @@ export async function exportData(kind) {
   const fallbackName = isJson ? 'mu-mirror-export.json' : 'mu-mirror-export.md'
   try {
     const token = getStorage('token')
-    const res = await fetch(`/api/export/${isJson ? 'json' : 'markdown'}`, {
+    const res = await fetch(apiUrl(`/export/${isJson ? 'json' : 'markdown'}`), {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     })
     if (res.status === 401) {

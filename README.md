@@ -79,6 +79,15 @@ cp .env.example .env.local
 
 `.env.local` 已被 gitignore，不要改 `vite.config.js` 里的默认值。生产构建走同源 `/api`。完整双机开发约定见 [LOCAL-ENV](../Mu-mirror-B/docs/LOCAL-ENV.md)。
 
+### Android 内测 APK
+
+使用 Capacitor 内置 Vue 构建产物。安卓构建将 API 连接到指定的生产 HTTPS 地址，H5 默认继续通过同源 `/api` 访问服务。
+
+1. 准备 Android SDK 36 和 JDK 21，设置 `ANDROID_HOME` 与 `JAVA_HOME`。
+2. 将 `VITE_API_BASE_URL` 设为实际后端的 HTTPS 地址，以 `/api` 结尾，或写入本地 `.env.android.local`。
+3. 执行 `npm run build:android`，在 `android/` 中运行 `gradlew.bat assembleDebug`。
+4. 安装 `android/app/build/outputs/apk/debug/app-debug.apk`，用生产账号验证登录、读写和对话。
+
 ## 设计语言：Blue hour
 
 2026-10-16 按项目所有者要求，采用 Persona 3 Reload 美术方向重新设计。

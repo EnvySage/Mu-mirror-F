@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { apiBaseUrl } from './baseUrl'
 import { getStorage, removeStorage } from '@/utils/storage'
 import { IS_DEMO_PREVIEW } from '@/preview/mode'
 import { demoApiAdapter } from '@/preview/mockApi'
@@ -51,7 +52,7 @@ function isMetadataObject(data) {
 }
 
 const request = axios.create({
-  baseURL: '/api',
+  baseURL: apiBaseUrl,
   timeout: 15000,
   ...(IS_DEMO_PREVIEW ? { adapter: demoApiAdapter } : {}),
   headers: {
