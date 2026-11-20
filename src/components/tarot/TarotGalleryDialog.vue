@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { tarotDate } from '@/utils/tarotProtocol'
 import { tarotPerspective, tarotCategory, orientationLabel, tarotImage } from '@/utils/tarotPresentation'
+import { apiBaseUrl } from '@/api/baseUrl'
 import { useDialogFocus } from '@/composables/useDialogFocus'
 import { reportAchievementActivity } from '@/api/achievements'
 import { vReadEnd } from '@/composables/useReadingEnd'
@@ -9,6 +10,24 @@ const props = defineProps({ card: Object, orientation: String, locked: Boolean, 
 const meaningOrientation = ref('upright')
 const activeOrientation = computed(() => props.entry ? meaningOrientation.value : props.orientation || 'upright')
 const perspective = computed(() => tarotPerspective(props.card, activeOrientation.value))
+const displayedImage = ref('')
+watch(() => props.card?.image_url, (path, _, onCleanup) => {
+  const preview = tarotImage(path, { full: true })
+  displayedImage.value = preview
+  if (!path || preview === path) return
+
+  const original = new Image()
+  let current = true
+  onCleanup(() => {
+    current = false
+    original.removeAttribute('src')
+  })
+  original.fetchPriority = 'low'
+  original.src = import.meta.env.MODE === 'android' ? new URL(path, apiBaseUrl).href : path
+  original.decode().then(() => {
+    if (current) displayedImage.value = original.src
+  }, () => { /* The full-size WebP stays visible if the original cannot load. */ })
+}, { immediate: true })
 watch([() => props.card?.id, () => props.orientation], () => { meaningOrientation.value = props.orientation === 'reversed' ? 'reversed' : 'upright' }, { immediate: true })
 function readMeaning() {
   if (props.entry && !props.locked) reportAchievementActivity('tarot.meaning_opened', props.card.id, null, activeOrientation.value)
@@ -84,7 +103,7 @@ function key(e) {
       <section v-if="card" ref="dialog" class="tarot-gallery" role="dialog" aria-modal="true" :aria-label="`欣赏${card.name}`" tabindex="-1" @keydown="key">
         <div ref="viewport" class="gallery-canvas" :class="{ enlarged: scale > 1 }" tabindex="0" aria-label="卡面原图，可双指或滚轮缩放、拖动查看"
           @wheel.prevent="wheel" @dblclick="doubleClick" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up" @lostpointercapture="up">
-          <img ref="picture" :src="tarotImage(card.image_url, { full: true })" :alt="card.name" width="1024" height="1536" draggable="false" :style="{ transform: `translate(${x}px,${y}px) scale(${scale}) rotate(${activeOrientation === 'reversed' ? 180 : 0}deg)` }" />
+          <img ref="picture" :src="displayedImage" :alt="card.name" width="1024" height="1536" draggable="false" :style="{ transform: `translate(${x}px,${y}px) scale(${scale}) rotate(${activeOrientation === 'reversed' ? 180 : 0}deg)` }" />
         </div>
         <aside class="gallery-info">
           <div v-if="entry && !locked" class="meaning-controls" role="group" aria-label="选择卡牌释义"><button type="button" :aria-pressed="activeOrientation === 'upright'" @click="meaningOrientation = 'upright'">正位释义</button><button type="button" :aria-pressed="activeOrientation === 'reversed'" @click="meaningOrientation = 'reversed'">逆位释义</button></div>

@@ -47,6 +47,7 @@ try {
       assert.equal(responses.get(previewPath), 200, `${card.id}: actual image HTTP 200`)
     }
     assert.equal(await page.locator('.art-unavailable').count(), 0)
+    assert.ok([...responses.keys()].every(path => !path.endsWith('.png')), 'browsing the collection does not request originals')
     assert.equal(await page.locator('.tarot-exhibit-grid .tarot-card.locked').count(), 78)
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
     await page.locator('.gallery-content').evaluate(element => { element.scrollTop = 0 })
@@ -57,9 +58,12 @@ try {
       assert.equal(await page.locator(`.tarot-exhibit-grid .family-${family}`).count(), count)
       const sample = cards.find(card => card.id === sampleId)
       await page.getByRole('button', { name: `尚未收藏，查看${sample.name}`, exact: true }).click()
-      await page.locator('.gallery-canvas img').evaluate(image => image.decode())
+      await page.waitForFunction(path => {
+        const image = document.querySelector('.gallery-canvas img')
+        return image?.complete && image.naturalWidth > 520 && new URL(image.currentSrc).pathname === path
+      }, sample.imageUrl)
       const fullArt = await page.locator('.gallery-canvas img').evaluate(image => ({ path: new URL(image.currentSrc).pathname, width: image.naturalWidth }))
-      assert.equal(fullArt.path, tarotImage(sample.imageUrl, { full: true }))
+      assert.equal(fullArt.path, sample.imageUrl)
       assert.ok(fullArt.width > 520)
       await page.waitForFunction(() => { const gallery = document.querySelector('.tarot-gallery'); return gallery && getComputedStyle(gallery).opacity === '1' })
       assert.ok((await page.locator('.gallery-info').innerText()).includes(sample.meaning))
