@@ -3,6 +3,7 @@ import { fileURLToPath, URL } from 'node:url'
 import { defineConfig, loadEnv } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { pdfResources } from './build/pdfResources.js'
+import { androidArt } from './build/androidArt.js'
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
@@ -16,6 +17,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       vue(),
       pdfResources(),
+      mode === 'android' && androidArt(),
       // vueDevTools 已移除：reportAllChanges/startTime 报错来自其注入的 overlay 脚本
     ],
     optimizeDeps: { include: ['pdfjs-dist', 'mammoth/mammoth.browser', 'dompurify'] },

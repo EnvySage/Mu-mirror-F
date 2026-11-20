@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFile, mkdir, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
+import { tarotImage } from '../../src/utils/tarotPresentation.js'
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright')
 const cards = JSON.parse(await readFile(new URL('../../src/preview/tarotCatalog.json', import.meta.url), 'utf8'))
 const base = process.env.TAROT_PREVIEW_URL || 'http://127.0.0.1:5190/tarot'
@@ -21,10 +22,10 @@ try {
     })
     page.on('requestfailed', request => { if (new URL(request.url()).pathname.startsWith('/art/tarot/')) imageFailures.push(`${request.url()}: ${request.failure()?.errorText}`) })
     await page.goto(base)
-    await page.getByRole('button', { name: /^收藏册/ }).click()
-    await page.locator('.collection-grid .tarot-card').first().waitFor()
-    assert.equal(await page.locator('.collection-grid .tarot-card').count(), 78)
-    const decoded = await page.locator('.collection-grid').evaluate(async grid => {
+    await page.getByRole('link', { name: /^收藏册/ }).click()
+    await page.locator('.tarot-exhibit-grid .tarot-card').first().waitFor()
+    assert.equal(await page.locator('.tarot-exhibit-grid .tarot-card').count(), 78)
+    const decoded = await page.locator('.tarot-exhibit-grid').evaluate(async grid => {
       const images = [...grid.querySelectorAll('img')]
       for (const img of images) img.loading = 'eager'
       return Promise.all(images.map(async img => {
@@ -36,26 +37,30 @@ try {
     assert.equal(decoded.length, 78, 'every catalog picture is displayed, not an unavailable-art placeholder')
     assert.equal(new Set(decoded.map(item => item.path)).size, 78)
     for (const card of cards) {
-      const art = decoded.find(item => item.path === card.imageUrl)
+      const previewPath = tarotImage(card.imageUrl)
+      const art = decoded.find(item => item.path === previewPath)
       assert.ok(art, `rendered URL matches catalog: ${card.id}`)
-      assert.ok(art.width > 0 && art.height > 0, `${card.id}: decoded actual artwork`)
+      assert.equal(art.width, 520, `${card.id}: collection uses the 520px preview`)
       assert.equal(art.name, card.name)
       assert.equal(art.grayscale, 'grayscale(1)')
       assert.ok(art.clickable && art.label.includes(card.name), `${card.id}: named and clickable while uncollected`)
-      assert.equal(responses.get(card.imageUrl), 200, `${card.id}: actual image HTTP 200`)
+      assert.equal(responses.get(previewPath), 200, `${card.id}: actual image HTTP 200`)
     }
     assert.equal(await page.locator('.art-unavailable').count(), 0)
-    assert.equal(await page.locator('.collection-grid .tarot-card.locked').count(), 78)
+    assert.equal(await page.locator('.tarot-exhibit-grid .tarot-card.locked').count(), 78)
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
-    await page.locator('.tarot-content').evaluate(element => { element.scrollTop = 0 })
+    await page.locator('.gallery-content').evaluate(element => { element.scrollTop = 0 })
     await page.screenshot({ path: `${output}/final-collection-grayscale-${width}.png` })
     for (const [family, [name, count, sampleId]] of Object.entries(families)) {
-      await page.locator('.collection-filters button').filter({ hasText: name }).click()
-      assert.equal(await page.locator('.collection-grid .tarot-card').count(), count)
-      assert.equal(await page.locator(`.collection-grid .family-${family}`).count(), count)
+      await page.locator('.tarot-exhibit-filters button').filter({ hasText: name }).click()
+      assert.equal(await page.locator('.tarot-exhibit-grid .tarot-card').count(), count)
+      assert.equal(await page.locator(`.tarot-exhibit-grid .family-${family}`).count(), count)
       const sample = cards.find(card => card.id === sampleId)
       await page.getByRole('button', { name: `尚未收藏，查看${sample.name}`, exact: true }).click()
       await page.locator('.gallery-canvas img').evaluate(image => image.decode())
+      const fullArt = await page.locator('.gallery-canvas img').evaluate(image => ({ path: new URL(image.currentSrc).pathname, width: image.naturalWidth }))
+      assert.equal(fullArt.path, tarotImage(sample.imageUrl, { full: true }))
+      assert.ok(fullArt.width > 520)
       await page.waitForFunction(() => { const gallery = document.querySelector('.tarot-gallery'); return gallery && getComputedStyle(gallery).opacity === '1' })
       assert.ok((await page.locator('.gallery-info').innerText()).includes(sample.meaning))
       assert.equal(await page.locator('.gallery-count').innerText(), `${cards.filter(card => card.category === family).findIndex(card => card.id === sampleId) + 1} / ${count}`)

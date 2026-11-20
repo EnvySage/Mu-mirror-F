@@ -56,9 +56,9 @@ watch([() => auth.user?.id, reload], async ([owner], _, onCleanup) => {
       </div>
       <div class="tarot-spread" aria-hidden="true">
         <span class="spread-ring" /><span class="spread-star">✧</span>
-        <img src="/art/tarot/v1/back.png" alt="" width="1024" height="1536" decoding="async" />
-        <img src="/art/tarot/v2/18-moon.png" alt="" width="1024" height="1536" decoding="async" />
-        <img src="/art/tarot/v1/back.png" alt="" width="1024" height="1536" decoding="async" />
+        <img src="/art/tarot/v1/back-preview.webp" alt="" width="1024" height="1536" decoding="async" />
+        <img src="/art/tarot/v2/18-moon-preview.webp" alt="" width="1024" height="1536" decoding="async" />
+        <img src="/art/tarot/v1/back-preview.webp" alt="" width="1024" height="1536" decoding="async" />
       </div>
     </header>
     <p v-if="loading" class="tarot-exhibit-state" role="status">正在读取塔罗收藏…</p>

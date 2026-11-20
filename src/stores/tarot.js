@@ -64,7 +64,7 @@ export const useTarotStore = defineStore('tarot', () => {
       try { await refreshDaily() }
       catch { if (active(token)) notice.value += ' 收藏列表暂未刷新，稍后会继续同步。' }
       if (active(token)) return result
-    } catch (e) { if (active(token)) error.value = `${e.message}。再点一次会找回同一次抽牌。` }
+    } catch (e) { if (active(token)) error.value = `${e.message}。请重试，已抽到的牌会保留。` }
     finally { if (active(token)) busy.value = false }
   }
   async function drawQuestion() {

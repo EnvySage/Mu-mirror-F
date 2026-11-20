@@ -3,7 +3,7 @@ import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useTarotStore } from '@/stores/tarot'
 import { useAuthStore } from '@/stores/auth'
 import { tarotDate } from '@/utils/tarotProtocol'
-import { tarotPerspective, orientationLabel } from '@/utils/tarotPresentation'
+import { tarotPerspective, orientationLabel, tarotImage } from '@/utils/tarotPresentation'
 import TarotHistory from '@/components/tarot/TarotHistory.vue'
 import TarotCard from '@/components/tarot/TarotCard.vue'
 import TarotRitual from '@/components/tarot/TarotRitual.vue'
@@ -73,7 +73,7 @@ onBeforeUnmount(() => { mounted = false; clearInterval(timer); document.removeEv
     <div v-if="tarot.error" class="tarot-alert" role="alert"><p>{{ tarot.error }}</p><button v-if="!tarot.cards.length" @click="tarot.load">重新加载</button><RouterLink v-if="/配置|模型/.test(tarot.error)" to="/settings">前往模型设置</RouterLink></div>
     <p v-if="tarot.notice" class="tarot-notice" role="status">{{ tarot.notice }}</p>
     <section v-if="tab === 'daily' && recoveredCard" class="recovered-draw" aria-label="找回的抽牌">
-      <button :aria-label="`放大找回的${recoveredCard.name}`" @click="showCard(recoveredCard, tarot.recoveredDaily.orientation)"><img :style="{ transform: tarot.recoveredDaily.orientation === 'reversed' ? 'rotate(180deg)' : undefined }" :src="recoveredCard.image_url" :alt="recoveredCard.name" width="80" height="120" /></button>
+      <button :aria-label="`放大找回的${recoveredCard.name}`" @click="showCard(recoveredCard, tarot.recoveredDaily.orientation)"><img :style="{ transform: tarot.recoveredDaily.orientation === 'reversed' ? 'rotate(180deg)' : undefined }" :src="tarotImage(recoveredCard.image_url)" :alt="recoveredCard.name" width="80" height="120" /></button>
       <div><small>{{ tarot.recoveredDaily.draw_date }} 的抽牌已找回</small><h2>{{ recoveredCard.name }} / {{ orientationLabel(tarot.recoveredDaily.orientation) }} · {{ recoveredPerspective.keyword }}</h2><p>{{ recoveredPerspective.headline }}</p><small>这张牌已保留在收藏册。今天的新牌仍由你主动抽取。</small></div>
     </section>
     <div v-if="tarot.loading && !tarot.cards.length" class="tarot-loading" role="status">正在展开牌桌…</div>
