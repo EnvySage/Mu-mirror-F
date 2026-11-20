@@ -32,6 +32,10 @@
 
 「设置 → 本地音乐」负责导入和移除，每个账号在当前浏览器可保存三首。按需加载 `music-metadata` 读取文件中的曲名、艺人、专辑和封面，空标题回退为文件名，缺少封面时显示几何图案。曲库通过 IndexedDB 按账号保存，刷新后恢复并停在暂停态。演示环境首次提供一首试听音，首次导入时让出位置。播放状态、进度和静音复用 VueUse 的 `useMediaControls`，切换页面与布局时继续播放。
 
+## 塔罗与展览馆图片
+
+塔罗牌桌、收藏和历史用 520px 宽的 WebP，收藏列表按需加载，放大欣赏时请求原尺寸 WebP。成就展览用带透明通道的 WebP 图集。原 PNG 继续供 H5 的既有地址和素材维护使用，安卓构建只携带运行使用的 WebP。新增或替换素材时，同步生成对应 WebP 并检查牌面和成就文字。
+
 ## Achievement notification batches — 2026-11-13
 
 - One pending award keeps the existing detail reveal. Multiple pending awards share one compact dialog, at most 640px wide: three columns on desktop, two on mobile. The list scrolls vertically when needed; the accept-all footer stays visible.

@@ -17,3 +17,7 @@ export function tarotPerspective(card, orientation) {
     headline: card.reversed_keyword || card.reversedKeyword || card.keyword,
   }
 }
+
+export function tarotImage(url, { full = false } = {}) {
+  return (url || '/art/tarot/v1/back.png').replace(/^(\/art\/tarot\/v[12]\/[\w-]+)\.png$/, full ? '$1.webp' : '$1-preview.webp')
+}

@@ -52,7 +52,7 @@ const isPlated = computed(() => !props.concealed && (props.finish === 'plated' |
 const locked = computed(() => !props.concealed && !props.preview && !props.medal.earned && !isPlated.value)
 const style = computed(() => ({
   '--ink': props.medal.group.ink, '--accent': props.medal.group.accent,
-  '--art-source': `url("${props.medal.atlas || props.medal.image || ''}")`,
+  '--art-source': `url("${props.medal.atlas?.replace(/^(\/art\/achievements\/sets\/[a-z]+-atlas)\.png$/, '$1.webp') || props.medal.image || ''}")`,
   '--art-size': props.medal.atlas ? '400% 200%' : '100% 100%',
   '--art-position': props.medal.atlas ? `${(props.medal.atlasIndex % 4) * 100 / 3}% ${Math.floor(props.medal.atlasIndex / 4) * 100}%` : 'center',
 }))

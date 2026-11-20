@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { tarotCategory } from '@/utils/tarotPresentation'
+import { tarotCategory, tarotImage } from '@/utils/tarotPresentation'
 const props = defineProps({ card: Object, locked: Boolean, orientation: { type: String, default: 'upright' }, lazy: Boolean })
 const category = computed(() => tarotCategory(props.card))
 const failed = ref(false)
@@ -8,7 +8,7 @@ watch(() => props.card?.image_url, () => { failed.value = false })
 </script>
 <template>
   <span class="tarot-art" :class="[`family-${category.id}`, { undiscovered: locked, reversed: orientation === 'reversed' && card }]" :style="{ '--family-color': category.color }">
-    <img v-if="!failed" :src="card?.image_url || '/art/tarot/v1/back.png'" :alt="card?.name || '塔罗牌背'" :loading="lazy ? 'lazy' : 'eager'" width="1024" height="1536" draggable="false" @error="failed = true" />
+    <img v-if="!failed" :src="tarotImage(card?.image_url)" :alt="card?.name || '塔罗牌背'" :loading="lazy ? 'lazy' : 'eager'" decoding="async" width="1024" height="1536" draggable="false" @error="failed = true" />
     <span v-else class="art-unavailable"><i>{{ category.symbol }}</i><span>{{ card?.name }}</span><small>插画暂未加载</small></span>
     <span v-if="card" class="family-mark" aria-hidden="true">{{ category.symbol }}</span>
   </span>

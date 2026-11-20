@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useTarotStore } from '@/stores/tarot'
 import { tarotDate } from '@/utils/tarotProtocol'
-import { tarotPerspective, orientationLabel } from '@/utils/tarotPresentation'
+import { tarotPerspective, orientationLabel, tarotImage } from '@/utils/tarotPresentation'
 import TarotCard from './TarotCard.vue'
 const tarot = useTarotStore()
 defineEmits(['inspect', 'source'])
@@ -19,7 +19,7 @@ const statusText = status => ({ pending: '等待解读', running: '正在解读'
     <div v-else class="history-layout">
       <div class="history-list"><p class="history-total">共 {{ tarot.history.total }} 次相遇</p>
         <button v-for="event in tarot.history.items" :key="`${event.kind}-${event.id}`" class="history-event" :class="{ selected: tarot.historySelection?.id === event.id && tarot.historySelection?.kind === event.kind }" :aria-pressed="tarot.historySelection?.id === event.id && tarot.historySelection?.kind === event.kind" @click="tarot.inspectHistory(event)">
-          <img v-if="cardFor(event)" :src="cardFor(event).image_url" alt="" width="64" height="96" loading="lazy" :class="{ reversed: event.orientation === 'reversed' }" />
+          <img v-if="cardFor(event)" :src="tarotImage(cardFor(event).image_url)" alt="" width="64" height="96" loading="lazy" decoding="async" :class="{ reversed: event.orientation === 'reversed' }" />
           <span><small>{{ event.draw_date || tarotDate(event.created_at) }} · {{ event.kind === 'daily' ? '每日牌' : '问一问' }}</small><b>{{ cardFor(event)?.name || '历史牌面' }}</b><span>{{ orientationLabel(event.orientation) }}<template v-if="event.kind === 'question'"> · {{ event.latest_analysis_id ? '有保存的解读' : '尚未解读' }}</template></span></span><i aria-hidden="true">↗</i>
         </button>
         <button v-if="tarot.history.has_more" class="history-more" :disabled="tarot.historyBusy" @click="tarot.loadHistory(true)">{{ tarot.historyBusy ? '正在加载…' : '更早的相遇 ↓' }}</button>

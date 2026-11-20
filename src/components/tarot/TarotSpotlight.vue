@@ -39,7 +39,7 @@ onBeforeUnmount(() => context?.revert())
   <div ref="root" class="tarot-spotlight" :class="`spotlight-${variant}`">
     <div class="spotlight-haze" aria-hidden="true" />
     <TarotFractures class="spotlight-fractures" />
-    <div class="spotlight-echoes" aria-hidden="true"><img v-for="n in 2" :key="n" src="/art/tarot/v1/back.png" alt="" /></div>
+    <div class="spotlight-echoes" aria-hidden="true"><img v-for="n in 2" :key="n" src="/art/tarot/v1/back-preview.webp" alt="" /></div>
     <div class="spotlight-orbit" aria-hidden="true"><span>{{ card.number }}</span><i /></div>
     <span class="spotlight-word" aria-hidden="true">{{ card.en }}</span>
     <i v-for="n in 5" :key="n" class="spotlight-shard" :style="{ '--angle': `${n * 71}deg`, '--reach': `${150 + n % 3 * 60}px` }" aria-hidden="true" />
@@ -47,7 +47,7 @@ onBeforeUnmount(() => context?.revert())
       <div class="spotlight-tilt" @pointermove="tilt" @pointerleave="clearTilt">
         <button class="spotlight-flip" :aria-label="`放大卡牌细节`" @click="emit('zoom')">
           <span class="spotlight-face spotlight-front"><TarotArtwork :card="card" :orientation="orientation" /></span>
-          <span class="spotlight-face spotlight-back" aria-hidden="true"><img src="/art/tarot/v1/back.png" alt="" width="1024" height="1536" /></span>
+          <span class="spotlight-face spotlight-back" aria-hidden="true"><img src="/art/tarot/v1/back-preview.webp" alt="" width="1024" height="1536" /></span>
         </button>
       </div>
       <span class="spotlight-shadow" aria-hidden="true" />

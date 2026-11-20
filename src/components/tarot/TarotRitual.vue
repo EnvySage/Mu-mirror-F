@@ -72,7 +72,7 @@ onBeforeUnmount(() => { alive = false; context?.revert() })
   <Teleport to="body">
     <section ref="dialog" class="tarot-ritual" :class="[`phase-${phase}`, `ritual-mode-${mode}`, { 'is-dismissing': dismissing }]" role="dialog" aria-modal="true" :aria-label="phase === 'waiting' ? '默念你的问题' : '抽牌展示'" tabindex="-1">
       <div class="ritual-backdrop" aria-hidden="true" />
-      <div v-if="phase !== 'revealed'" class="ritual-deck" aria-hidden="true"><img v-for="n in 3" :key="n" src="/art/tarot/v1/back.png" alt="" :style="{ '--fan': `${(n - 2) * 14}deg` }" /></div>
+      <div v-if="phase !== 'revealed'" class="ritual-deck" aria-hidden="true"><img v-for="n in 3" :key="n" src="/art/tarot/v1/back-preview.webp" alt="" :style="{ '--fan': `${(n - 2) * 14}deg` }" /></div>
       <div v-if="mode === 'question' && ['waiting', 'closing'].includes(phase)" class="ritual-clock-layer">
         <TarotClock />
         <button class="ritual-clock-trigger ritual-confirm" :disabled="phase !== 'waiting'" aria-label="默念好了，揭开这张牌" @click="confirm">
