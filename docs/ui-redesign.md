@@ -17,6 +17,13 @@
 - Long-reply excerpts inherit the bubble typography. The full-reply reader uses 14px text with a 1.65 line height.
 - The composer starts at one line, grows with wrapped text or Shift+Enter, and scrolls internally after reaching 110px on desktop or 112px on mobile. Deleting text or sending a message restores the compact height; mobile action buttons retain 44px touch targets.
 
+## 日记审核与五维成长 — 2026-11-26
+
+- 日记审核使用斜切顶栏和连续浅色编辑面。片段节点在桌面沿左侧排列，在手机沿横向滑动，正文、成长和待办之间通过文字标签切换。次要字段逐项展开。固定顶栏用莓色标记「放弃整理」，用荧光黄绿标记「确认保存」。
+- 片段分类采用斜角单选标签，联想检索采用显示当前状态的斜轨开关，原因从旁边的说明按钮查看。标题、摘要、情绪使用独立的小工具入口，共用一块就地编辑区。
+- 五维审核沿一条分数轨迹显示菱形节点，选中维度的分数步进器和依据输入共占一行，依据随文字增高。五维总览只在选中行使用斜切色块，成长账本按时间排列积分节点，长依据与定义版本点开查看。
+- 本地 Graph 联调覆盖 1440px 桌面、390px 手机和 481×461 矮屏，检查了分段审核、分类和细节编辑、联想索引、成长分数与依据保存、账本展开及放弃确认。整理输出使用本地测试模型。
+
 ## Achievement notification batches — 2026-11-13
 
 - One pending award keeps the existing detail reveal. Multiple pending awards share one compact dialog, at most 640px wide: three columns on desktop, two on mobile. The list scrolls vertically when needed; the accept-all footer stays visible.

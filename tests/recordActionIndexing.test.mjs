@@ -140,22 +140,27 @@ test('reviewed version one AI text freezes even without approved chunks; legacy 
   assert.equal(Function('memoryState', `return (${authorizationExpression})`)({ value: 'NONE' }), true, 'text freeze leaves independent authorization and growth controls available')
 })
 
-test('a denied segment visibly states unreadability while index choices remain collapsed', async () => {
+async function renderIndexControls(draft, segment, showIndexHelp = false) {
   const source = await readFile(new URL('../src/components/organisms/action-forms/RecordActionForm.vue', import.meta.url), 'utf8')
-  const template = source.match(/<details v-if="draft.mode === 'AI_ASSISTED'" class="record-indexing-options">[\s\S]*?<\/details>/)[0]
+  const template = source.match(/^ {10}<div v-if="draft.mode === 'AI_ASSISTED'" class="record-indexing-options">[\s\S]*?^ {10}<\/div>/m)[0]
   const render = Function('Vue', compile(template, { mode: 'function', prefixIdentifiers: true }).code)(Vue)
-  const html = await renderToString(Vue.createSSRApp({ render, setup: () => ({ draft: { mode: 'AI_ASSISTED' }, segment: { memoryEnabled: false, embeddingEnabled: false }, embeddingEnabledOf: indexing.embeddingEnabledOf, running: false, index: 0, updateSegment: () => {} }) }))
-  assert.doesNotMatch(html, /<details[^>]*\sopen[\s=>]/)
-  const collapsedVisible = html.match(/<summary[^>]*>([\s\S]*?)<\/summary>/)[1]
-  assert.match(collapsedVisible, /未授权/)
-  assert.match(collapsedVisible, /不可供 AI 查询/)
+  return renderToString(Vue.createSSRApp({ render, setup: () => ({
+    draft, segment, showIndexHelp, fieldId: 'record-test', running: false, index: 0, updateSegment: () => {},
+    embeddingEnabledOf: indexing.embeddingEnabledOf, indexPolicyVersionOf: indexing.indexPolicyVersionOf,
+  }) }))
+}
+
+test('a denied segment visibly states unreadability next to its switch with help closed', async () => {
+  const html = await renderIndexControls({ mode: 'AI_ASSISTED', indexPolicyVersion: 1 }, { memoryEnabled: false, embeddingEnabled: false })
+  const input = html.match(/<input[^>]*role="switch"[^>]*>/)[0]
+  assert.doesNotMatch(input, /\schecked/)
+  assert.match(input, /aria-describedby="record-test-index-denied"/)
+  assert.match(html, /<p[^>]*class="record-indexing-denied"[^>]*>未授权 · 不可供 AI 查询/)
+  assert.match(html, /aria-label="联想检索说明" aria-expanded="false"/)
 })
 
-test('legacy AI segment index details do not promise immediate date-query access', async () => {
-  const source = await readFile(new URL('../src/components/organisms/action-forms/RecordActionForm.vue', import.meta.url), 'utf8')
-  const template = source.match(/<details v-if="draft.mode === 'AI_ASSISTED'" class="record-indexing-options">[\s\S]*?<\/details>/)[0]
-  const render = Function('Vue', compile(template, { mode: 'function', prefixIdentifiers: true }).code)(Vue)
-  const html = await renderToString(Vue.createSSRApp({ render, setup: () => ({ draft: { mode: 'AI_ASSISTED', indexPolicyVersion: 0 }, segment: { memoryEnabled: true }, embeddingEnabledOf: indexing.embeddingEnabledOf, indexPolicyVersionOf: indexing.indexPolicyVersionOf, running: false, index: 0, updateSegment: () => {} }) }))
+test('legacy AI segment index help does not promise immediate date-query access', async () => {
+  const html = await renderIndexControls({ mode: 'AI_ASSISTED', indexPolicyVersion: 0 }, { memoryEnabled: true }, true)
   assert.doesNotMatch(html, /仍可在对话中按需查询/)
   assert.match(html, /后台加入记忆/)
 })

@@ -1,18 +1,46 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
-import { CONTENT_TYPES, ALL_MOODS, normalizeContentType } from '@/constants/tags'
+import { computed, ref, useId, watch } from 'vue'
+import { CONTENT_TYPES, ALL_MOODS, normalizeContentType, typeMap } from '@/constants/tags'
 import { useGrowthStore } from '@/stores/growth'
+import GrowthReviewFields from './GrowthReviewFields.vue'
 import RecordTodoLinks from './RecordTodoLinks.vue'
 import { buildRecordSubmission, resetEmbeddingSuggestion, embeddingEnabledOf, indexPolicyVersionOf } from '@/utils/recordIndexing'
 
 const props = defineProps({ proposal: { type: Object, required: true }, expanded: Boolean, hideActions: Boolean })
 const emit = defineEmits(['save', 'cancel', 'dirty'])
 const growth = useGrowthStore()
+const fieldId = useId()
+const detailFields = [
+  { key: 'title', label: '标题', mark: 'Aa' },
+  { key: 'summary', label: '摘要', mark: '≡' },
+  { key: 'moods', label: '情绪', mark: '◇' },
+]
 const payload = ref({})
 const tagDrafts = ref([])
+const section = ref('content')
+const index = ref(0)
+const activeDetail = ref('')
+const showIndexHelp = ref(false)
+const scoreError = ref('')
 const rawContent = computed(() => payload.value.recordDraft?.rawContent || '')
 const draft = computed(() => payload.value.recordDraft || {})
 const segments = computed(() => draft.value.segments || [])
+const segment = computed(() => segments.value[index.value])
+const isAssisted = computed(() => draft.value.mode === 'AI_ASSISTED')
+const canLinkTodos = computed(() => props.expanded && isAssisted.value)
+const todoSuggestionCount = computed(() => (props.expanded && draft.value.todoSuggestions?.length) || todoResolutions.value.length)
+watch(() => props.proposal?.id, () => {
+  section.value = 'content'
+  index.value = 0
+  scoreError.value = ''
+})
+watch(() => segments.value.length, length => {
+  if (index.value >= length) index.value = Math.max(0, length - 1)
+})
+watch([section, index, () => props.proposal?.id], () => {
+  activeDetail.value = ''
+  showIndexHelp.value = false
+})
 const todoResolutions = computed(() => payload.value.todoResolutions || draft.value.todoResolutions || [])
 const preparationStatus = computed(() => String(draft.value.preparationStatus || '').toUpperCase())
 const running = computed(() => preparationStatus.value === 'RUNNING')
@@ -31,6 +59,7 @@ const growthSuggestions = computed(() => {
     return {
       dimensionId: axis.id,
       name: axis.name,
+      description: axis.description,
       points: Number(suggestion.points ?? 0),
       reason: suggestion.reason || '',
     }
@@ -103,6 +132,7 @@ function setTags(index, value) {
   updateSegment(index, 'tags', value.split(/[,，\n]/).map(tag => tag.trim()).filter(Boolean))
 }
 function updateGrowthSuggestion(dimensionId, key, value) {
+  scoreError.value = ''
   if (!supportsGrowthReview.value || running.value || growthDefinitionChanged.value) return
   if (props.expanded) emit('dirty')
   const next = clone(payload.value)
@@ -123,7 +153,18 @@ function updateGrowthSuggestion(dimensionId, key, value) {
   payload.value = next
 }
 function submit() {
-  if (running.value || growthDefinitionChanged.value) return
+  if (running.value) return
+  if (growthDefinitionChanged.value) {
+    section.value = 'growth'
+    return
+  }
+  if (supportsGrowthReview.value && growthSuggestions.value.some(({ points }) =>
+    !Number.isInteger(points) || points < reviewMin.value || points > reviewMax.value
+  )) {
+    section.value = 'growth'
+    scoreError.value = `成长分数须为 ${reviewMin.value}–${reviewMax.value} 的整数。`
+    return
+  }
   const next = buildRecordSubmission(payload.value)
   if (Array.isArray(next.todoResolutions)) next.todoResolutions = next.todoResolutions.map(({ todoId, suggestionId, action, status }) => ({ todoId, suggestionId, action, status }))
   if (next.recordDraft.mode === 'ONLY_SAVE') {
@@ -142,49 +183,131 @@ function submit() {
 defineExpose({ submit })
 </script>
 
+
 <template>
-  <form class="record-action-form" :class="{ 'record-editor-expanded': expanded }" @submit.prevent="submit">
-    <details class="record-source"><summary>原始输入 · 保留为来源</summary><pre class="record-original">{{ rawContent }}</pre></details>
+  <form class="record-action-form" :class="{ 'record-editor-expanded': expanded }" novalidate @submit.prevent="submit">
     <p v-if="running" class="record-preparing" role="status">正在准备整理结果…</p>
-    <div v-else-if="preparationStatus === 'SAVE_ONLY'" class="record-preparing" role="status">{{ fallbackReason }}。本次建议仅保存，仍需你确认；确认后不会加入记忆。</div>
-    <label v-if="segments.length <= 1" class="record-field record-body-field">最终正文<textarea :value="draft.finalContent" maxlength="2000" :rows="expanded ? 8 : 4" :disabled="running" @input="updateFinalContent($event.target.value)" /></label>
-    <details v-if="segments.length" class="record-segments" :open="expanded"><summary>分类、标签与片段 <span>{{ segments.length }} 个片段</span></summary>
-    <fieldset v-for="(segment, index) in segments" :key="segment.draftId || index" class="record-segment">
-      <legend>片段 {{ index + 1 }}</legend>
-      <label v-if="expanded" class="record-field">标题<input :value="segment.title" maxlength="100" :disabled="running" @input="updateSegment(index, 'title', $event.target.value)"></label>
-      <label v-if="!expanded || segments.length > 1" class="record-field">片段文字<textarea :value="segment.text" maxlength="2000" rows="5" :disabled="running" @input="updateSegment(index, 'text', $event.target.value)" /></label>
-      <label v-if="expanded" class="record-field">摘要<textarea :value="segment.summary" maxlength="500" rows="3" :disabled="running" @input="updateSegment(index, 'summary', $event.target.value)" /></label>
-      <label class="record-field">分类<select :value="segment.contentType || 'note'" :disabled="running" @change="updateSegment(index, 'contentType', $event.target.value)"><option v-for="item in CONTENT_TYPES" :key="item.key" :value="item.key">{{ item.label }}</option></select></label>
-      <label class="record-field">自由标签<input :value="tagDrafts[index]" maxlength="500" placeholder="用逗号分隔" :disabled="running" @input="setTags(index, $event.target.value)"></label>
-      <details v-if="draft.mode === 'AI_ASSISTED'" class="record-indexing-options"><summary>参与联想检索 <span>{{ embeddingEnabledOf(segment) ? '保留索引' : '跳过索引' }}</span><small v-if="segment.memoryEnabled === false" class="record-indexing-denied">未授权 · 不可供 AI 查询</small></summary><label><input type="checkbox" :checked="embeddingEnabledOf(segment)" :disabled="running" @change="updateSegment(index, 'embeddingEnabled', $event.target.checked)"><span>参与联想检索<small>{{ segment.embeddingReason || '保留具体经历，便于日后联想检索。' }}</small></span></label><p v-if="segment.memoryEnabled === false">索引开关不会改变此片段的授权。</p><p v-else-if="indexPolicyVersionOf(draft) === 1 && segment.memoryEnabled === true">日常内容仍可在对话中按需查询。</p><p v-else>确认保存后在后台加入记忆，完成后可用于检索。</p></details>
-      <label v-if="segment.contentType === 'todo' && draft.mode === 'AI_ASSISTED'" class="record-todo-consent"><input type="checkbox" :checked="!!segment.todoEnabled" :disabled="running" @change="updateSegment(index, 'todoEnabled', $event.target.checked)"><span><b>保存后加入侧栏待办</b><small>取消勾选则只保留记录，不登记为待办。</small></span></label>
-      <div v-if="expanded" class="record-moods"><span>情绪</span><button v-for="mood in ALL_MOODS" :key="mood.key" type="button" :aria-pressed="(segment.moods || []).includes(mood.key)" @click="updateSegment(index, 'moods', (segment.moods || []).includes(mood.key) ? segment.moods.filter(m => m !== mood.key) : [...(segment.moods || []), mood.key])">{{ mood.label }}</button></div>
-    </fieldset>
-    </details>
-    <fieldset v-if="supportsGrowthReview" class="record-growth">
-      <legend>本条记录的成长贡献</legend>
-      <p class="record-growth-note">AI 建议 {{ aiSuggestionMin }}–{{ aiSuggestionMax }} 分；你可按本次具体进展改为 {{ reviewMin }}–{{ reviewMax }} 分。没有证据时保持 {{ aiSuggestionMin }}。分数只在记录完整就绪后入账。</p>
-      <p v-if="growthDefinitionChanged" class="record-growth-stale" role="alert">五维定义已变化。请取消并重新准备候选后再确认，避免把分数记到旧定义下。</p>
-      <label v-for="item in growthSuggestions" :key="item.dimensionId" class="record-growth-row">
-        <span><strong>{{ item.name }}</strong><small>{{ item.reason || '本条没有足够依据时记 0 分' }}</small></span>
-        <input :value="item.points" type="number" :min="reviewMin" :max="reviewMax" step="1" :disabled="running || growthDefinitionChanged" :aria-label="`${item.name}成长分数`" @input="updateGrowthSuggestion(item.dimensionId, 'points', $event.target.value)">
-        <textarea :value="item.reason" rows="2" maxlength="500" :disabled="running || growthDefinitionChanged" :aria-label="`${item.name}贡献原因`" placeholder="说明这条记录里的具体进展" @input="updateGrowthSuggestion(item.dimensionId, 'reason', $event.target.value)" />
-      </label>
-    </fieldset>
-    <RecordTodoLinks v-if="expanded && draft.mode === 'AI_ASSISTED'" :suggestions="draft.todoSuggestions || []" :resolutions="todoResolutions" @change="setTodoLinks" />
-    <div v-for="(resolution, index) in (expanded ? [] : todoResolutions)" :key="resolution.suggestionId || resolution.todoId || index" class="record-todo-resolution">
-      <b>{{ resolution.todoTitle || resolution.title || '关联待办' }}</b>
-      <span>{{ resolution.action === 'dismissed' ? '本次忽略' : `确认状态：${resolution.status || '维持当前状态'}` }}</span>
+    <div v-else-if="preparationStatus === 'SAVE_ONLY'" class="record-preparing" role="status">
+      {{ fallbackReason }}。本次建议仅保存，确认后不会加入记忆。
     </div>
-    <div v-if="!hideActions" class="record-form-actions"><button type="button" @click="emit('cancel')">返回</button><button type="submit" :disabled="running || growthDefinitionChanged">确认保存</button></div>
+
+    <div v-if="supportsGrowthReview || growthDefinitionChanged || canLinkTodos || todoSuggestionCount" class="record-review-switch" role="group" aria-label="审核内容">
+      <button type="button" :aria-pressed="section === 'content'" @click="section = 'content'">
+        正文<span v-if="segments.length > 1">{{ segments.length }} 段</span>
+      </button>
+      <button v-if="supportsGrowthReview || growthDefinitionChanged" type="button" :aria-pressed="section === 'growth'" @click="section = 'growth'">
+        成长<span v-if="growthDefinitionChanged || scoreError">待检查</span>
+        <span v-else>{{ growthSuggestions.filter(item => item.points > 0).length }} 维有贡献</span>
+      </button>
+      <button v-if="canLinkTodos || todoSuggestionCount" type="button" :aria-pressed="section === 'todo'" @click="section = 'todo'">
+        待办<span v-if="todoSuggestionCount">{{ todoSuggestionCount }}</span>
+      </button>
+    </div>
+
+    <section v-if="section === 'content'" class="record-review-content" aria-label="正文与片段">
+      <nav v-if="segments.length > 1" class="record-segment-picker" aria-label="选择片段">
+        <button v-for="(item, position) in segments" :key="item.draftId || position" type="button"
+          :aria-pressed="index === position" @click="index = position">
+          <span class="record-segment-number">{{ position + 1 }}</span>
+          <span class="record-segment-preview">
+            <strong>{{ item.title || item.text || '空片段' }}</strong>
+            <small>{{ typeMap[item.contentType] || '随记' }}<template v-if="isAssisted"> / {{ item.memoryEnabled === false ? '未授权' : embeddingEnabledOf(item) ? '联想检索' : '跳过索引' }}</template></small>
+          </span>
+        </button>
+      </nav>
+
+      <label v-if="!segment" class="record-field record-body-field">
+        正文<textarea :value="draft.finalContent" maxlength="2000" rows="3" :disabled="running" @input="updateFinalContent($event.target.value)" />
+      </label>
+      <fieldset v-else :key="segment.draftId || index" class="record-segment">
+        <label v-if="segments.length === 1" class="record-field record-body-field">
+          正文<textarea :value="draft.finalContent" maxlength="2000" rows="3" :disabled="running" @input="updateFinalContent($event.target.value)" />
+        </label>
+        <label v-else class="record-field record-body-field">
+          片段文字<textarea :value="segment.text" maxlength="2000" rows="3" :disabled="running" @input="updateSegment(index, 'text', $event.target.value)" />
+        </label>
+        <fieldset class="record-category" :disabled="running">
+          <legend>分类</legend>
+          <div class="record-category-choices">
+            <label v-for="item in CONTENT_TYPES" :key="item.key">
+              <input type="radio" :name="`${fieldId}-category`" :value="item.key" :checked="(segment.contentType || 'note') === item.key"
+                @change="updateSegment(index, 'contentType', item.key)">
+              <span>{{ item.label }}</span>
+            </label>
+          </div>
+        </fieldset>
+        <div class="record-quick-fields">
+          <label class="record-field record-tags">自由标签
+            <input :value="tagDrafts[index]" maxlength="500" placeholder="用逗号分隔" :disabled="running" @input="setTags(index, $event.target.value)">
+          </label>
+          <div v-if="draft.mode === 'AI_ASSISTED'" class="record-indexing-options">
+            <div class="record-indexing-tools">
+              <label class="record-index-switch">
+                <span>联想检索 <small aria-hidden="true">{{ embeddingEnabledOf(segment) ? '参与' : '跳过' }}</small></span>
+                <input type="checkbox" role="switch" aria-label="参与联想检索" :checked="embeddingEnabledOf(segment)" :disabled="running"
+                  :aria-describedby="segment.memoryEnabled === false ? `${fieldId}-index-denied` : undefined"
+                  @change="updateSegment(index, 'embeddingEnabled', $event.target.checked)">
+                <span class="record-index-track" aria-hidden="true" />
+              </label>
+              <button class="record-index-help-button" type="button" aria-label="联想检索说明" :aria-expanded="showIndexHelp"
+                :aria-controls="`${fieldId}-index-help`" @click="showIndexHelp = !showIndexHelp"><span aria-hidden="true">?</span></button>
+            </div>
+            <p v-if="segment.memoryEnabled === false" :id="`${fieldId}-index-denied`" class="record-indexing-denied">未授权 · 不可供 AI 查询</p>
+            <div v-show="showIndexHelp" :id="`${fieldId}-index-help`" class="record-indexing-help">
+              <b>{{ segment.embeddingReason || '开启后可通过相似内容找到这段记录。' }}</b>
+              <p v-if="segment.memoryEnabled === false">索引开关不会改变此片段的授权。</p>
+              <p v-else-if="indexPolicyVersionOf(draft) === 1 && segment.memoryEnabled === true">跳过索引后，仍可在对话中按需查询。</p>
+              <p v-else>确认保存后在后台加入记忆，完成后可用于检索。</p>
+            </div>
+          </div>
+        </div>
+        <label v-if="segment.contentType === 'todo' && draft.mode === 'AI_ASSISTED'" class="record-todo-consent"><input type="checkbox" :checked="!!segment.todoEnabled" :disabled="running" @change="updateSegment(index, 'todoEnabled', $event.target.checked)"><span><b>保存后加入侧栏待办</b><small>取消勾选则只保留记录，不登记为待办。</small></span></label>
+        <div v-if="expanded" class="record-details">
+          <div class="record-detail-tools" role="group" aria-label="片段细节">
+            <button v-for="item in detailFields" :key="item.key" type="button" :aria-expanded="activeDetail === item.key"
+              :aria-controls="`${fieldId}-detail-editor`" @click="activeDetail = activeDetail === item.key ? '' : item.key">
+              <span class="record-detail-mark" aria-hidden="true">{{ item.mark }}</span>{{ item.label }}<small v-if="item.key === 'moods' && segment.moods?.length">{{ segment.moods.length }}</small>
+            </button>
+          </div>
+          <div v-show="activeDetail" :id="`${fieldId}-detail-editor`" class="record-detail-editor">
+            <label v-if="activeDetail === 'title'" class="record-field"><span class="record-sr-only">标题</span><input :value="segment.title" maxlength="100" placeholder="输入片段标题" :disabled="running" @input="updateSegment(index, 'title', $event.target.value)"></label>
+            <label v-else-if="activeDetail === 'summary'" class="record-field"><span class="record-sr-only">摘要</span><textarea :value="segment.summary" maxlength="500" rows="2" placeholder="概括这个片段" :disabled="running" @input="updateSegment(index, 'summary', $event.target.value)" /></label>
+            <div v-else-if="activeDetail === 'moods'" class="record-moods" role="group" aria-label="选择情绪"><button v-for="mood in ALL_MOODS" :key="mood.key" type="button" :aria-pressed="(segment.moods || []).includes(mood.key)" :disabled="running" @click="updateSegment(index, 'moods', (segment.moods || []).includes(mood.key) ? segment.moods.filter(m => m !== mood.key) : [...(segment.moods || []), mood.key])">{{ mood.label }}</button></div>
+          </div>
+        </div>
+      </fieldset>
+      <details class="record-source">
+        <summary>查看原始输入</summary>
+        <pre class="record-original">{{ rawContent }}</pre>
+      </details>
+    </section>
+
+    <section v-else-if="section === 'growth'" class="record-growth" aria-label="本条记录的成长贡献">
+      <p v-if="growthDefinitionChanged" class="record-growth-stale" role="alert">五维定义已变化，请重新整理这条记录再确认。</p>
+      <p v-if="scoreError" class="record-growth-stale" role="alert">{{ scoreError }}</p>
+      <GrowthReviewFields v-if="supportsGrowthReview" :items="growthSuggestions" :min="reviewMin" :max="reviewMax"
+        :score-disabled="running || growthDefinitionChanged" :reason-disabled="running || growthDefinitionChanged"
+        @change="(position, key, value) => updateGrowthSuggestion(growthSuggestions[position].dimensionId, key, value)" />
+      <details v-if="supportsGrowthReview" class="record-extra">
+        <summary>分值规则</summary>
+        <p class="record-growth-note">AI 建议 {{ aiSuggestionMin }}–{{ aiSuggestionMax }} 分，你可调整为 {{ reviewMin }}–{{ reviewMax }} 分。根据本条记录的具体进展填写，记录就绪后入账。</p>
+      </details>
+    </section>
+
+    <section v-else-if="section === 'todo'" aria-label="关联待办">
+      <RecordTodoLinks v-if="canLinkTodos" :suggestions="draft.todoSuggestions || []"
+        :resolutions="todoResolutions" @change="setTodoLinks" />
+      <div v-for="(resolution, position) in (expanded ? [] : todoResolutions)" :key="resolution.suggestionId || resolution.todoId || position" class="record-todo-resolution">
+        <b>{{ resolution.todoTitle || resolution.title || '关联待办' }}</b>
+        <span>{{ resolution.action === 'dismissed' ? '本次忽略' : '确认状态：' + (resolution.status || '维持当前状态') }}</span>
+      </div>
+    </section>
+
+    <div v-if="!hideActions" class="record-form-actions">
+      <button type="button" @click="emit('cancel')">返回</button>
+      <button type="submit" :disabled="running">确认保存</button>
+    </div>
   </form>
 </template>
 
-<style scoped>
-.record-indexing-denied{display:block;clear:both;color:#ad3027;line-height:1.7;padding-bottom:5px}
-.record-indexing-options{min-width:0;padding:8px 10px;border:1px solid #8794ad33;border-radius:6px;font-size:12px;color:var(--text-mid)}.record-indexing-options summary{cursor:pointer;min-height:30px;line-height:30px}.record-indexing-options summary>span{float:right;margin-left:10px;font-size:11px}.record-indexing-options label{display:flex;align-items:flex-start;gap:10px;padding:10px 0}.record-indexing-options input{accent-color:#1854cc;width:18px;height:18px;flex-shrink:0}.record-indexing-options label span{display:grid;gap:5px}.record-indexing-options small,.record-indexing-options p{font-size:11px;line-height:1.7;overflow-wrap:anywhere}.record-indexing-options p{margin:0 0 4px}
-.record-todo-consent{grid-column:1/-1;display:flex;align-items:flex-start;gap:12px;padding:15px;background:#dfff4e35;border-left:3px solid #1757c9;color:#16395c;font-size:12px}.record-todo-consent input{accent-color:#1854cc;width:18px;height:18px;flex-shrink:0}.record-todo-consent span{display:grid;gap:6px}.record-todo-consent small{line-height:1.6}
-.record-source summary,.record-segments summary{cursor:pointer;font-size:12px;color:#3b5e77;min-height:36px;padding:10px 0}.record-segments summary span{float:right;color:#627c8e}.record-segments .record-segment{margin-top:10px}.record-source summary:focus-visible,.record-segments summary:focus-visible{outline:2px solid #1854cc;outline-offset:3px}
-
-.record-action-form{display:grid;gap:11px;margin-top:14px;padding-top:13px;border-top:1px solid #8794ad33}.record-form-label{margin:0;color:var(--text-mid);font-size:12px;font-weight:700}.record-original{max-height:140px;overflow:auto;margin:0;padding:10px;background:#68708012;border-radius:6px;white-space:pre-wrap;overflow-wrap:anywhere;font-family:inherit;font-size:12px;line-height:1.6;color:var(--text,#18213a)}.record-preparing{margin:0;color:var(--text-mid);font-size:12px}.record-field{display:grid;gap:5px;color:var(--text-mid);font-size:12px}.record-field input,.record-field textarea,.record-field select{width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid #8794ad55;border-radius:7px;background:var(--surface,#fff);color:var(--text,#18213a);font:inherit}.record-segment,.record-growth{display:grid;gap:9px;margin:0;padding:10px;border:1px solid #8794ad55;border-radius:7px}.record-segment legend,.record-growth legend{padding:0 5px;color:var(--text-mid);font-size:12px}.record-memory{display:flex;gap:8px;align-items:center;color:var(--text-mid);font-size:12px}.record-form-actions{display:flex;justify-content:flex-end;gap:8px}.record-form-actions button{padding:7px 12px;border:0;border-radius:6px;cursor:pointer}.record-form-actions button:last-child{background:var(--accent,#4765db);color:#fff}.record-todo-resolution{display:flex;justify-content:space-between;gap:10px;padding:8px;background:#68708012;font-size:12px}.record-growth-note,.record-growth-stale{margin:0;color:var(--text-mid);font-size:12px;line-height:1.5}.record-growth-stale{color:#ad3027}.record-growth-row{display:grid;grid-template-columns:minmax(130px,1fr) 82px minmax(140px,1fr);align-items:center;gap:10px;padding:8px 0;border-top:1px solid #8794ad22}.record-growth-row span{display:grid;gap:3px}.record-growth-row strong{font-size:12px}.record-growth-row small{font-size:10px;color:var(--text-low)}.record-growth-row input,.record-growth-row textarea{box-sizing:border-box;width:100%;padding:7px;border:1px solid #8794ad55;border-radius:6px;background:var(--surface,#fff);color:var(--text,#18213a);font:inherit}.record-growth-row input{height:36px}.record-growth-row textarea{resize:vertical}@media(max-width:560px){.record-growth-row{grid-template-columns:minmax(90px,1fr) 70px}.record-growth-row textarea{grid-column:1/-1}}
-</style>
+<style scoped src="@/assets/styles/record-review-form.css"></style>
