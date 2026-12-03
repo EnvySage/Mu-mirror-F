@@ -111,46 +111,57 @@
 .compare-toggle:hover { color: var(--accent); border-color: var(--accent); }
 .compare-toggle.on { color: #FFFFFF; background: var(--accent); border-color: var(--accent); }
 .compare-hint { font-size: 11.5px; color: var(--text-low); }
-/* ===== 按月生成幽灵卡（时间线尾部入口，虚线同 dropzone 视觉） ===== */
+/* 历史月份画像入口 */
 .ghost-card {
-  margin-top: 8px; padding: 8px 12px;
-  border: 1.5px dashed var(--line-strong);
-  border-radius: var(--radius-sm);
-  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
-  transition: border-color .18s, background .18s;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  margin-top: 11px;
+  padding: 12px 14px;
+  border: 1px solid var(--archive-border, #b2c6e8);
+  border-left: 3px solid var(--archive-edge, #2257c2);
+  background: var(--archive-surface, #f7fbff);
+  color: var(--archive-title, #10254c);
 }
-.ghost-card:hover { border-color: var(--accent); background: var(--accent-soft); }
-.ghost-head {
-  display: inline-flex; align-items: center; gap: 6px;
-  font-size: 12.5px; font-weight: 600; color: var(--text-mid);
-  min-width: 0;
+.ghost-copy { flex: 1 1 210px; min-width: 0; }
+.ghost-head { color: var(--archive-title, #10254c); font-size: 15px; line-height: 1.4; font-weight: 800; }
+.ghost-help { margin-top: 4px; color: var(--archive-help, #405779); font-size: 12px; line-height: 1.5; }
+.ghost-actions { display: grid; grid-template-columns: minmax(104px, 1fr) auto; gap: 8px; max-width: 100%; }
+.ghost-select { min-width: 0; font-variant-numeric: tabular-nums; }
+.ghost-select :deep(.select-trigger) {
+  min-height: 44px;
+  padding-inline: 10px;
+  border-color: var(--archive-select-border, #718cb9);
+  background: var(--archive-select-surface, #fff);
+  color: var(--archive-select-text, #10254c);
 }
-.ghost-head svg { width: 14px; height: 14px; color: var(--text-low); flex-shrink: 0; }
-.ghost-card:hover .ghost-head { color: var(--accent); }
-.ghost-card:hover .ghost-head svg { color: var(--accent); }
-.ghost-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
-/* 月份下拉走 atoms/SelectMenu.vue（原生 select 的下拉面板无法样式化，会溢出卡片） */
-.ghost-select { max-width: 100%; font-variant-numeric: tabular-nums; }
+.ghost-select :deep(.select-trigger .select-caret) { color: currentColor; }
 .ghost-btn {
-  display: inline-flex; align-items: center; gap: 5px;
-  font-size: 12.5px; font-weight: 600; color: var(--accent);
-  padding: 5px 13px; border-radius: var(--radius-full);
-  border: 1px solid var(--accent); background: var(--card);
-  transition: all .15s; white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 6px 13px;
+  border: 1px solid currentColor;
+  background: var(--archive-action, #1949a9);
+  color: var(--archive-action-text, #f7fbff);
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
 }
-.ghost-btn svg { width: 12px; height: 12px; stroke: currentColor; }
-.ghost-btn:hover:not(:disabled) { color: #FFFFFF; background: var(--accent); }
-.ghost-btn:disabled { opacity: .55; cursor: not-allowed; }
+.ghost-btn svg { width: 14px; height: 14px; stroke: currentColor; }
+.ghost-btn:hover:not(:disabled) { background: var(--archive-action-hover, #0b3587); }
+.ghost-btn:disabled { opacity: .65; cursor: wait; }
 .ghost-loading {
-  flex-basis: 100%; font-family: var(--font-mono); font-size: 10.5px;
-  color: var(--text-low); animation: blink 1.2s ease infinite;
+  flex-basis: 100%;
+  color: var(--archive-help, #405779);
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
-.ghost-card { border-left: 3px solid var(--accent); }
-@media (max-width: 420px) {
-  .ghost-card { padding: 10px 12px; gap: 8px; }
-  .ghost-actions { margin-left: 0; width: 100%; }
-  .ghost-select { flex: 1; min-width: 0; }
-}
+.ghost-loading button, .timeline-idle button { min-height: 44px; color: var(--archive-link, #1949a9); }
+.ghost-btn:focus-visible, .ghost-select :deep(.select-trigger:focus-visible) { outline-color: var(--archive-link, #1949a9); }
 /* ===== 对比区 ===== */
 .compare-card { padding: 16px; border-color: var(--accent); }
 .delta-chip { font-family: var(--font-mono); font-size: 10.5px; padding: 2px 9px; border-radius: var(--radius-full); }

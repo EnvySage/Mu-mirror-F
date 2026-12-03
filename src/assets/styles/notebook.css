@@ -39,3 +39,7 @@
 @media(max-height:720px){.notebook-photo>div{height:70px}.notebook-photo{margin-top:15px}.write-stage-copy{margin-top:20px}.notebook-sticker{bottom:38px;font-size:18px}.write-textarea{min-height:100px}.write-address{margin-bottom:12px}.write-prompts{margin-top:12px}.write-footer{padding-top:10px;padding-bottom:12px}}
 @media(max-height:650px) and (max-width:899px){.write-modal{height:96dvh}.write-stage{padding:8px 20px}.write-date b{font-size:34px}.write-stage-copy{margin:0}.write-stage h2{font-size:17px}.notebook-binding{top:90px}.write-paper{overflow-y:auto}.write-body{flex:none;overflow:visible;padding-top:12px}.write-textarea{min-height:130px}.write-footer{flex-shrink:0}.write-address span{display:none}}
 @media(prefers-reduced-motion:reduce){.write-modal *{animation:none!important;transition:none!important}.notebook-page-flip{display:none}}
+
+.write-draft-note { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; margin:6px 0 0; color:#31566e; font-size:12px; }
+.write-draft-note button { border:0; padding:4px 0; background:none; color:#164980; font:inherit; text-decoration:underline; text-underline-offset:3px; }
+.write-draft-note button:disabled { opacity:.5; }

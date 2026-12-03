@@ -5,7 +5,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { useUIStore } from '@/stores/ui'
 import { useGlossaryStore } from '@/stores/glossary'
 
-const props = defineProps({ exploreOpen: Boolean })
+const props = defineProps({ exploreOpen: Boolean, captureOpen: Boolean })
 const emit = defineEmits(['explore', 'create'])
 const glossary = useGlossaryStore()
 
@@ -13,7 +13,6 @@ const router = useRouter()
 const route = useRoute()
 const ui = useUIStore()
 
-// Three frequent destinations, one create action, and one expandable directory.
 const NAV = [
   { page: 'records', label: '记录', slot: 0, icon: 'M5 6h14M5 12h14M5 18h9' },
   { page: 'calendar', label: '日历', slot: 1, icon: 'M8 3v4M16 3v4M4 10h16M5 5h14v15H5Z' },
@@ -56,7 +55,8 @@ function handleNav(item) {
           </span>
           <span class="nav-label">{{ item.label }}</span>
         </button>
-        <button v-else class="nav-create" aria-label="新建记录或账目" aria-haspopup="dialog" @click="emit('create')">
+        <button v-else type="button" class="nav-create" aria-label="新建记录或账目" aria-haspopup="dialog"
+          aria-controls="mobile-capture-picker" :aria-expanded="captureOpen" @click="emit('create')">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
           <span>新建</span>
         </button>
@@ -103,7 +103,7 @@ function handleNav(item) {
   transition: background .18s ease, transform .18s ease;
 }
 .nav-create svg { width: 23px; height: 23px; }
-.nav-create span { font-size: 10px; line-height: 15px; font-weight: 800; }
+.nav-create span { font-size: 10px; line-height: 15px; font-weight: 800; white-space: nowrap; }
 .nav-create:focus-visible { outline: none; background: white; }
 @media (hover: hover) { .nav-item:hover { color: white; } .nav-create:hover { background: white; } }
 @media (min-width: 900px) { .bottom-nav { display: none; } }

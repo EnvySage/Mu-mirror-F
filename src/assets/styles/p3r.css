@@ -17,10 +17,6 @@ button:disabled { cursor: not-allowed; }
 .app .date-separator { color: #c4dcff; font: 600 16px var(--font-display); letter-spacing: .04em; }
 .app .date-separator::after { background: #87adff40; }
 .app .section-label { font-weight: 800; font-size: 15px; letter-spacing: .035em; color: var(--accent); }
-.app .mobile-header { color: white; background: #06123fbd; padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 10px; border-bottom: 1px solid #7aacf540; }
-.app .mobile-header .page-title-sm { font-family: var(--font); font-size: 20px; font-weight: 900; }
-.app .mobile-header .header-icon-btn { border-radius: 2px; background: #ffffff0d; border-color: #81a4dc50; }
-.app .mobile-header .header-icon-btn svg { stroke: #cce6ff; }
 .app .page .sidebar-fab { border-radius: 3px; border-color: var(--cyan); background: var(--night); }
 .app .page .sidebar-fab svg { stroke: var(--cyan); }
 .p3-button { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 44px; padding: 10px 24px; background: var(--cyan); color: var(--night); font-size: 13px; font-weight: 800; box-shadow: 4px 4px 0 #020d38; clip-path:polygon(8px 0,100% 3px,calc(100% - 8px) 100%,0 calc(100% - 3px)); transition: background .18s, transform .3s cubic-bezier(.34,1.56,.64,1); }

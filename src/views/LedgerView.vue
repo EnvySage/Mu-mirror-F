@@ -8,6 +8,7 @@ import { currency, entryHeadline, flowLabels, shanghaiToday, shiftDay } from '@/
 import LedgerDialog from '@/components/ledger/LedgerDialog.vue'
 import LedgerEntryEditor from '@/components/ledger/LedgerEntryEditor.vue'
 import LedgerPlanning from '@/components/ledger/LedgerPlanning.vue'
+import MobileSummaryButton from '@/components/molecules/MobileSummaryButton.vue'
 
 const route = useRoute(), router = useRouter(), toast = useToastStore()
 const today = ref(shanghaiToday())
@@ -170,7 +171,10 @@ onBeforeUnmount(() => { clearInterval(clock); requestSerial++; detailSerial++; d
           <div class="ledger-title-line"><h1>账本</h1><time :datetime="today">{{ today.slice(5).replace('-', '.') }}</time></div>
           <p>今天的每一笔，都有来处。</p>
         </div>
-        <button class="ledger-main-action" type="button" @click="openEditor()">＋ 记一笔</button>
+        <div class="ledger-masthead-actions">
+          <button class="ledger-main-action" type="button" @click="openEditor()">＋ 记一笔</button>
+          <MobileSummaryButton />
+        </div>
       </header>
 
       <section class="ledger-briefs" aria-label="收支简报">

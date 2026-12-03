@@ -173,14 +173,6 @@ onMounted(async () => {
   if (!chat.historyError && localStorage.getItem('mirror.home-page') === 'chat') reportAchievementActivity('home.opened', 'chat')
 })
 
-watch(() => ui.chatSessionsRequested, (v) => {
-  if (v) {
-    ui.consumeChatSessionsRequest()
-    chat.fetchSessions()
-    showSessions.value = true
-  }
-})
-
 const chatScroll = useChatScroll(messagesEl,
   () => [chat.sending, chat.messages.map(m => `${m.id}:${(m.content || '').length}:${(m.thinking || '').length}:${m.status}:${m.toolsUsed?.length}:${m.vaultRefs?.length}:${m.createdRecords?.length}`).join(','), receiptItems.value.map(i => i.id).join(','), actions.inSession(chat.activeSessionId || chat.sessionId).map(card => `${card.id}:${card.status}`).join(',')],
 )

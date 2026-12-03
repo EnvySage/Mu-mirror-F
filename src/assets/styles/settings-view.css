@@ -139,85 +139,17 @@ input[type="range"] { width: 100%; margin-top: 10px; accent-color: var(--accent)
 .option-radio-checked { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
 .option-label { font-size: 14px; font-weight: 600; }
 .option-desc { font-size: 12px; color: var(--text-low); line-height: 1.4; margin-top: 2px; }
-/* ===== 个人词典卡（lexicon-design.md 5b） ===== */
-.glossary-card { padding: 14px 16px 16px; }
-.glossary-toolbar {
-  display: flex; justify-content: space-between; align-items: center; gap: 10px;
-  padding-bottom: 12px; margin-bottom: 4px;
-  border-bottom: 1px solid var(--line);
-  flex-wrap: wrap;
+/* 个人词典 */
+.settings-page .settings-card.glossary-card {
+  min-width: 0;
+  padding: clamp(15px, 2.5vw, 24px);
+  border: 1px solid #c8d7e7;
+  border-top: 3px solid #45cddd;
+  border-radius: 7px;
+  background: #f4f7fb;
+  color: #172d4b;
 }
-.glossary-hint { font-size: 12px; color: var(--text-low); min-width: 0; }
-.glossary-toolbar-btns { display: flex; gap: 8px; flex-shrink: 0; }
-.glossary-add-btn {
-  display: inline-flex; align-items: center; gap: 5px;
-  font-size: 12.5px; font-weight: 600; color: #FFFFFF;
-  background: var(--accent); padding: 5px 13px; border-radius: var(--radius-full);
-  transition: background .15s;
-}
-.glossary-add-btn:hover { background: var(--accent-hover); }
-.glossary-add-btn svg { width: 12px; height: 12px; }
-/* 新增表单 */
-.glossary-add-form {
-  display: flex; flex-direction: column; gap: 9px;
-  margin: 12px 0 4px; padding: 12px;
-  border: 1px solid var(--line); border-radius: var(--radius-sm);
-  background: var(--ink-2);
-  animation: cardIn .25s ease;
-}
-.glossary-field { display: flex; flex-direction: column; gap: 4px; }
-.glossary-field-label {
-  font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .14em; color: var(--text-low);
-}
-.glossary-input {
-  width: 100%; padding: 8px 11px;
-  background: var(--card); border: 1px solid var(--line);
-  border-radius: var(--radius-sm); font-size: 13px; color: var(--text-hi);
-  resize: vertical;
-}
-.glossary-input:focus { outline: none; border-color: var(--accent); }
-.glossary-textarea { line-height: 1.6; min-height: 56px; }
-.glossary-add-actions { display: flex; justify-content: flex-end; gap: 8px; }
-.glossary-cancel {
-  font-size: 12.5px; padding: 5px 14px; border-radius: var(--radius-full);
-  color: var(--text-mid); box-shadow: inset 0 0 0 1px var(--line-strong);
-}
-.glossary-cancel:hover { background: var(--card); color: var(--text-hi); }
-.glossary-submit {
-  font-size: 12.5px; font-weight: 600; padding: 5px 14px;
-  border-radius: var(--radius-full); background: var(--accent); color: #FFFFFF;
-}
-.glossary-submit:hover { background: var(--accent-hover); }
-/* 分组标题行 */
-.glossary-group-head {
-  display: flex; align-items: center; gap: 7px;
-  font-family: var(--font-mono); font-size: 11px; letter-spacing: .16em;
-  color: var(--text-low);
-  margin: 14px 0 8px;
-  text-align: left; width: 100%;
-}
-.glossary-group-toggle { cursor: pointer; }
-.glossary-group-toggle:hover { color: var(--text-mid); }
-/* 折叠组（已生效 / 已忽略）共用：数量 badge 后跟"展开/收起"提示，箭头跟在其后 */
-.glossary-toggle-hint {
-  margin-left: auto; font-family: var(--font); font-size: 10.5px;
-  letter-spacing: 0; color: var(--text-low);
-}
-.glossary-caret { width: 12px; height: 12px; transition: transform .2s; }
-.glossary-caret.open { transform: rotate(90deg); }
-.glossary-badge {
-  min-width: 17px; height: 17px; padding: 0 5px; border-radius: var(--radius-full);
-  background: var(--accent); color: #FFFFFF;
-  font-size: 10.5px; line-height: 17px; text-align: center; letter-spacing: 0;
-}
-.glossary-badge-mid { background: var(--line-strong); color: var(--text-mid); }
-.glossary-badge-low { background: var(--ink-2); color: var(--text-low); box-shadow: inset 0 0 0 1px var(--line); }
-.glossary-empty {
-  font-size: 12.5px; color: var(--text-low); line-height: 1.6;
-  padding: 10px 12px; border-radius: var(--radius-sm); background: var(--ink-2);
-  display: flex; align-items: center; gap: 8px;
-}
-.glossary-card .glossary-empty { margin-bottom: 2px; }
+.settings-page .settings-card.glossary-card::before { content: none; }
 .settings-page .page-content { padding-top:0; }
 .settings-identity { display:flex; gap:18px; align-items:center; padding:23px 26px; margin-bottom:20px; color:white; background:#0a3baca6; border-left:4px solid var(--cyan); }
 .settings-emblem { font:italic 800 56px/.8 var(--font-display); color:var(--cyan); letter-spacing:-.1em; }

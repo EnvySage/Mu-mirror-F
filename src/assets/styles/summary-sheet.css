@@ -54,10 +54,6 @@
 .page-foot{display:flex;align-items:center;justify-content:center;gap:8px;padding:8px 0 4px;font-size:11px;color:var(--text-low)}
 .load-more{padding:10px 22px;border:1px solid var(--line-strong);background:white;color:var(--accent);font-size:12px}
 .page-end{font-size:10px;color:var(--text-low)}
-.glossary-section{padding:22px 0 8px;border-bottom:1px solid var(--line-strong)}
-.glossary-head{display:flex;align-items:center;gap:10px;margin-bottom:12px}
-.glossary-title{font-size:12px;font-weight:800}
-.glossary-count{padding:0 7px;background:var(--accent);color:white;font:italic 700 16px/1.4 var(--font-display)}
 @keyframes summary-unfold{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @media(min-width:900px){.sheet{top:50%;bottom:auto;transform:translate(-50%,-50%);height:88dvh;max-width:calc(100vw - 80px)}}
 @media(max-width:599px){.sheet{height:95dvh;max-height:none}.sheet-header{padding:17px 20px 15px}.sheet-header>div{display:block}.summary-edition{font-size:29px}.sheet-header h2{font-size:12px;margin-top:6px;padding:0;border:0}.summary-cover{padding:22px 22px 24px;gap:12px}.cover-caption{font-size:10px}.summary-cover h3{font-size:23px}.cover-index{display:block;padding:0}.cover-index strong{font-size:58px}.cover-index span{display:block;font-size:9px;margin-top:7px}.cover-index small{display:none}.cover-watermark{display:none}.sheet-body{padding:0 16px 24px}.month-head{padding-top:18px}.summary-item{padding:20px 18px}.summary-meta{gap:10px;margin-bottom:15px}.summary-date{font-size:30px;gap:7px}.summary-generated{display:none}.summary-records{padding-left:10px}.summary-text{font-size:13px;line-height:2}.summary-missing{padding:18px 15px;gap:9px}.summary-missing .summary-date{font-size:25px}.missing-note{font-size:10px}.missing-gen{padding:7px 12px}.summary-state h3{font-size:20px}}

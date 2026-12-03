@@ -63,6 +63,10 @@ export function getRun(runId) {
   return request.get(`/mirror/runs/${encodeURIComponent(runId)}`)
 }
 
+export function getDiaryRecallDiagnostics(runId) {
+  return request.get(`/mirror/runs/${encodeURIComponent(runId)}/diary-recall-diagnostics`)
+}
+
 /**
  * 删除会话（消息级联删除）
  * @param {string} id - 会话 ID（UUID）

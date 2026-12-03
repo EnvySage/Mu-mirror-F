@@ -7,6 +7,7 @@ import { vCardLift } from '@/composables/useCardLift'
 import { recordIndexingState, shouldPollRecord } from '@/utils/recordIndexing'
 import { useRecordPolling } from '@/composables/useRecordPolling'
 import { useRecordsStore } from '@/stores/records'
+import { diaryPreview } from '@/utils/diaryText'
 
 const props = defineProps({
   record: { type: Object, required: true },
@@ -15,6 +16,8 @@ const props = defineProps({
   arrival: { type: Boolean, default: false },
   layoutVariant: { type: Number, default: 0 },
   editorial: { type: Boolean, default: false },
+  mobileRow: Boolean,
+  rowTime: { type: String, default: '' },
 })
 
 const emit = defineEmits(['open', 'retry', 'delete'])
@@ -35,14 +38,20 @@ const chunks = computed(() => props.record.chunks || [])
 const firstChunk = computed(() => chunks.value[0])
 const isMulti = computed(() => chunks.value.length > 1)
 
-/** done/reviewing 卡片标题：多片段 "A 等 N 件事" */
-const title = computed(() => {
-  const t = firstChunk.value?.metadata?.title
-  if (!t) return '（待分类）'
-  return isMulti.value ? `${t} 等 ${chunks.value.length} 件事` : t
+const preview = computed(() => diaryPreview(props.record))
+const mobileCopy = computed(() => {
+  const text = preview.value
+  const title = props.record.title?.trim() || firstChunk.value?.metadata?.title?.trim()
+  if (title) return { title, summary: text === title ? '' : text }
+  const breakAt = text.search(/[\n。！？；，]/u)
+  if (breakAt > 0 && breakAt <= 28) {
+    return { title: text.slice(0, breakAt), summary: text.slice(breakAt + 1).trim() }
+  }
+  return { title: text || '（空记录）', summary: '' }
 })
-
-const summary = computed(() => firstChunk.value?.metadata?.summary || '')
+const mobileStatus = computed(() => ({
+  record_only: '仅记录', processing: 'AI 整理中', reviewing: '待审核', failed: '处理失败',
+})[status.value] || '')
 
 const types = computed(() =>
   [...new Set(chunks.value.map(c => c.metadata?.contentType).filter(Boolean))]
@@ -58,15 +67,28 @@ const userTags = computed(() => {
   return [...values]
 })
 
-/** 处理中摘要截断 */
-const processingPreview = computed(() => {
-  const c = props.record.content || ''
-  return c.length > 40 ? c.slice(0, 40) + '…' : c
-})
 </script>
 
 <template>
-  <div :class="['record-layout', `layout-${layoutVariant}`, { featured, editorial }]" :data-list-key="`record-${record.id}`">
+  <div v-if="mobileRow" class="mobile-record-item" :data-list-key="`record-${record.id}`">
+    <button type="button" :class="['mobile-record-row', status, { featured, active, arrival }]"
+      data-object-source="record" :data-object-id="record.id" :aria-current="active || undefined" @click="emit('open', $event)">
+      <span class="mobile-row-time">{{ rowTime }}</span>
+      <span class="mobile-row-copy">
+        <span class="mobile-row-heading"><strong>{{ mobileCopy.title }}</strong><small v-if="mobileStatus">{{ mobileStatus }}</small></span>
+        <span v-if="status === 'failed' && record.fail_reason" class="mobile-row-summary">{{ record.fail_reason }}</span>
+        <span v-else-if="mobileCopy.summary" class="mobile-row-summary">{{ mobileCopy.summary }}</span>
+        <span v-if="indexing" class="mobile-row-index" :data-indexing="indexing.key">{{ indexing.readabilityLabel }} · {{ indexing.label }}</span>
+        <span v-else-if="memoryDisabled" class="mobile-row-index">已永久移出记忆</span>
+      </span>
+      <span class="mobile-row-arrow" aria-hidden="true" />
+    </button>
+    <div v-if="status === 'failed'" class="mobile-row-actions">
+      <button type="button" @click="emit('retry', record)">重试</button>
+      <button type="button" @click="emit('delete', record)">删除</button>
+    </div>
+  </div>
+  <div v-else :class="['record-layout', `layout-${layoutVariant}`, { featured, editorial }]" :data-list-key="`record-${record.id}`">
   <span v-if="editorial" class="record-paper-label" aria-hidden="true">{{ status === 'record_only' ? 'JUST A MOMENT' : status === 'reviewing' ? 'TO BE CONTINUED' : status === 'processing' ? 'IN THE MAKING' : status === 'failed' ? 'TRY AGAIN' : 'LIFE IN PROGRESS' }}</span>
   <!-- processing：转圈 + "AI 整理中" -->
   <div v-card-lift v-if="status === 'processing'" :class="['record-card', 'card', 'processing', `layout-${layoutVariant}`, { active, featured, arrival }]" :data-object-source="'record'" :data-object-id="record.id" role="button" tabindex="0" aria-label="查看处理中的记录" @keydown.enter.self="emit('open', $event)" @keydown.space.self.prevent="emit('open', $event)" @click="emit('open', $event)">
@@ -74,7 +96,7 @@ const processingPreview = computed(() => {
       <span class="record-time">{{ timeText }}</span>
       <span class="tag tag-processing"><span class="spinner" />AI 整理中</span>
     </div>
-    <div class="record-summary">{{ processingPreview }}</div>
+    <div class="record-summary record-raw-preview">{{ preview }}</div>
   </div>
 
   <!-- failed：红字原因 + 重试 + 删除 -->
@@ -83,7 +105,7 @@ const processingPreview = computed(() => {
       <span class="record-time">{{ timeText }}</span>
       <span class="tag" style="color:var(--danger);background:var(--danger-bg)">失败</span>
     </div>
-    <div class="record-summary">{{ record.content }}</div>
+    <div class="record-summary record-raw-preview">{{ preview }}</div>
     <div class="status-failed-row">
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>
       {{ record.fail_reason || '处理失败' }}
@@ -98,7 +120,7 @@ const processingPreview = computed(() => {
     :class="['record-card', 'card', status, `layout-${layoutVariant}`, { active, featured, arrival }]"
     data-object-source="record"
     :data-object-id="record.id"
-    role="button" tabindex="0" :aria-label="record.content || '仅记录'"
+    role="button" tabindex="0" :aria-label="preview || '查看仅保存记录'"
     @keydown.enter.self="emit('open', $event)" @keydown.space.self.prevent="emit('open', $event)"
     @click="emit('open', $event)"
   >
@@ -106,7 +128,7 @@ const processingPreview = computed(() => {
       <span class="record-time">{{ timeText }}</span>
       <span class="tag tag-record-only">仅记录 · 尚未交给 AI</span>
     </div>
-    <div class="record-summary record-raw-preview">{{ record.content || '（空记录）' }}</div>
+    <div class="record-summary record-raw-preview">{{ preview || '（空记录）' }}</div>
   </div>
 
   <!-- reviewing / done -->
@@ -115,7 +137,7 @@ const processingPreview = computed(() => {
     :class="['record-card', 'card', status, `layout-${layoutVariant}`, { active, featured, arrival }]"
     data-object-source="record"
     :data-object-id="record.id"
-    role="button" tabindex="0" :aria-label="title"
+    role="button" tabindex="0" :aria-label="preview || '查看日记'"
     @keydown.enter.self="emit('open', $event)" @keydown.space.self.prevent="emit('open', $event)"
     @click="emit('open', $event)"
   >
@@ -131,8 +153,7 @@ const processingPreview = computed(() => {
         </span>
       </div>
     </div>
-    <div class="record-title">{{ title }}</div>
-    <div class="record-summary">{{ summary }}</div>
+    <div class="record-title diary-preview">{{ preview || '（空记录）' }}</div>
     <p v-if="indexing" class="record-indexing-hint" role="status">{{ indexing.hint }}</p>
     <div v-if="(firstChunk?.metadata?.keywords || []).length" class="record-keywords">
       <span v-for="k in firstChunk.metadata.keywords" :key="k" class="keyword">{{ k }}</span>
@@ -173,6 +194,7 @@ const processingPreview = computed(() => {
 .tag-memory-removed { color: #ffb3c0; background: #ff4b6e1f; border: 1px solid #ff8fa366; }
 .tag-indexing{color:var(--text-mid);gap:5px}.tag-indexing[data-indexing="failed"]{color:#ffb3c0}.tag-indexing .spinner{height:10px;width:10px}.record-indexing-hint{margin:7px 0 0;font-size:11px;line-height:1.7;color:var(--text-mid)}
 .record-raw-preview { white-space: pre-line; }
+.diary-preview { white-space: pre-line; overflow-wrap: anywhere; }
 
 .record-meta {
   display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;

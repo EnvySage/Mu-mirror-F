@@ -25,6 +25,10 @@ test('AI completion replaces the source excerpt with the generated title', () =>
   assert.equal(titleOf({ kind: 'record.organize', preview: { recordDraft: proposal.payload.recordDraft } }), '修复日记标题与分类问题')
 })
 
+test('discipline cards use the Java-resolved task title', () => {
+  assert.equal(titleOf({ kind: 'discipline.set_completion', preview: { title: '运动一小时' } }), '运动一小时')
+})
+
 test('record categories have a single todo option and legacy plans display as todos', () => {
   assert.equal(CONTENT_TYPES.filter(item => ['todo', 'plan'].includes(item.key)).length, 1)
   assert.equal(typeMap.plan, '待办')
@@ -89,7 +93,22 @@ test('actual confirmation toast does not claim queryability for save-only or den
     [{ indexPolicyVersion: 1, mode: 'AI_ASSISTED', segments: [{ memoryEnabled: true }] }, true],
   ]) {
     let toastText
-    await Function('saving', 'editable', 'error', 'card', 'dirty', 'actions', 'indexPolicyVersionOf', 'recordConfirmationCopy', 'ui', 'router', 'toast', `${submit}; return submit({ recordDraft: ${JSON.stringify(draft)} })`)({ value: false }, { value: true }, { value: '' }, { value: { id: 'case' } }, { value: false }, { edit: async () => {}, submitRecord: async () => ({ state: 'SUCCEEDED' }), recordErrors: {} }, indexing.indexPolicyVersionOf, workflow.recordConfirmationCopy, {}, { push: async () => {} }, { info: value => { toastText = value } })
+    const ui = { selectedRecordActionId: 'case' }
+    const actions = {
+      edit: async () => ({ state: 'PENDING' }),
+      submitRecord: async () => ({ state: 'SUCCEEDED', result: { recordId: 12 } }),
+    }
+    const runSubmit = Function(
+      'saving', 'editable', 'error', 'card', 'dirty', 'actions', 'recordIdOf',
+      'recordConfirmationCopy', 'ui', 'router', 'toast', 'payload',
+      `${submit}\nreturn submit(payload)`,
+    )
+    await runSubmit(
+      { value: false }, { value: true }, { value: '' }, { value: { id: 'case' } }, { value: false },
+      actions, workflow.recordIdOf, workflow.recordConfirmationCopy, ui, { push: async () => {} },
+      { success: value => { toastText = value } }, { recordDraft: draft },
+    )
+    assert.equal(ui.highlightRecordId, 12)
     assert.equal(/仍可在对话中按需查询/.test(toastText), queryable, JSON.stringify(draft))
   }
 })

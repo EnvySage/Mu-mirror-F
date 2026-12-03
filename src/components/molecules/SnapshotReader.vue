@@ -2,15 +2,15 @@
 import { ref } from 'vue'
 import { reportAchievementActivity } from '@/api/achievements'
 import { vReadEnd } from '@/composables/useReadingEnd'
-const props = defineProps({ profile: { type: Object, required: true }, source: { type: String, default: 'current' } })
+const props = defineProps({ profile: { type: Object, required: true }, source: { type: String, default: 'current' }, showFull: Boolean })
 const expanded = ref(false)
 const fields = [['overall_summary', '总体画像'], ['mood_analysis', '情绪分析'], ['learning_analysis', '学习进展'], ['todo_analysis', '行动线索'], ['rhythm_analysis', '生活节奏']]
 function read() { reportAchievementActivity('snapshot.opened', props.profile.id, null, props.source) }
 </script>
 <template>
   <div class="snapshot-reader">
-    <button type="button" :aria-expanded="expanded" @click="expanded = !expanded">{{ expanded ? '收起完整画像 ↑' : '阅读完整画像 ↗' }}</button>
-    <div v-if="expanded" :key="profile.id" class="snapshot-reader-scroll" tabindex="0" aria-label="完整画像">
+    <button v-if="!showFull" type="button" :aria-expanded="expanded" @click="expanded = !expanded">{{ expanded ? '收起完整画像 ↑' : '阅读完整画像 ↗' }}</button>
+    <div v-if="showFull || expanded" :key="profile.id" class="snapshot-reader-scroll" tabindex="0" aria-label="完整画像">
       <article v-read-end="{ key: `${profile.id}:${source}`, onRead: read }"><section v-for="[field,label] in fields" :key="field"><h3>{{ label }}</h3><p>{{ profile[field] || '暂无分析' }}</p></section><section v-if="profile.user_tags?.length"><h3>个人标签</h3><p>{{ profile.user_tags.join(' · ') }}</p></section></article>
     </div>
   </div>

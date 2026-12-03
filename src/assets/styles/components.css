@@ -41,3 +41,32 @@
 
 /* ===== 分区眉标 ===== */
 .section-label { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .16em; color: var(--text-low); }
+
+/* Keep native details interaction without the browser's filled triangle. */
+summary.disclosure-chevron {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  list-style: none;
+  cursor: pointer;
+}
+summary.disclosure-chevron::marker { content: ""; }
+summary.disclosure-chevron::-webkit-details-marker { display: none; }
+summary.disclosure-chevron:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+summary.disclosure-chevron::after {
+  content: "";
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  margin-inline-start: auto;
+  margin-inline-end: 4px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform var(--motion-fast) ease;
+}
+details[open] > summary.disclosure-chevron::after { transform: translateY(2px) rotate(225deg); }
+@media (prefers-reduced-motion: reduce) {
+  summary.disclosure-chevron::after { transition: none; }
+}

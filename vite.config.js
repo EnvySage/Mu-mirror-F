@@ -8,6 +8,9 @@ import { androidArt } from './build/androidArt.js'
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
+  const apiTarget = env.VITE_API_TARGET || 'http://127.0.0.1:9050'
+  const apiUrl = new URL(apiTarget)
+  const localApi = apiUrl.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(apiUrl.hostname)
   if (mode === 'android') {
     if (env.VITE_DEMO_PREVIEW === 'true' || !/^https:\/\/[^/]+\/api\/?$/.test(env.VITE_API_BASE_URL || '')) {
       throw new Error('Android builds require a real HTTPS API and VITE_DEMO_PREVIEW disabled')
@@ -30,8 +33,9 @@ export default defineConfig(({ mode }) => {
       proxy: {
         '/api': {
           // 每台机器在 .env.local 里覆盖，不要把地址写进代码
-          target: env.VITE_API_TARGET || 'http://127.0.0.1:9050',
-          changeOrigin: true,
+          target: apiTarget,
+          // Keep the browser-facing Host for the local, same-origin /api proxy.
+          changeOrigin: !localApi,
         },
       },
     },

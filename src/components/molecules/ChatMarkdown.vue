@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
+import { citeTitle, findSource } from '@/utils/chatViewCitations'
 import { renderMarkdown } from '@/utils/mdPreview'
 
 const props = defineProps({
@@ -15,17 +16,6 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 }
 
-function findSource(n) {
-  const byN = props.sources.find(s => Number(s.n) === n)
-  if (byN) return byN
-  if (props.sources.some(s => s.n != null)) return null
-  return props.sources[n - 1] || null
-}
-
-function citeTitle(source) {
-  return [source.date, source.quote].filter(Boolean).join(' · ')
-}
-
 const html = computed(() => renderMarkdown(props.content, (file, n) => {
   if (file) {
     const ref = props.vaultRefs.find(r => Number(r.n) === n)
@@ -33,9 +23,9 @@ const html = computed(() => renderMarkdown(props.content, (file, n) => {
     return `<button type="button" class="cite-file-chip" data-vault-n="${n}" title="文件 · ${escapeHtml(ref.displayName)}">`
       + `<span class="cite-file-name">${escapeHtml(ref.displayName)}</span></button>`
   }
-  const citation = findSource(n)
+  const citation = findSource(props.sources, n)
   if (!citation) return null
-  return `<button type="button" class="cite-chip" data-cite-n="${n}" title="${escapeHtml(citeTitle(citation))}">${n}</button>`
+  return `<button type="button" class="cite-chip" data-cite-n="${n}" aria-label="打开引用 ${n}" title="${escapeHtml(citeTitle(citation))}">[${n}]</button>`
 }))
 
 function onClick(event) {
@@ -49,7 +39,7 @@ function onClick(event) {
   }
   const cite = target.closest('[data-cite-n]')
   if (cite) {
-    const citation = findSource(Number(cite.getAttribute('data-cite-n')))
+    const citation = findSource(props.sources, Number(cite.getAttribute('data-cite-n')))
     if (citation) emit('open-source', citation)
     return
   }

@@ -20,6 +20,10 @@ export function getGlossary() {
   return request.get('/glossary')
 }
 
+export function getGlossaryRevisions() {
+  return request.get('/glossary/revisions')
+}
+
 /**
  * 手动新增词条（直接 confirmed）
  * @param {{ term: string, aliases: string[], description: string }} data

@@ -6,16 +6,16 @@ import request from './request'
  * @returns {Promise<{ code: number, data: { id: string, username: string, createdAt: string } }>}
  */
 export function register(data) {
-  return request.post('/auth/register', data)
+  return request.post('/auth/register', data, { skipAuthHeader: true })
 }
 
 /**
  * 用户登录
  * @param {{ username: string, password: string }} data
- * @returns {Promise<{ code: number, data: { token: string, tokenType: string, expiresIn: number, user: { id: string, username: string, createdAt: string } } }>}
+ * @returns {Promise<{ code: number, data: { token: string, token_type: string, expires_in: number, user: { id: string, username: string, created_at: string } } }>}
  */
 export function login(data) {
-  return request.post('/auth/login', data, { skipAuthRedirect: true })
+  return request.post('/auth/login', data, { skipAuthHeader: true, skipAuthRedirect: true })
 }
 
 /**

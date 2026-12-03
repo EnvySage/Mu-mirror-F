@@ -1,6 +1,7 @@
 .ledger-page { display:flex; flex:1; min-height:0; overflow:auto; color:#edf5ff; }
 .ledger-page .page-content { flex:1; width:100%; min-width:0; padding-top:clamp(24px,4vw,48px); padding-bottom:48px; }
 .ledger-masthead { display:flex; align-items:center; justify-content:space-between; gap:18px; margin-bottom:30px; }
+.ledger-masthead-actions { display:flex; align-items:center; flex-shrink:0; gap:12px; }
 .ledger-title-line { display:flex; align-items:center; gap:24px; }
 .ledger-masthead h1 { margin:0; font-size:clamp(42px,6vw,72px); font-weight:900; line-height:1.15; letter-spacing:-.08em; transform:skew(-9deg); color:#fff; text-shadow:4px 4px 0 #1251e7; }
 .ledger-title-line time { padding:1px 12px 3px; background:var(--cyan); color:var(--night); transform:rotate(5deg); font:italic 800 26px/1.2 var(--font-display); box-shadow:4px 4px 0 var(--night); }
@@ -114,6 +115,8 @@
 @media(max-width:430px) {
   .ledger-page .page-content { padding-inline:14px; }
   .ledger-masthead { gap:12px; margin-bottom:24px; }
+  :global(.presentation-mode-mobile .ledger-masthead) { flex-wrap:wrap; }
+  :global(.presentation-mode-mobile .ledger-masthead-actions) { margin-inline-start:auto; gap:8px; }
   .ledger-title-line { gap:14px; }
   .ledger-title-line time { font-size:19px; padding-inline:8px; }
   .ledger-main-action { padding-inline:14px; font-size:14px; }

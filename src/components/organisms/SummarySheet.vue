@@ -2,9 +2,10 @@
 import { reportAchievementActivity } from '@/api/achievements'
 import { vReadEnd } from '@/composables/useReadingEnd'
 import SummarySources from '@/components/molecules/SummarySources.vue'
+import DisciplineSummary from '@/components/molecules/DisciplineSummary.vue'
 import { summarySourceIds } from '@/utils/summarySources'
 /**
- * 每日总结 sheet（v2 原型样式，T-F-R7 + 三轮接线 + 词典候选分区 R10）
+ * 每日总结按天浏览。
  * 数据源：GET /api/summaries
  *  - 不带 date：日报列表（新→旧，content 空、highlights 取前 3 行），游标分页
  *    （limit 每页条数 + before=summary_date 游标，只返回更早的；返回条数 < limit 即到底）
@@ -18,10 +19,8 @@ import { summarySourceIds } from '@/utils/summarySources'
  */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useSummariesStore } from '@/stores/summaries'
-import { useGlossaryStore } from '@/stores/glossary'
 import { useUIStore } from '@/stores/ui'
 import { useToastStore } from '@/stores/toast'
-import TermCard from '@/components/molecules/TermCard.vue'
 import { useDialogFocus, prepareDialogFocusHandoff } from '@/composables/useDialogFocus'
 import { useOverlayMotion } from '@/motion/useOverlayMotion'
 import { usePaperEntrance } from '@/motion/usePaperEntrance'
@@ -39,15 +38,11 @@ const PREFETCH_OFFSET = 160
 const MISSING_LOOKBACK = 7
 
 const summaries = useSummariesStore()
-const glossary = useGlossaryStore()
 const ui = useUIStore()
 const toast = useToastStore()
 
 /** 当前展开全文的日报日期（YYYY-MM-DD） */
 const expandedDate = ref(null)
-
-/** 正在操作（确认/保存）的词条 id，禁按钮防双击 */
-const busyTermId = ref(null)
 
 /** 滚动容器（触底判定 + 打开时复位到顶部） */
 const bodyEl = ref(null)
@@ -80,8 +75,6 @@ watch(() => props.show, (val) => {
     summaries.fetchList({ limit: PAGE_SIZE })
     // 缺失日（有记录但没生成成功）：渲染成流里的一行，补生成按钮挂在那一天上
     summaries.fetchMissing(MISSING_LOOKBACK)
-    // 词条候选：sheet 打开即拉（pending 组给候选分区，设置页共用同一 store）
-    if (!glossary.pending.length) glossary.fetch()
     nextTick(() => {
       if (bodyEl.value) bodyEl.value.scrollTop = 0
     })
@@ -199,46 +192,6 @@ function genTime(dateStr) {
   return dateStr ? dateStr.slice(11, 16) : ''
 }
 
-// ==================== 词条候选（lexicon-design.md 5a） ====================
-
-/** [确认] → POST confirm，toast「下次对话开始使用」 */
-async function onConfirm(term) {
-  busyTermId.value = term.id
-  const ok = await glossary.confirm(term.id)
-  busyTermId.value = null
-  if (ok) toast.success(`「${term.term}」已生效 · 下次对话开始使用`)
-  else toast.error(glossary.error || '确认失败')
-}
-
-/** [改一改] 保存 → PUT */
-async function onSave(term, data) {
-  busyTermId.value = term.id
-  const ok = await glossary.update(term.id, data)
-  busyTermId.value = null
-  if (ok) toast.success('已更新')
-  else toast.error(glossary.error || '保存失败')
-}
-
-/** [不要] → dismiss，卡片淡出（TermCard 内先放淡出动画再 emit） */
-async function onDismiss(term) {
-  const ok = await glossary.dismiss(term.id)
-  if (ok) toast.info(`「${term.term}」已忽略 · 30 天后可能重新浮现`)
-  else toast.error('操作失败')
-}
-
-/** 依据 → 关 sheet 打开来源记录详情（复用 openRecord 交互）
- *
- * 用 source_record_id（records 主键），不是 source_chunk_id（chunks 主键）——详情面板按
- * records.id 查，两表号段重叠会翻到同号的另一条记录。
- */
-function openSource(term) {
-  if (term.source_record_id == null) return
-  cancelFocusHandoff = prepareDialogFocusHandoff()
-  pendingHandoff = () => {
-    ui.openRecordWithActivity(term.source_record_id, { kind: 'glossary.source_opened', subjectId: term.id, otherId: term.source_record_id })
-  }
-  ui.closeSummarySheet()
-}
 </script>
 
 <template>
@@ -321,6 +274,7 @@ function openSource(term) {
                     <template v-else-if="row.item.content">
                       <p :id="`summary-body-${row.date}`" v-read-end="{ key: row.item.summary_date, onRead: () => reportAchievementActivity('summary.opened', row.item.summary_date) }" class="summary-text">{{ row.item.content }}</p>
                       <SummarySources :date="row.item.summary_date" :source-ids="summarySourceIds(row.item.stats)" @open-record="id => { cancelFocusHandoff = prepareDialogFocusHandoff(); pendingHandoff = () => { ui.selectedRecordId = id; ui.showDetail = true }; ui.closeSummarySheet() }" />
+                      <DisciplineSummary :date="row.date" @click="emit('close')" />
                       <button class="summary-expand" :aria-expanded="true" :aria-controls="`summary-body-${row.date}`" @click="toggleItem(row.item)">收起全文 <span aria-hidden="true">↑</span></button>
                     </template>
                     <div v-else class="summary-empty" role="alert">全文加载失败 <button class="summary-expand" @click="summaries.fetchDetail(row.item.summary_date)">重试</button><button class="summary-expand" @click="toggleItem(row.item)">收起</button></div>
@@ -350,28 +304,7 @@ function openSource(term) {
             </div>
           </template>
 
-          <!-- 词条候选分区（总结正文之后，独立分区；无候选不渲染。
-               注意：summaries.error / loading 时不在此分支挂载，候选独立于日报状态） -->
-          <div v-if="!summaries.loading && !summaries.error && glossary.pending.length" class="glossary-section">
-            <div class="glossary-head">
-              <span class="glossary-title">个人词典候选</span>
-              <span class="glossary-count">{{ glossary.pending.length }}</span>
-            </div>
-            <TermCard
-              v-for="t in glossary.pending"
-              :key="t.id"
-              :term="t"
-              group="pending"
-              :busy="busyTermId === t.id"
-              @confirm="onConfirm(t)"
-              @save="data => onSave(t, data)"
-              @dismiss="onDismiss(t)"
-              @open-source="openSource"
-            />
-          </div>
-
-          <!-- 空态：无候选且无日报 -->
-          <div v-if="!summaries.loading && !summaries.error && !monthGroups.length && !glossary.pending.length" class="summary-empty summary-state">
+          <div v-if="!summaries.loading && !summaries.error && !monthGroups.length" class="summary-empty summary-state">
             <span class="state-mark" aria-hidden="true">↗</span><h3>你的日常，还在写下第一页。</h3><p>先留下今天的记录，Mirror 会在次日凌晨整理成总结。</p><button class="state-action" @click="startWriting">写下今天 <span aria-hidden="true">↗</span></button>
           </div>
         </div>

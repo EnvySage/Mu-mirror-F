@@ -23,6 +23,7 @@ import { useSettingsStore } from '@/stores/settings'
 import { useTodoStore } from '@/stores/todo'
 import TodoSuggestionCard from '@/components/molecules/TodoSuggestionCard.vue'
 import TodoChainCard from '@/components/molecules/TodoChainCard.vue'
+import DisciplineOverview from '@/components/molecules/DisciplineOverview.vue'
 import { MOOD_COLOR } from '@/constants/moodColor'
 import { moodMap, typeMap, CONTENT_TYPES } from '@/constants/tags'
 import { parseDate } from '@/utils/time'
@@ -31,7 +32,8 @@ import { vReadEnd } from '@/composables/useReadingEnd'
 import SummarySources from '@/components/molecules/SummarySources.vue'
 import { summarySourceIds } from '@/utils/summarySources'
 
-const emit = defineEmits(['open-record', 'open-summaries'])
+defineProps({ discipline: Object })
+const emit = defineEmits(['open-record', 'open-summaries', 'reload-discipline'])
 
 const recordsStore = useRecordsStore()
 const statsStore = useStatsStore()
@@ -238,6 +240,8 @@ const orphanSuggestions = computed(() => {
         </div>
       </template>
       <div v-else class="side-empty">今天还没有记录</div>
+      <DisciplineOverview v-if="discipline" :key="discipline.date" v-bind="discipline"
+        @reload="emit('reload-discipline')" />
     </section>
 
     <!-- 2. 每日总结 -->

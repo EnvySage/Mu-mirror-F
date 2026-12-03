@@ -55,7 +55,7 @@ export function useGrowthDock(canToggle) {
       if (opening) gsap.set(wrapper, { height: 0, opacity: 0, overflow: 'hidden' })
       const height = content.getBoundingClientRect().height
       const view = scroller?.getBoundingClientRect()
-      const anchor = opening ? wrapper : origin.value.closest('.mirror-surface')
+      const anchor = opening ? wrapper : origin.value.closest('.mirror-surface') || origin.value
       const desired = scroller ? scroller.scrollTop + anchor.getBoundingClientRect().top - view.top - 16 : 0
       const scrollTarget = scroller ? Math.max(0, Math.min(desired, scroller.scrollHeight + (opening ? height : 0) - scroller.clientHeight)) : 0
       const scrollDelta = scroller ? scrollTarget - scroller.scrollTop : 0

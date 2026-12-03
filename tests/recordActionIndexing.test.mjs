@@ -49,7 +49,7 @@ test('actual form submit respects explicit memory denial and an indexing skip', 
   const submit = source.slice(source.indexOf('function submit()'), source.indexOf('defineExpose'))
   let saved
   const payload = { value: { recordDraft: { mode: 'AI_ASSISTED', segments: [{ memoryEnabled: false, todoEnabled: true, embeddingEnabled: false }] } } }
-  Function('payload', 'running', 'growthDefinitionChanged', 'supportsGrowthReview', 'growthAxes', 'clone', 'buildRecordSubmission', 'emit', `${submit}; submit()`)(payload, { value: false }, { value: false }, { value: false }, { value: [] }, structuredClone, indexing.buildRecordSubmission, (event, value) => { if (event === 'save') saved = value })
+  Function('payload', 'running', 'growthDefinitionChanged', 'supportsGrowthReview', 'growth', 'growthAxes', 'clone', 'buildRecordSubmission', 'emit', `${submit}; submit()`)(payload, { value: false }, { value: false }, { value: false }, { configured: false }, { value: [] }, structuredClone, indexing.buildRecordSubmission, (event, value) => { if (event === 'save') saved = value })
   assert.equal(saved.recordDraft.segments[0].memoryEnabled, false)
   assert.equal(saved.recordDraft.segments[0].embeddingEnabled, false)
   assert.equal(saved.recordDraft.segments[0].todoEnabled, true)
@@ -68,7 +68,7 @@ test('real body editor resets suggestions only on a body change, preserving a la
   const source = await readFile(new URL('../src/components/organisms/action-forms/RecordActionForm.vue', import.meta.url), 'utf8')
   const functions = source.slice(source.indexOf('function updateSegment('), source.indexOf('function tagsText('))
   const payload = { value: { recordDraft: { finalContent: '原文', segments: [{ text: '原文', embeddingEnabled: false, memoryEnabled: true }] } } }
-  const handlers = Function('payload', 'props', 'emit', 'clone', 'resetEmbeddingSuggestion', `${functions}; return { updateSegment, updateFinalContent }`)(payload, { expanded: true }, () => {}, structuredClone, indexing.resetEmbeddingSuggestion)
+  const handlers = Function('payload', 'props', 'emit', 'clone', 'resetEmbeddingSuggestion', 'chosenIndexing', `${functions}; return { updateSegment, updateFinalContent }`)(payload, { expanded: true }, () => {}, structuredClone, indexing.resetEmbeddingSuggestion, new Set())
   handlers.updateFinalContent('改过的正文')
   assert.equal(payload.value.recordDraft.segments[0].embeddingEnabled, true)
   handlers.updateSegment(0, 'embeddingEnabled', false)
@@ -77,7 +77,7 @@ test('real body editor resets suggestions only on a body change, preserving a la
   handlers.updateFinalContent('改过的正文')
   assert.equal(payload.value.recordDraft.segments[0].embeddingEnabled, false, 'an unchanged input event cannot erase the manual selection')
   handlers.updateSegment(0, 'text', '再次修改片段正文')
-  assert.equal(payload.value.recordDraft.segments[0].embeddingEnabled, true)
+  assert.equal(payload.value.recordDraft.segments[0].embeddingEnabled, false, 'later edits preserve the explicit choice')
 })
 
 test('actual detail polling follows version one chunk pending while retaining legacy PENDING', async () => {

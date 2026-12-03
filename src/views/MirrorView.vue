@@ -1,49 +1,134 @@
 <script setup>
+import { computed, nextTick, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import LedgerMirrorDigest from '@/components/ledger/LedgerMirrorDigest.vue'
+import DisciplineSummary from '@/components/molecules/DisciplineSummary.vue'
+import MobileSummaryButton from '@/components/molecules/MobileSummaryButton.vue'
 import { useMirrorView } from '@/composables/useMirrorView'
-const { SnapshotReader, TarotEntry, ref, StatisticsDeck, PortraitCollage, SelectMenu, PageMasthead, MirrorStage, mirror, statsStore, todoStore, ui, mirrorStage, preparingGeneration, mirrorBusy, reloadMirror, mirrorName, openTodoCount, stats, justSettled, moodSegments, learningEvidence, chains, openTodoRecord, moodLegend, freqSummary, statsFirstLoad, statsUnavailable, shortDateTime, timeline, TIMELINE_RETENTION, timelineNote, onViewSnapshot, snapshotReadSource, onBackToLatest, compareMode, compareAId, compareBId, toggleCompare, compareA, compareB, compareLoading, driftDelta, driftDeltaLabel, driftDeltaTier, compareReady, compareAOptions, compareBOptions, onGenerate, ghostMonth, monthLabel, invalidationReasonText, ghostMonthOptions, confirmingMonth, cancelMonthConfirmButton, requestMonthGeneration, closeMonthConfirmation, onGenerateMonthly, confirmMonthGeneration } = useMirrorView()
+const { SnapshotReader, TarotEntry, StatisticsDeck, PortraitCollage, SelectMenu, PageMasthead, MirrorStage, mirror, statsStore, todoStore, ui, mirrorStage, preparingGeneration, mirrorBusy, reloadMirror, mirrorName, openTodoCount, stats, justSettled, moodSegments, learningEvidence, chains, openTodoRecord, moodLegend, freqSummary, statsFirstLoad, statsUnavailable, shortDateTime, timeline, TIMELINE_RETENTION, timelineNote, onViewSnapshot, snapshotReadSource, onBackToLatest, compareMode, compareAId, compareBId, toggleCompare, compareA, compareB, compareLoading, driftDelta, driftDeltaLabel, driftDeltaTier, compareReady, compareAOptions, compareBOptions, onGenerate, ghostMonth, monthLabel, invalidationReasonText, ghostMonthOptions, confirmingMonth, cancelMonthConfirmButton, requestMonthGeneration, closeMonthConfirmation, onGenerateMonthly, confirmMonthGeneration } = useMirrorView()
+
+const route = useRoute()
+const mobileProfileOpen = ref(false)
+const profileHeading = ref(null)
+const mobileHistoryExpanded = ref(false)
+const mobileStatsOpen = ref(false)
+const mobileLedgerOpen = ref(false)
+let profileOpener = null
+
+const mobileArchiveRows = computed(() => timeline.value.slice(1, 3))
+const mobileAllSnapshots = computed(() => [...timeline.value.slice(0, 1), ...timeline.value.slice(3)])
+const mobileHasArchiveControls = computed(() => timeline.value.length || mirror.snapshotsHasMore || mirror.snapshotsError || mirror.snapshotMonthsLoading || mirror.snapshotMonthsError || mirror.generatableMonths.length)
+const archiveReading = computed(() => timeline.value.length && !timeline.value[0].viewing)
+const mobileSnapshotLoading = computed(() => mirror.loading || (mirror.isEmpty && !mirror.error && !mirror.snapshotsError && (mirror.snapshotsLoading || mirror.snapshots === null)))
+
+async function openMobileProfile(opener) {
+  if (!ui.isMobile || route.name !== 'mirror' || !mirror.profile) return
+  profileOpener = opener
+  mobileProfileOpen.value = true
+  await nextTick()
+  profileHeading.value?.focus()
+}
+
+function closeMobileProfile() {
+  mobileProfileOpen.value = false
+  const opener = profileOpener?.isConnected ? profileOpener : mirrorStage.value?.readButton
+  opener?.focus()
+}
+
+function onProfileEscape(event) {
+  if (!ui.isMobile) return
+  event.preventDefault()
+  event.stopPropagation()
+  closeMobileProfile()
+}
+
+function toggleMobileProfile(event) {
+  if (mobileProfileOpen.value) closeMobileProfile()
+  else openMobileProfile(event.currentTarget)
+}
+
+async function openMobileSnapshot(node, event) {
+  if (mirrorBusy.value || mirror.loading) return
+  const opener = event.currentTarget
+  await onViewSnapshot(node)
+  if (mirror.currentSnapshotId === node.id) await openMobileProfile(opener)
+}
+
+async function restoreLatestSnapshot() {
+  await onBackToLatest()
+  if (ui.isMobile && mobileProfileOpen.value && route.name === 'mirror') profileHeading.value?.focus()
+}
+
+function mobileHistoryDate(node) {
+  return node.full.length >= 10 ? node.full.slice(5, 10).replace('-', '.') : node.label
+}
 </script>
 
 <template>
-  <div class="page mirror-page">
+  <div class="page mirror-page" :class="{ 'mirror-page--mobile': ui.isMobile }">
   <div class="page-content">
-  <PageMasthead title="我的镜子" english="MY REFLECTION" description="回望记录，看见这段时间的自己">
+  <header v-if="ui.isMobile" class="mobile-mirror-masthead">
+    <div><h1>我的镜子</h1><span aria-hidden="true">MY REFLECTION</span></div>
+    <div class="mobile-mirror-actions">
+    <button type="button" class="mobile-mirror-generate" :disabled="mirrorBusy || mirror.loading" @click="onGenerate">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 4v16M4 12h16" /></svg>
+      {{ preparingGeneration || mirror.generating ? '正在显影…' : '生成新快照' }}
+    </button>
+    <MobileSummaryButton />
+    </div>
+  </header>
+  <PageMasthead v-else title="我的镜子" english="MY REFLECTION" description="回望记录，看见这段时间的自己">
   <span class="period-caption">近 30 天</span>
   <button class="p3-button" :disabled="mirrorBusy || mirror.loading" @click="onGenerate">{{ preparingGeneration || mirror.generating ? '正在显影…' : '生成新快照' }}<span aria-hidden="true">↗</span></button>
   </PageMasthead>
-  <TarotEntry />
-  <LedgerMirrorDigest />
+  <TarotEntry v-if="!ui.isMobile" />
+  <LedgerMirrorDigest v-if="!ui.isMobile" />
   <MirrorStage
   ref="mirrorStage" :profile="mirror.profile" :nodes="timeline" :current-id="mirror.currentSnapshotId"
   :busy="mirrorBusy || mirror.loading"
+  :mobile="ui.isMobile" :reading="mobileProfileOpen" :loading="mobileSnapshotLoading" :generating="mirror.generating"
   :metrics="[
   { value: statsUnavailable ? '—' : stats[0].display, label: '次记录' },
   { value: statsUnavailable ? '—' : stats[1].display, label: '个活跃日' },
   { value: statsUnavailable ? '—' : statsStore.todo.completed, label: '件已完成' },
   ]"
-  @select="onViewSnapshot" @write="ui.openWriteModal()"
-  />
-  <div class="reflection-status" aria-label="近期状态概览">
+  @select="onViewSnapshot" @write="ui.openWriteModal()" @read="toggleMobileProfile"
+  >
+    <template #after-surface>
+      <div id="mirror-mobile-profile" />
+      <section class="mobile-recent-status" aria-labelledby="mobile-recent-title">
+        <header><h2 id="mobile-recent-title">近期状态</h2><span>近 30 天</span></header>
+        <dl>
+          <div><dt>常见情绪</dt><dd>{{ statsFirstLoad ? '读取中…' : statsUnavailable ? '—' : moodSegments[0]?.label || '暂无' }}</dd></div>
+          <div><dt>记录</dt><dd><b>{{ statsUnavailable ? '—' : stats[0].display }}</b> 条</dd></div>
+          <div><dt>进行中</dt><dd><b>{{ statsUnavailable ? '—' : openTodoCount }}</b> 件待办</dd></div>
+        </dl>
+        <div v-if="statsStore.error" class="mobile-stats-error" role="alert"><span>近期统计暂时无法加载</span><button type="button" @click="statsStore.fetchStats(30, true)">重试</button></div>
+      </section>
+    </template>
+  </MirrorStage>
+  <div v-if="!ui.isMobile" class="reflection-status" aria-label="近期状态概览">
   <div><span>最近的情绪</span><strong>{{ statsFirstLoad ? '正在读取…' : statsUnavailable ? '暂不可用' : moodSegments[0]?.label || '等待记录' }}</strong><i :style="{ background: moodSegments[0]?.color || 'var(--cyan)' }" /></div>
   <div><span>经常关注</span><strong>{{ statsUnavailable ? '暂不可用' : statsStore.keyword_top[0]?.keyword || '从下一条记录开始' }}</strong></div>
   <div><span>仍在推进</span><strong>{{ statsUnavailable ? '—' : openTodoCount }} <small>件待办</small></strong></div>
   </div>
-  <div v-if="statsStore.error" class="stats-error" role="alert"><span>近期统计暂时无法加载</span><button class="p3-link" @click="statsStore.fetchStats(30, true)">重试</button></div>
+  <DisciplineSummary v-if="!ui.isMobile" />
+  <div v-if="!ui.isMobile && statsStore.error" class="stats-error" role="alert"><span>近期统计暂时无法加载</span><button class="p3-link" @click="statsStore.fetchStats(30, true)">重试</button></div>
   <div v-if="mirror.error && !mirror.profile" class="mirror-error" role="alert"><p>{{ mirror.error }}</p><button class="p3-button secondary" @click="reloadMirror">重新加载快照</button></div>
 
-  <div v-else-if="mirror.generating" class="processing-view">
+  <div v-else-if="!ui.isMobile && mirror.generating" class="processing-view">
   <div class="processing-ring" />
   <div class="processing-title">正在生成画像快照</div>
   <div class="processing-desc">正在整理你的经历、成长和近期状态，请稍等片刻。</div>
   </div>
 
-  <div v-else-if="mirror.isEmpty && (mirror.loading || mirror.snapshots === null || mirror.snapshotsLoading)" class="processing-view" role="status">
+  <div v-else-if="!ui.isMobile && mirror.isEmpty && (mirror.loading || mirror.snapshots === null || mirror.snapshotsLoading)" class="processing-view" role="status">
   <div class="processing-ring" />
   <div class="processing-title">正在读取镜子归档</div>
   <div class="processing-desc">检查是否有可查阅的历史快照</div>
   </div>
 
-  <div v-else-if="mirror.isEmpty && mirror.error" class="empty-state" style="padding:70px 20px">
+  <div v-else-if="!ui.isMobile && mirror.isEmpty && mirror.error" class="empty-state" style="padding:70px 20px">
   <div class="empty-title">暂时无法打开镜子归档</div>
   <div class="empty-desc">{{ mirror.error }}</div>
   <button class="mirror-generate" style="max-width:260px;margin:20px auto 0" @click="mirror.fetchSnapshots">
@@ -52,7 +137,7 @@ const { SnapshotReader, TarotEntry, ref, StatisticsDeck, PortraitCollage, Select
   </div>
 
 
-  <div v-else-if="mirror.isEmpty" class="empty-state" style="padding:70px 20px">
+  <div v-else-if="!ui.isMobile && mirror.isEmpty" class="empty-state" style="padding:70px 20px">
   <div class="empty-icon">
   <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l2.5 2.5"/></svg>
   </div>
@@ -64,9 +149,39 @@ const { SnapshotReader, TarotEntry, ref, StatisticsDeck, PortraitCollage, Select
   </button>
   </div>
 
-  <template v-else-if="mirror.profile">
+  <section v-if="ui.isMobile" class="mobile-snapshot-history" aria-labelledby="mobile-history-title">
+    <header>
+      <h2 id="mobile-history-title">历史快照</h2>
+      <button v-if="timeline.length >= 2" type="button" class="mobile-compare-toggle" :aria-expanded="compareMode" aria-controls="mirror-compare" @click="toggleCompare">
+        {{ compareMode ? '退出对比' : '对比快照' }} <span aria-hidden="true">↗</span>
+      </button>
+    </header>
+    <button v-for="node in mobileArchiveRows" :key="node.id" type="button" class="mobile-history-row"
+      :aria-current="node.viewing ? 'true' : undefined" :aria-disabled="mirrorBusy || mirror.loading" @click="openMobileSnapshot(node, $event)">
+      <time :datetime="node.full || undefined">{{ mobileHistoryDate(node) }}</time>
+      <span class="mobile-history-story">{{ node.summary || node.label }}</span>
+      <span class="mobile-history-kind">{{ node.type === 'monthly' ? '月度画像' : '手动快照' }}</span><span aria-hidden="true">›</span>
+    </button>
+    <div v-if="mirror.snapshotsError && !timeline.length" class="mobile-history-message" role="alert">快照历史暂时无法加载 <button type="button" @click="mirror.fetchSnapshots()">重试</button></div>
+    <p v-else-if="mirror.snapshotsLoading && !timeline.length" class="mobile-history-message" role="status">正在读取历史快照…</p>
+    <p v-else-if="!mobileArchiveRows.length" class="mobile-history-message">暂无更早的快照</p>
+    <details v-show="mobileHasArchiveControls" class="mobile-archive-details" :open="mobileHistoryExpanded" @toggle="mobileHistoryExpanded = $event.target.open">
+      <summary class="disclosure-chevron">全部快照与归档选项</summary>
+      <div v-if="mobileHistoryExpanded" class="mobile-history-archive">
+        <button v-for="node in mobileAllSnapshots" :key="node.id" type="button" class="mobile-history-row"
+          :aria-current="node.viewing ? 'true' : undefined" :aria-disabled="mirrorBusy || mirror.loading" @click="openMobileSnapshot(node, $event)">
+          <time :datetime="node.full || undefined">{{ mobileHistoryDate(node) }}</time>
+          <span class="mobile-history-story">{{ node.summary || node.label }}</span>
+          <span class="mobile-history-kind">{{ node.latest ? '最新归档' : node.type === 'monthly' ? '月度画像' : '手动快照' }}</span><span aria-hidden="true">›</span>
+        </button>
+      </div>
+      <div id="mirror-mobile-archive-controls" />
+    </details>
+  </section>
 
-  <div class="portrait-section card timeline-card">
+  <template v-if="ui.isMobile || (mirror.profile && !mirror.isEmpty && !mirror.generating)">
+
+  <div v-show="!ui.isMobile" class="portrait-section card timeline-card">
 
   <div class="timeline-head">
   <span class="section-label">快照时间线</span>
@@ -91,7 +206,8 @@ const { SnapshotReader, TarotEntry, ref, StatisticsDeck, PortraitCollage, Select
   </div>
   <div v-else-if="!mirror.snapshotsLoading" class="portrait-text">暂无历史快照，生成第一份画像后这里会出现时间线。</div>
 
-  <div v-if="mirror.snapshotsHasMore || mirror.snapshotsLoadingMore || mirror.snapshotsError" class="timeline-more">
+  <Teleport :disabled="!ui.isMobile" to="#mirror-mobile-archive-controls" defer>
+  <div v-if="mirror.snapshotsHasMore || mirror.snapshotsLoadingMore || (mirror.snapshotsError && (!ui.isMobile || timeline.length))" class="timeline-more">
   <span v-if="mirror.snapshotsError" class="timeline-more-error" role="status">{{ mirror.snapshotsError }}</span>
   <button
   type="button"
@@ -104,37 +220,37 @@ const { SnapshotReader, TarotEntry, ref, StatisticsDeck, PortraitCollage, Select
   </div>
 
 
-  <div v-if="mirror.generatableMonths.length" class="ghost-card">
-  <div class="ghost-head">
-  <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-  为历史月份生成镜子
-  </div>
-  <div class="ghost-actions">
-  <SelectMenu
-  v-model="ghostMonth"
-  class="ghost-select"
-  :options="ghostMonthOptions"
-  size="sm"
-  :block="false"
-  aria-label="选择要生成月度画像的月份"
-  />
-  <button type="button" class="ghost-btn" :disabled="mirrorBusy || !ghostMonth" @click="onGenerateMonthly">
-  <svg v-if="!mirror.generatingMonthly" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-  {{ mirror.generatingMonthly ? '照镜中…' : '新建版本' }}
-  </button>
-  </div>
-  <div v-if="mirror.snapshotMonthsError" class="ghost-loading" role="status">{{ mirror.snapshotMonthsError }} <button type="button" @click="mirror.fetchSnapshotMonths()">重试</button></div>
-  <div v-else-if="mirror.generatingMonthly" class="ghost-loading">正在生成新镜子…</div>
-  </div>
+  <section v-if="mirror.generatableMonths.length" class="ghost-card" aria-labelledby="mirror-months-title">
+    <div class="ghost-copy">
+      <h3 id="mirror-months-title" class="ghost-head">为历史月份生成镜子</h3>
+      <p class="ghost-help">选择月份，新建画像版本。已有版本仍可查看。</p>
+    </div>
+    <div class="ghost-actions">
+      <SelectMenu
+        v-model="ghostMonth"
+        class="ghost-select"
+        :options="ghostMonthOptions"
+        size="sm"
+        aria-label="选择要生成月度画像的月份"
+      />
+      <button type="button" class="ghost-btn" :disabled="mirrorBusy || !ghostMonth" @click="onGenerateMonthly">
+        <svg v-if="!mirror.generatingMonthly" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        {{ mirror.generatingMonthly ? '生成中…' : '新建版本' }}
+      </button>
+    </div>
+    <div v-if="mirror.snapshotMonthsError" class="ghost-loading" role="status">{{ mirror.snapshotMonthsError }} <button type="button" @click="mirror.fetchSnapshotMonths()">重试</button></div>
+    <p v-else-if="mirror.generatingMonthly" class="ghost-loading" role="status">正在生成新镜子…</p>
+  </section>
   <div v-else-if="mirror.snapshotMonthsLoading" class="timeline-idle" role="status">正在查找可生成的历史月份…</div>
   <div v-else-if="mirror.snapshotMonthsError" class="timeline-idle" role="status">
   {{ mirror.snapshotMonthsError }} <button type="button" @click="mirror.fetchSnapshotMonths()">重试</button>
   </div>
   <p v-else-if="timeline.length" class="timeline-idle">暂无可生成的历史月份</p>
+  </Teleport>
   </div>
 
 
-  <div v-if="compareMode" class="portrait-section card compare-card">
+  <div v-if="compareMode" id="mirror-compare" class="portrait-section card compare-card">
   <div class="chart-head" style="margin-bottom:12px">
   <span class="section-label">阶段对比</span>
   <span v-if="driftDelta !== null" :class="['delta-chip', `tier-${driftDeltaTier}`]">
@@ -251,21 +367,28 @@ const { SnapshotReader, TarotEntry, ref, StatisticsDeck, PortraitCollage, Select
   </div>
 
 
-  <div :class="['mirror-hero', 'card', { settled: justSettled }]">
+  <Teleport :disabled="!ui.isMobile" to="#mirror-mobile-profile" defer>
+  <div v-if="mirror.profile && (!ui.isMobile || mobileProfileOpen)" :class="['mirror-hero', 'card', { settled: justSettled && !ui.isMobile }]" @keydown.esc="onProfileEscape">
   <div class="mirror-hero-inner">
   <div class="mirror-hero-main">
-  <div class="mirror-greeting">从你的记录中，看到这些变化</div>
-  <div class="mirror-name">{{ mirrorName }}</div>
+  <header v-if="ui.isMobile" class="mobile-profile-head">
+    <h2 ref="profileHeading" tabindex="-1">完整画像</h2>
+    <button type="button" @click="closeMobileProfile">收起画像 <span aria-hidden="true">↑</span></button>
+  </header>
+  <template v-else>
+    <div class="mirror-greeting">从你的记录中，看到这些变化</div>
+    <div class="mirror-name">{{ mirrorName }}</div>
+  </template>
   <div v-if="!mirror.isEmpty" class="mirror-viewing-line">
   正在查看：{{ shortDateTime(mirror.profile.created_at) }}
   <span :class="['snapshot-type-badge', `badge-${mirror.profile.snapshot_type === 'monthly' ? 'monthly' : 'manual'}`]">
   {{ mirror.profile.snapshot_type === 'monthly' ? '月度快照' : '手动快照' }}
   </span>
   <button
-  v-if="timeline.length && !timeline[0].viewing"
+  v-if="archiveReading"
   type="button"
   class="back-latest-btn"
-  @click="onBackToLatest"
+  @click="restoreLatestSnapshot"
   >回到最新</button>
   </div>
   <div v-if="mirror.profile.context_status === 'archive_only' || mirror.profile.archive_discontinuity" class="mirror-archive-note" role="status">
@@ -281,9 +404,9 @@ const { SnapshotReader, TarotEntry, ref, StatisticsDeck, PortraitCollage, Select
   <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg>
   较上月漂移 Δ {{ mirror.profile.drift_distance }} · {{ mirror.drift.level }}
   </div>
-  <div class="mirror-overall">{{ mirror.profile.overall_summary || '还没有总体总结，先去写几条记录吧。' }}</div>
-  <SnapshotReader :profile="mirror.profile" :source="snapshotReadSource" />
-  <button class="mirror-generate" :disabled="mirrorBusy" @click="onGenerate">
+  <div v-if="!ui.isMobile" class="mirror-overall">{{ mirror.profile.overall_summary || '还没有总体总结，先去写几条记录吧。' }}</div>
+  <SnapshotReader :profile="mirror.profile" :source="snapshotReadSource" :show-full="ui.isMobile" />
+  <button v-if="!ui.isMobile" class="mirror-generate" :disabled="mirrorBusy" @click="onGenerate">
   <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6"/></svg>
   {{ mirror.generating ? '生成中…' : '更新这一刻的快照' }}
   </button>
@@ -300,16 +423,42 @@ const { SnapshotReader, TarotEntry, ref, StatisticsDeck, PortraitCollage, Select
 
   </div>
   </div>
+  </Teleport>
 
   <StatisticsDeck
+  v-if="!ui.isMobile"
   :stats="statsStore" :loading="statsFirstLoad"
   :legend="moodLegend" :summary="freqSummary" :mood-note="mirror.profile.mood_analysis"
   />
 
   <PortraitCollage
+  v-if="!ui.isMobile"
   :profile="mirror.profile" :evidence="learningEvidence" :chains="chains"
   :loading="todoStore.chainsLoading" @open-record="openTodoRecord"
   />
+  </template>
+  <template v-if="ui.isMobile">
+    <nav class="mobile-mirror-tools" aria-label="镜子中的其他工具">
+      <RouterLink :to="{ name: 'tarot' }">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m12 2 3 7 7 3-7 3-3 7-3-7-7-3 7-3 3-7Z" /></svg>
+        塔罗 <span aria-hidden="true">↗</span>
+      </RouterLink>
+      <button type="button" class="mobile-ledger-toggle" :aria-expanded="mobileLedgerOpen" aria-controls="mobile-ledger-digest" @click="mobileLedgerOpen = !mobileLedgerOpen">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 3h14v18l-4-2-3 2-3-2-4 2V3Zm4 5h6M9 12h6" /></svg>
+        本月消费回顾 <span aria-hidden="true">{{ mobileLedgerOpen ? '↑' : '↗' }}</span>
+      </button>
+    </nav>
+    <div id="mobile-ledger-digest">
+      <LedgerMirrorDigest v-if="mobileLedgerOpen" />
+    </div>
+    <div v-if="statsStore.stats || statsStore.loading" class="mobile-mirror-secondary">
+      <details class="mobile-statistics-details" :open="mobileStatsOpen" @toggle="mobileStatsOpen = $event.target.open">
+        <summary class="disclosure-chevron">近期统计详情</summary>
+        <StatisticsDeck v-if="mobileStatsOpen" :stats="statsStore" :loading="statsFirstLoad" :legend="moodLegend" :summary="freqSummary" />
+        <PortraitCollage v-if="mobileStatsOpen && mirror.profile" evidence-only :profile="mirror.profile" :evidence="learningEvidence" :chains="chains" :loading="todoStore.chainsLoading" @open-record="openTodoRecord" />
+      </details>
+    </div>
+    <DisciplineSummary class="mobile-mirror-discipline" />
   </template>
   </div>
   <Teleport to="body">
@@ -340,3 +489,4 @@ const { SnapshotReader, TarotEntry, ref, StatisticsDeck, PortraitCollage, Select
 
 <style scoped src="@/assets/styles/mirror-view.css"></style>
 <style scoped src="@/assets/styles/mirror-view-2.css"></style>
+<style scoped src="@/assets/styles/mirror-view-mobile.css"></style>

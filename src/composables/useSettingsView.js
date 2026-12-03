@@ -6,11 +6,8 @@ import { useRouter } from 'vue-router'
 import { useSettingsStore } from '@/stores/settings'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
-import { useGlossaryStore } from '@/stores/glossary'
-import { useUIStore } from '@/stores/ui'
 import { exportData } from '@/api/export'
 import SettingsItem from '@/components/molecules/SettingsItem.vue'
-import TermCard from '@/components/molecules/TermCard.vue'
 import SelectMenu from '@/components/atoms/SelectMenu.vue'
 import { usePresentationMode } from '@/composables/usePresentationMode'
 import { prefersReducedMotion } from '@/motion/core'
@@ -21,8 +18,6 @@ const router = useRouter()
 const settingsStore = useSettingsStore()
 const auth = useAuthStore()
 const toast = useToastStore()
-const glossary = useGlossaryStore()
-const ui = useUIStore()
 const presentation = usePresentationMode()
 const homePage = ref(localStorage.getItem('mirror.home-page') || 'auto')
 const scrollArea = ref(null)
@@ -59,96 +54,7 @@ function setHomePage(value) {
   if (value !== 'auto') reportAchievementActivity('home.changed', value, previous)
 }
 
-// ==================== 个人词典（lexicon-design.md 5b） ====================
-
-/** 已忽略组折叠态 */
-const dismissedOpen = ref(false)
-/** 已生效组折叠态：默认收起——词典卡是管理入口不是阅读页，整卡长度不该随词条数无上限拉长 */
-const confirmedOpen = ref(false)
-/** 「教镜子一个词」空表单展开态 */
-const addOpen = ref(false)
-const addDraft = ref({ term: '', aliasesText: '', description: '' })
-/** 正在操作（确认/保存）的词条 id */
-const busyTermId = ref(null)
-
-onMounted(() => {
-  settingsStore.fetchSettings()
-  // 词条三组：设置图标角标 + 词典卡共用同一 store（MainLayout 不重复拉）
-  glossary.fetch()
-})
-
-/** 词条操作统一收口：成功 toast 分文案，失败透 store.error */
-async function runTermAction(id, action, payload, successMsg) {
-  busyTermId.value = id
-  const ok = action === 'update' ? await glossary.update(id, payload) : await glossary[action](id)
-  busyTermId.value = null
-  if (ok) toast.success(successMsg)
-  else toast.error(glossary.error || '操作失败')
-  return ok
-}
-
-/** 待确认：确认（词条卡确认按钮） */
-function onTermConfirm(term) {
-  runTermAction(term.id, 'confirm', null, `「${term.term}」已生效 · 下次对话开始使用`)
-}
-
-/** 改一改/编辑：保存（原地展开编辑框，PUT） */
-function onTermSave(term, data) {
-  runTermAction(term.id, 'update', data, '已更新')
-}
-
-/** 不要/删除按钮：待确认与已生效 = 忽略（dismiss 沉底不删行），已忽略组 = 真删除 */
-function onTermDismiss(term) {
-  if (term.status === 'dismissed') {
-    runTermAction(term.id, 'remove', null, `「${term.term}」已删除`)
-  } else {
-    runTermAction(term.id, 'dismiss', null, `「${term.term}」已忽略 · 30 天后可能重新浮现`)
-  }
-}
-
-/** 已忽略 → 恢复（重新确认进已生效） */
-function onTermRestore(term) {
-  runTermAction(term.id, 'confirm', null, `「${term.term}」已恢复生效`)
-}
-
-/** 「依据：查看原文」（设置页确认弹窗里该行隐藏，防御性兜底）
- *
- * 用 source_record_id（records 主键）——详情面板按 records.id 查，传 chunks 主键会翻错记录。
- */
-function onTermOpenSource(term) {
-  if (term.source_record_id == null) return
-  ui.openRecordWithActivity(term.source_record_id, { kind: 'glossary.source_opened', subjectId: term.id, otherId: term.source_record_id })
-}
-
-/** 教镜子一个词：空表单新增（POST，直接 confirmed） */
-async function submitAdd() {
-  const { term, aliasesText, description } = addDraft.value
-  if (!term.trim() || !description.trim()) {
-    toast.warning('词条和理解说明都要填')
-    return
-  }
-  const aliases = aliasesText.split(/[、,，\s]+/).map(s => s.trim()).filter(Boolean)
-  const ok = await glossary.add({ term: term.trim(), aliases, description: description.trim() })
-  if (ok) {
-    toast.success(`「${term.trim()}」已教给镜子 · 下次对话开始使用`)
-    addOpen.value = false
-    addDraft.value = { term: '', aliasesText: '', description: '' }
-  } else {
-    toast.error(glossary.error || '新增失败')
-  }
-}
-
-/** 手动触发抽取（懒人立即出候选，POST /glossary/extract） */
-async function handleExtract() {
-  const ok = await glossary.extract()
-  if (ok) {
-    toast.success(glossary.pending.length
-      ? `抽取完成 · ${glossary.pending.length} 条候选待确认`
-      : '抽取完成 · 近 14 天语料没有新候选')
-  } else {
-    toast.error(glossary.error || '抽取失败')
-  }
-}
+onMounted(() => settingsStore.fetchSettings())
 
 /** rag_half_life 滑块（7-365，默认 30，6.4） */
 const halfLifeDraft = ref(30)
@@ -226,5 +132,5 @@ function handleLogout() {
   }
 }
 
-return { reportAchievementActivity, vReadEnd, PageMasthead, ref, SettingsItem, TermCard, SelectMenu, router, settingsStore, auth, glossary, presentation, homePage, scrollArea, activeSection, sections, trackSection, jumpSection, setHomePage, dismissedOpen, confirmedOpen, addOpen, addDraft, busyTermId, onTermConfirm, onTermSave, onTermDismiss, onTermRestore, onTermOpenSource, submitAdd, handleExtract, halfLifeDraft, halfLifeEditing, halfLifeValue, effectiveHalfLife, lookbackSelectOptions, lookbackSaving, lookbackValue, onLookbackChange, setDefaultRecordMode, saveHalfLife, halfLifePreview, exportingKind, handleExport, handleLogout }
+return { reportAchievementActivity, vReadEnd, PageMasthead, ref, SettingsItem, SelectMenu, router, settingsStore, auth, presentation, homePage, scrollArea, activeSection, sections, trackSection, jumpSection, setHomePage, halfLifeDraft, halfLifeEditing, halfLifeValue, effectiveHalfLife, lookbackSelectOptions, lookbackSaving, lookbackValue, onLookbackChange, setDefaultRecordMode, saveHalfLife, halfLifePreview, exportingKind, handleExport, handleLogout }
 }

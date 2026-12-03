@@ -9,7 +9,7 @@ export function entranceGeometry(width, height) {
 
 /** Animate visible, independent pieces, never a parent and its child together. */
 export function entranceLayers(scene, width, height) {
-  const preferred = '.sidebar,.mobile-header,.masthead,.record-intro,.record-toolbar,.record-layout,.date-rail,.records-aside,.chat-wrap,.chat-rail,.bottom-nav'
+  const preferred = '.sidebar,.masthead,.ledger-masthead,.gallery-header,.tarot-masthead,.record-intro,.record-toolbar,.record-layout,.date-rail,.records-aside,.chat-wrap,.chat-rail,.bottom-nav'
   const visible = element => {
     const rect = element.getBoundingClientRect()
     return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < height && rect.right > 0 && rect.left < width

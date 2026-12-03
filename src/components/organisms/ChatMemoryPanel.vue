@@ -15,6 +15,7 @@ const draft = ref({ content: '', kind: 'fact', eventDate: '', expiresAt: '' })
 const cards = ref([])
 const loading = ref(false)
 const error = ref('')
+let selectedRequest = 0
 const detailId = computed(() => selected.value?.id ?? selected.value?.memory_id)
 const sourceMessageIds = computed(() => detail.value?.source_message_ids || detail.value?.sourceMessageIds || [])
 
@@ -29,8 +30,11 @@ async function load() {
 }
 async function select(memory) {
   selected.value = memory; detail.value = null; cards.value = []; error.value = ''
+  const request = ++selectedRequest
   try {
-    detail.value = unwrap(await getChatMemory(memory.id ?? memory.memory_id))
+    const loaded = unwrap(await getChatMemory(memory.id ?? memory.memory_id))
+    if (request !== selectedRequest) return
+    detail.value = loaded
     draft.value = {
       content: detail.value?.content || '',
       kind: detail.value?.kind || 'fact',
@@ -38,7 +42,20 @@ async function select(memory) {
       expiresAt: String(detail.value?.expires_at || detail.value?.expiresAt || '').slice(0, 10),
     }
   }
-  catch (e) { error.value = e?.message || '记忆详情暂时无法加载' }
+  catch (e) { if (request === selectedRequest) error.value = e?.message || '记忆详情暂时无法加载' }
+}
+async function refreshAfterAction() {
+  const target = detailId.value
+  await load()
+  if (!target || target !== detailId.value) return
+  const updated = memories.value.find(memory => (memory.id ?? memory.memory_id) === target)
+  if (updated) await select(updated)
+  else {
+    selectedRequest++
+    selected.value = null
+    detail.value = null
+    cards.value = []
+  }
 }
 async function prepare(kind) {
   if (!detail.value) return
@@ -78,7 +95,7 @@ onMounted(load)
         <label>事实日期（不确定可留空）<input v-model="draft.eventDate" type="date"></label>
         <label>有效至（可留空）<input v-model="draft.expiresAt" type="date"></label>
         <div class="memory-actions"><button type="button" :disabled="!draft.content.trim()" @click="prepare('memory.edit')">准备修改卡</button><button type="button" class="forget" @click="prepare('memory.forget')">准备遗忘卡</button></div>
-        <ActionCard v-for="card in cards" :key="card.id" :proposal="card" :hide-edit="true" @updated="load" />
+        <ActionCard v-for="card in cards" :key="card.id" :proposal="card" :hide-edit="true" @updated="refreshAfterAction" />
       </article>
       <p v-else class="memory-placeholder">选择一条记忆查看来源和可用操作。</p>
     </div>

@@ -122,12 +122,26 @@ try {
       // New showcase awards must not interrupt the reading flow.
       await api('/achievements/acknowledge', auth, 'POST', { notifications: (await api('/achievements/pending', auth)).map(({code,kind}) => ({code,kind})) })
       await page.goto(`${base}/records`)
-      await page.getByRole('combobox', { name: '按情绪筛选', exact: true }).selectOption('happy')
-      await until(() => page.locator('.record-card').evaluateAll(elements => elements.map(element => element.dataset.objectId)), values => values.includes(String(ids.matchRecord)) && !values.includes(String(ids.excludedRecord)) && values.length === 1, 'Mood filter did not exclude unrelated records')
-      await page.getByRole('combobox', { name: '按内容类型筛选', exact: true }).selectOption('work')
-      await until(() => page.locator('.record-card').evaluateAll(elements => elements.map(element => element.dataset.objectId)), values => values.length === 1 && values[0] === String(ids.matchRecord), 'Content type filter did not restrict records')
-      await page.getByRole('combobox', { name: '按情绪筛选', exact: true }).selectOption('')
-      await page.getByRole('combobox', { name: '按内容类型筛选', exact: true }).selectOption('')
+      const filterSheet = page.getByRole('dialog', { name: '筛选记录', exact: true })
+      if (width === 390) await page.getByRole('button', { name: '筛选', exact: true }).click()
+      async function chooseFilter(name, value, label) {
+        if (width === 1440) {
+          await page.getByRole('combobox', { name: `按${name}筛选`, exact: true }).selectOption(value)
+        } else {
+          await filterSheet.getByRole('group', { name, exact: true }).getByRole('button', { name: label, exact: true }).click()
+        }
+      }
+      const recordIds = () => page.locator('.records-main [data-object-source="record"]').evaluateAll(elements => elements.map(element => element.dataset.objectId))
+      await chooseFilter('情绪', 'happy', '开心')
+      await until(recordIds, values => values.includes(String(ids.matchRecord)) && !values.includes(String(ids.excludedRecord)) && values.length === 1, 'Mood filter did not exclude unrelated records')
+      await chooseFilter('内容类型', 'work', '工作')
+      await until(recordIds, values => values.length === 1 && values[0] === String(ids.matchRecord), 'Content type filter did not restrict records')
+      await chooseFilter('情绪', '', '全部情绪')
+      await chooseFilter('内容类型', '', '全部类型')
+      if (width === 390) {
+        await filterSheet.getByRole('button', { name: '完成', exact: true }).click()
+        await filterSheet.waitFor({ state: 'hidden' })
+      }
       await page.locator('.records-page').getByRole('button', { name: '每日总结', exact: true }).click()
       await page.getByRole('button', { name: new RegExp(`阅读 ${ids.summaryDate}`) }).click()
       await page.locator('.summary-text[data-reading-end], .summary-text [data-reading-end]').first().waitFor({ state: 'attached' })

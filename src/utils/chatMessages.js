@@ -107,7 +107,7 @@ export function normalizeChatHistory(messages, nextId) {
       status: 'completed',
       outcome: null,
       requestId: null,
-      runId: null,
+      runId: role === 'ai' ? m.run_id ?? m.runId ?? null : null,
       retryable: false,
       checkingRun: false,
       thinking: '',

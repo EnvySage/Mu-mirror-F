@@ -1,0 +1,156 @@
+.mobile-mirror-masthead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 25px 0 16px;
+  color: #f7fcff;
+}
+
+.mobile-mirror-masthead h1 { font-size: 28px; font-weight: 900; line-height: 1.12; letter-spacing: -.06em; }
+.mobile-mirror-masthead > div > span { display: block; margin-top: 3px; color: #b1efff; font: italic 900 14px/1.2 var(--font-display); }
+.mobile-mirror-actions { display: flex; align-items: center; gap: 5px; }
+
+.mobile-mirror-generate {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid #5786c380;
+  background: #0c2250;
+  color: #f7fcff;
+  clip-path: polygon(5% 0, 100% 0, 95% 100%, 0 100%);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.mobile-mirror-generate svg,
+.mobile-mirror-tools svg { flex-shrink: 0; width: 16px; height: 16px; color: #8df3ff; }
+.mobile-mirror-generate:focus-visible { outline: 2px solid #a4f4ff; outline-offset: -4px; }
+.mobile-mirror-generate:disabled { cursor: wait; opacity: .72; }
+
+.mobile-recent-status {
+  margin-top: 11px;
+  padding: 8px 11px 9px;
+  border-left: 3px solid #56e7f2;
+  background: #0c2651;
+  color: #f4f9ff;
+}
+
+.mobile-recent-status header,
+.mobile-snapshot-history header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.mobile-recent-status h2,
+.mobile-snapshot-history h2 { font-size: 15px; font-weight: 900; }
+.mobile-recent-status header span { color: #c2d8fc; font-size: 12px; }
+.mobile-recent-status dl { display: grid; grid-template-columns: 1.05fr 1fr 1fr; gap: 7px; margin-top: 4px; }
+.mobile-recent-status dl > div { min-width: 0; }
+.mobile-recent-status dl > div + div { padding-left: 10px; border-left: 1px solid #5b80b2; }
+.mobile-recent-status dt { color: #c2d8fc; font-size: 11px; }
+.mobile-recent-status dd { margin-top: 1px; font-size: 15px; line-height: 1.35; font-weight: 800; overflow-wrap: anywhere; }
+.mobile-recent-status dd b { color: #50edfa; font: italic 900 22px/1 var(--font-display); }
+.mobile-stats-error { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: #ffcedf; font-size: 12px; }
+.mobile-stats-error button { min-height: 36px; padding: 0 5px; text-decoration: underline; }
+
+.mobile-snapshot-history { margin-top: 14px; color: #f6fbff; }
+.mobile-snapshot-history header { min-height: 44px; }
+.mobile-compare-toggle { min-height: 44px; color: #abf3ff; font-size: 12px; font-weight: 800; }
+.mobile-compare-toggle span { padding-left: 3px; }
+
+.mobile-history-row {
+  display: grid;
+  grid-template-columns: minmax(31px, auto) minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 5px 9px;
+  border-top: 1px solid #688ec260;
+  background: #122a50;
+  text-align: left;
+  font-size: 13px;
+}
+
+.mobile-history-row[aria-current='true'] { background: #163b68; }
+.mobile-history-row[aria-disabled='true'] { cursor: wait; }
+.mobile-history-row time { color: #a4efff; font: italic 900 18px/1 var(--font-display); }
+.mobile-history-story { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mobile-history-kind { color: #ccdefe; font-size: 11px; white-space: nowrap; }
+.mobile-history-row > span:last-child { color: #81efff; font-size: 18px; line-height: 1; }
+.mobile-history-message { padding: 8px 0; color: #c2d8fc; font-size: 12px; }
+.mobile-history-message button { min-height: 36px; color: #abf3ff; margin-left: 6px; text-decoration: underline; }
+
+.mobile-mirror-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.mobile-mirror-tools > * {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 5px 8px;
+  border: 1px solid #638ecb80;
+  background: #102b5a;
+  color: #f5faff;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.mobile-mirror-tools span { margin-left: auto; color: #61edff; }
+.mobile-mirror-discipline { min-height: 44px; color: #dae8ff; }
+
+.mobile-archive-details > summary,
+.mobile-statistics-details > summary {
+  align-content: center;
+  width: fit-content;
+  min-height: 39px;
+  color: #c2d8fc;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.mobile-mirror-secondary { margin-top: 6px; }
+.mobile-statistics-details > summary { min-height: 44px; }
+.mobile-mirror-secondary :deep(.portrait-collage) { display: flex; flex-direction: column; }
+
+.mirror-page--mobile #mirror-mobile-archive-controls {
+  --archive-border: #6289bb;
+  --archive-edge: #7cefff;
+  --archive-surface: #112b56;
+  --archive-title: #f7fbff;
+  --archive-help: #c1d8f5;
+  --archive-select-border: #91b4df;
+  --archive-select-surface: #0a2147;
+  --archive-select-text: #f7fbff;
+  --archive-action: #a4efff;
+  --archive-action-hover: #d0f9ff;
+  --archive-action-text: #10254c;
+  --archive-link: #a4efff;
+}
+
+.mirror-page--mobile .ghost-card { display: grid; padding: 11px; }
+.mirror-page--mobile .ghost-actions { width: 100%; grid-template-columns: minmax(0, 1fr) auto; }
+.mirror-page--mobile .timeline-idle { color: #c1d8f5; }
+.mirror-page--mobile .timeline-idle button { color: #a4efff; }
+.mirror-page--mobile .timeline-more { gap: 8px; margin-top: 8px; padding: 0; }
+.mirror-page--mobile .timeline-more-error { color: #ffc7dc; }
+.mirror-page--mobile .timeline-more-btn { min-height: 44px; border-color: #6b95c9; background: #122e57; color: #c3f5ff; clip-path: none; }
+.mirror-page--mobile .timeline-more-btn:focus-visible { outline-color: #a4efff; }
+
+.mirror-page--mobile .compare-card { margin-top: 8px; }
+.mirror-page--mobile .mirror-hero { margin: 10px 0 0; padding: 13px; }
+.mobile-profile-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.mobile-profile-head h2 { color: var(--text-hi); font-size: 17px; font-weight: 900; }
+.mobile-profile-head button { min-height: 44px; color: var(--accent); font-size: 12px; font-weight: 700; }
+.mirror-page--mobile .mirror-regenerate-month { min-height: 44px; }
+.mirror-page--mobile .mirror-error { margin: 10px 0; padding: 10px 13px; }
+
+.mobile-snapshot-history :focus-visible,
+.mobile-mirror-tools :focus-visible,
+.mobile-statistics-details > summary:focus-visible { outline-color: #a4f4ff; }

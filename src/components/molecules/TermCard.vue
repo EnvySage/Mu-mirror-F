@@ -6,7 +6,7 @@
  *  - 候选态（SummarySheet 词条候选分区）：term 大字 + 状态行 + AI 理解 +
  *    依据跳原文 + 固定警示语 + [确认][改一改][不要]
  *  - 管理态（设置页词典卡）：同卡复用，操作按分组给
- *    （待确认：确认/改一改/不要 · 已生效：编辑/删除 · 已忽略：恢复/删除）
+ *    （待确认：确认/改一改/不要 · 已生效：编辑/停用 · 已忽略：恢复/删除）
  *
  * 编辑 = 卡片原地展开（term / aliases / description 三字段），保存走 PUT。
  */
@@ -19,6 +19,7 @@ const props = defineProps({
   group: { type: String, default: 'pending' },
   /** 编辑/确认进行中（禁用按钮防双击） */
   busy: { type: Boolean, default: false },
+  showTitle: { type: Boolean, default: true },
 })
 
 const emit = defineEmits(['confirm', 'dismiss', 'save', 'open-source'])
@@ -136,8 +137,8 @@ function onDismiss() {
 
     <!-- 展示态 -->
     <template v-else>
-      <div class="term-head">
-        <span class="term-name">{{ term.term }}</span>
+      <div v-if="showTitle || kindMark" class="term-head">
+        <span v-if="showTitle" class="term-name">{{ term.term }}</span>
         <span v-if="kindMark" :class="['term-kind', kindMark.cls]">{{ kindMark.label }}</span>
       </div>
 
@@ -155,6 +156,9 @@ function onDismiss() {
       </button>
 
       <!-- 固定警示语（设计稿 5a 固定文案，非 LLM 生成；⚠ 用 SVG） -->
+      <p v-if="group === 'confirmed' && term.origin === 'legacy_unknown'" class="term-warn">
+        旧释义缺少可核实的来源。重新编辑并保存后，镜子才会采用。
+      </p>
       <div v-if="group === 'pending'" class="term-warn">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
           <path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>
@@ -169,10 +173,10 @@ function onDismiss() {
           <button class="term-btn term-btn-ghost" :disabled="busy" @click="startEdit">改一改</button>
           <button class="term-btn term-btn-ghost term-btn-danger" :disabled="busy" @click="onDismiss">不要</button>
         </template>
-        <!-- 已生效：编辑 / 删除 -->
+        <!-- 已生效：编辑 / 停用 -->
         <template v-else-if="group === 'confirmed'">
           <button class="term-btn term-btn-ghost" :disabled="busy" @click="startEdit">编辑</button>
-          <button class="term-btn term-btn-ghost term-btn-danger" :disabled="busy" @click="onDismiss">删除</button>
+          <button class="term-btn term-btn-ghost term-btn-danger" :disabled="busy" @click="onDismiss">停用</button>
         </template>
         <!-- 已忽略：恢复 / 删除 -->
         <template v-else>

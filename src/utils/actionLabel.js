@@ -1,4 +1,5 @@
 const labels = {
+  'discipline.set_completion': '更新自律任务',
   'todo.create': '创建待办',
   'todo.update': '修改待办',
   'todo.complete': '完成待办',

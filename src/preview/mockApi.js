@@ -109,8 +109,8 @@ const profile = {
 
 const snapshots = [
   { id: 9902, snapshotType: 'monthly', periodMonth: demoDate(0).slice(0, 7), createdAt: demoTime(0, 22, 30), driftDistance: 0.18, overallSummary: profile.overallSummary },
-  { id: 9901, snapshotType: 'monthly', periodMonth: demoDate(28).slice(0, 7), createdAt: demoTime(28, 21, 40), driftDistance: 0.11, overallSummary: '你持续投入学习，也在尝试为工作留出更稳定的节奏。' },
   { id: 9900, snapshotType: 'manual', createdAt: demoTime(18, 20, 15), driftDistance: null, overallSummary: '你正在寻找更适合自己的工作和休息节奏。' },
+  { id: 9901, snapshotType: 'monthly', periodMonth: demoDate(28).slice(0, 7), createdAt: demoTime(28, 21, 40), driftDistance: 0.11, overallSummary: '你持续投入学习，也在尝试为工作留出更稳定的节奏。' },
 ]
 
 const todos = [
@@ -128,7 +128,7 @@ const growthConfig = { thresholds: [0, 6, 18, 36, 60], manualMin: 1, manualMax: 
 growthAxes.forEach(axis => { axis.stageIndex = Math.max(0, growthConfig.thresholds.filter(limit => axis.totalPoints >= limit).length - 1) })
 const growthEntries = []
 const growthRequests = new Set()
-const growthOverview = () => ({ axes: clone(growthAxes), totalPoints: growthAxes.reduce((sum, axis) => sum + axis.totalPoints, 0), config: clone(growthConfig), stage: { label: '正在积累' } })
+const growthOverview = () => ({ axesConfigured: true, axes: clone(growthAxes), totalPoints: growthAxes.reduce((sum, axis) => sum + axis.totalPoints, 0), config: clone(growthConfig), stage: { label: '正在积累' } })
 
 const settings = {
   aiProvider: 'demo', aiProtocol: 'openai', aiApiKey: '', aiBaseUrl: '', aiModel: '预览模式',
@@ -355,7 +355,7 @@ function route(config) {
   if (path === '/api/settings/test-db') return result(config, '演示环境未连接数据库')
   if (path === '/api/glossary') return result(config, clone(glossary))
   if (path === '/api/growth') return result(config, growthOverview())
-  if (path === '/api/growth/axes') return result(config, { axes: clone(growthAxes), version: 1, locked: true, config: clone(growthConfig) })
+  if (path === '/api/growth/axes') return result(config, { axes: clone(growthAxes), version: 1, locked: true, configured: true, config: clone(growthConfig) })
   if (path === '/api/growth/entries') return result(config, clone(growthEntries))
   if (path === '/api/growth/manual' && method === 'POST') {
     const axis = growthAxes.find(item => item.id === body.dimensionId)

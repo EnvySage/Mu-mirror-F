@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useActionsStore } from '@/stores/actions'
 import { recordDraftOf, recordWorkflowState } from '@/utils/recordWorkflow'
-const props = defineProps({ proposal: { type: Object, required: true }, compact: Boolean })
+const props = defineProps({ proposal: { type: Object, required: true }, compact: Boolean, mobileRow: Boolean, rowTime: String })
 defineEmits(['open'])
 const actions = useActionsStore()
 const draft = computed(() => recordDraftOf(props.proposal))
@@ -10,7 +10,16 @@ const state = computed(() => recordWorkflowState(props.proposal, actions.submitt
 const title = computed(() => draft.value.segments?.find(s => s.title?.trim())?.title || draft.value.rawContent?.slice(0, 48) || '这一次，值得留下')
 </script>
 <template>
-  <button type="button" :class="['record-flight', `flight-${state.key}`, { compact }]" :data-workflow-id="proposal.id" :data-phase="state.key" @click="$emit('open')">
+  <button v-if="mobileRow" type="button" :class="['mobile-record-row', `workflow-${state.key}`]"
+    :data-workflow-id="proposal.id" :data-phase="state.key" @click="$emit('open')">
+    <span class="mobile-row-time">{{ rowTime }}</span>
+    <span class="mobile-row-copy">
+      <span class="mobile-row-heading"><strong>{{ title }}</strong><small role="status">{{ state.key === 'review' ? '待审核' : state.label }}</small></span>
+      <span class="mobile-row-summary">{{ state.key === 'review' ? state.label : state.hint }}</span>
+    </span>
+    <span class="mobile-row-arrow" aria-hidden="true" />
+  </button>
+  <button v-else type="button" :class="['record-flight', `flight-${state.key}`, { compact }]" :data-workflow-id="proposal.id" :data-phase="state.key" @click="$emit('open')">
     <span class="flight-number" aria-hidden="true">{{ String(state.step + 1).padStart(2, '0') }}<i>✦</i></span>
     <span class="flight-content"><span class="flight-status" role="status"><i :class="{ moving: state.moving }" />{{ state.label }}<small v-if="state.key === 'review' || state.key === 'preparing'">尚未保存</small></span><strong :key="title">{{ title }}</strong><span class="flight-hint">{{ state.hint }}</span><span class="flight-track" aria-hidden="true"><i v-for="n in 4" :key="n" :class="{ passed: n <= state.step, current: n === state.step + 1 }" /></span></span>
     <span class="flight-open">{{ state.key === 'review' ? '打开，改成你的版本' : state.key === 'done' ? '查看已保存记录' : state.key === 'failed' ? '查看并处理' : '查看进度' }}<b aria-hidden="true">↗</b></span>

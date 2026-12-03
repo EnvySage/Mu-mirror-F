@@ -74,6 +74,7 @@ export function redirectToLogin() {
 // 请求拦截器：自动携带 Token
 request.interceptors.request.use(
   (config) => {
+    if (config.skipAuthHeader) return config
     const token = getStorage('token')
     if (token) {
       config.headers.Authorization = `Bearer ${token}`

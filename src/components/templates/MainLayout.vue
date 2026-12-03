@@ -14,7 +14,6 @@ import BottomNav from '@/components/organisms/BottomNav.vue'
 import MobileExploreSheet from '@/components/organisms/MobileExploreSheet.vue'
 import MobileCapturePicker from '@/components/ledger/MobileCapturePicker.vue'
 import PersonaBackdrop from '@/components/atoms/PersonaBackdrop.vue'
-import MobileHeader from '@/components/organisms/MobileHeader.vue'
 import WriteModal from '@/components/organisms/WriteModal.vue'
 import SummarySheet from '@/components/organisms/SummarySheet.vue'
 import DetailPanel from '@/components/organisms/DetailPanel.vue'
@@ -28,7 +27,6 @@ import { cancelMirrorShatter } from '@/composables/useMirrorShatter'
 import { usePresentationMode } from '@/composables/usePresentationMode'
 import PresentationLayout from '@/components/templates/PresentationLayout.vue'
 import DesktopLayout from '@/components/templates/DesktopLayout.vue'
-import MobileLayout from '@/components/templates/MobileLayout.vue'
 import DesktopPet from '@/components/pet/DesktopPet.vue'
 import { useDesktopPetGate } from '@/composables/useDesktopPetGate'
 import MusicWidget from '@/components/molecules/MusicWidget.vue'
@@ -47,6 +45,7 @@ const desktopPetAllowed = useDesktopPetGate()
 const music = useMusicPlayer({ account: () => auth.user?.id, preview: IS_DEMO_PREVIEW })
 provide(musicPlayerKey, music)
 const mobileExploreOpen = ref(false)
+const mobileCaptureOpen = ref(false)
 const topScrollTarget = shallowRef(null)
 function onPageScroll(event) {
   const target = event.target
@@ -54,7 +53,6 @@ function onPageScroll(event) {
   // Track only the page itself, never a sidebar, picker, dialog or chat history.
   if (target.matches('.presentation-layout > .page > .page-content')) topScrollTarget.value = target
 }
-const mobileCaptureOpen = ref(false)
 const mobileChat = computed(() => presentation.mode.value === 'mobile' && route.name === 'chat')
 const chatViewportHeight = ref(null)
 const chatViewportTop = ref(0)
@@ -77,9 +75,12 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', presentation.updateWidth)
 })
 useRecordWorkflows()
-watch([() => route.fullPath, () => presentation.mode.value], () => { mobileExploreOpen.value = false; topScrollTarget.value = null; mobileCaptureOpen.value = false })
-function openLedgerCapture() {
+watch([() => route.fullPath, () => presentation.mode.value], () => {
+  mobileExploreOpen.value = false
   mobileCaptureOpen.value = false
+  topScrollTarget.value = null
+})
+function openLedgerCapture() {
   router.push({ name: 'ledger', query: { compose: '1' } })
 }
 const pageComponent = shallowRef(null)
@@ -123,9 +124,6 @@ useTodoPolling({
   onChange: () => statsStore.fetchStats(30, true),
 })
 
-/** 移动端 header 标题（对话页等也走这里） */
-const mobileTitle = computed(() => route.meta.title || '')
-
 onMounted(() => {
   settingsStore.fetchSettings()
   // 有记录数据才拉取（各 view 也会自行拉取，这里做导航条计数兜底）
@@ -164,14 +162,6 @@ watch(() => route.name, () => {
       <div v-if="IS_DEMO_PREVIEW && !mobileChat" class="preview-banner" role="note">
         <span>PUBLIC PREVIEW</span><i />演示环境 · 虚构样例数据，不会保存
       </div>
-      <MobileLayout>
-        <MobileHeader
-          v-if="!mobileChat"
-          :title="mobileTitle"
-          @summary="ui.openSummarySheet()"
-          @sessions="ui.requestChatSessions()"
-        />
-      </MobileLayout>
       <PresentationLayout :mode="presentation.mode.value">
         <Transition :css="false" mode="out-in" v-bind="routeMotion">
           <component :is="pageComponent" :key="renderedPage" v-bind="renderedPage === 'records' ? { date: renderedDate } : {}" />
@@ -184,11 +174,13 @@ watch(() => route.name, () => {
       </div>
       <DetailPanel />
     </main>
-    <BottomNav v-if="!mobileChat" :explore-open="mobileExploreOpen" @explore="mobileExploreOpen = true" @create="mobileCaptureOpen = true" />
+    <BottomNav v-if="!mobileChat" :explore-open="mobileExploreOpen" :capture-open="mobileCaptureOpen"
+      @explore="mobileExploreOpen = true" @create="mobileCaptureOpen = true" />
     <MobileExploreSheet :open="mobileExploreOpen" @close="mobileExploreOpen = false">
       <template #music><MusicWidget v-if="mobileExploreOpen" :player="music" /></template>
     </MobileExploreSheet>
-    <MobileCapturePicker :open="mobileCaptureOpen" @close="mobileCaptureOpen = false" @diary="ui.openWriteModal()" @ledger="openLedgerCapture" />
+    <MobileCapturePicker :open="mobileCaptureOpen" @close="mobileCaptureOpen = false"
+      @diary="ui.openWriteModal()" @ledger="openLedgerCapture" />
     <WriteModal :show="ui.showWriteModal" @close="ui.closeWriteModal()" @saved="(record) => ui.highlightRecordId = record?.id ?? null" />
     <SummarySheet :show="ui.showSummarySheet" @close="ui.closeSummarySheet()" />
     <RecordReviewWorkspace />
@@ -207,17 +199,15 @@ watch(() => route.name, () => {
   .presentation-mode-mobile { flex-direction: column; }
 }
 .presentation-mode-desktop :deep(.sidebar) { display: flex; }
-.presentation-mode-desktop :deep(.mobile-chrome) { display:none; }
 .presentation-mode-desktop :deep(.bottom-nav) { display: none; }
-.presentation-mode-desktop :deep(.mobile-header) { display: none; }
 .presentation-mode-mobile :deep(.desktop-chrome) { display:none; }
 .presentation-mode-mobile :deep(.sidebar) { display: none; }
 .presentation-mode-mobile :deep(.bottom-nav) { display: flex; }
-.presentation-mode-mobile :deep(.mobile-header) { display: flex; }
 .presentation-mode-mobile { display:flex; flex-direction:column; --nav-height:76px; --page-bottom-clearance:24px; }
 /* Reserve navigation space once, also when mobile mode is selected on a wide
    screen. Scrollbars and the chat composer end above the fixed navigation. */
 .presentation-mode-mobile :deep(.main) { width:100%; max-width:720px; margin:0 auto; padding-bottom:calc(var(--nav-height) + var(--safe-bottom)); }
+.presentation-mode-mobile:not(.is-chat-fullscreen) .main { padding-top: env(safe-area-inset-top, 0px); }
 .presentation-mode-mobile :deep(.page:not(.chat-page) > .page-content) { padding-bottom:var(--page-bottom-clearance); }
 .presentation-mode-mobile :deep(.chat-page > .page-content) { padding-bottom:12px; }
 @media (max-width: 600px) {
@@ -245,11 +235,11 @@ watch(() => route.name, () => {
 @media (max-width: 640px) { .preview-banner { justify-content: center; padding: 5px 8px; font-size: 9px; } }
 @media (max-height:480px) and (max-width:899px) {
   .presentation-mode-mobile{--nav-height:52px}
-  .presentation-mode-mobile :deep(.mobile-header){min-height:44px;padding-top:0;padding-bottom:0}
   .presentation-mode-mobile :deep(.bottom-nav){padding-top:4px;padding-bottom:4px}
   .presentation-mode-mobile :deep(.nav-item){min-height:44px;flex-direction:row;justify-content:center;gap:3px}
   .presentation-mode-mobile :deep(.nav-icon){width:34px;height:36px}
   .presentation-mode-mobile :deep(.nav-create){width:50px;height:44px;flex-direction:row;gap:2px}
+  .presentation-mode-mobile :deep(.nav-create svg){width:14px;height:14px;flex:none}
   .presentation-mode-mobile :deep(.chat-page > .page-content){padding-bottom:8px}
 }
 </style>

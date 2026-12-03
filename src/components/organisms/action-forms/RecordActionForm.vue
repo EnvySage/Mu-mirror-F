@@ -5,10 +5,13 @@ import { useGrowthStore } from '@/stores/growth'
 import GrowthReviewFields from './GrowthReviewFields.vue'
 import RecordTodoLinks from './RecordTodoLinks.vue'
 import { buildRecordSubmission, resetEmbeddingSuggestion, embeddingEnabledOf, indexPolicyVersionOf } from '@/utils/recordIndexing'
+import { recordDraftOf, recordSuggestionStatus, mergeRecordSuggestionUpdate } from '@/utils/recordWorkflow'
+import { useToastStore } from '@/stores/toast'
+import { lightEditOptions, replaceDiarySegmentText } from '@/utils/diaryText'
 
-const props = defineProps({ proposal: { type: Object, required: true }, expanded: Boolean, hideActions: Boolean })
+const props = defineProps({ proposal: { type: Object, required: true }, expanded: Boolean, hideActions: Boolean, locked: Boolean, submitOnly: Boolean })
 const emit = defineEmits(['save', 'cancel', 'dirty'])
-const growth = useGrowthStore()
+const growth = useGrowthStore(), toast = useToastStore()
 const fieldId = useId()
 const detailFields = [
   { key: 'title', label: '标题', mark: 'Aa' },
@@ -21,11 +24,14 @@ const section = ref('content')
 const index = ref(0)
 const activeDetail = ref('')
 const showIndexHelp = ref(false)
+const originalSegments = ref([])
+const chosenIndexing = new Set()
 const scoreError = ref('')
 const rawContent = computed(() => payload.value.recordDraft?.rawContent || '')
 const draft = computed(() => payload.value.recordDraft || {})
 const segments = computed(() => draft.value.segments || [])
 const segment = computed(() => segments.value[index.value])
+const lightEdit = computed(() => lightEditOptions(segment.value, originalSegments.value[index.value]))
 const isAssisted = computed(() => draft.value.mode === 'AI_ASSISTED')
 const canLinkTodos = computed(() => props.expanded && isAssisted.value)
 const todoSuggestionCount = computed(() => (props.expanded && draft.value.todoSuggestions?.length) || todoResolutions.value.length)
@@ -44,9 +50,13 @@ watch([section, index, () => props.proposal?.id], () => {
 const todoResolutions = computed(() => payload.value.todoResolutions || draft.value.todoResolutions || [])
 const preparationStatus = computed(() => String(draft.value.preparationStatus || '').toUpperCase())
 const running = computed(() => preparationStatus.value === 'RUNNING')
-const fallbackReason = computed(() => draft.value.preparationError || props.proposal.error_message || props.proposal.errorMessage || props.proposal.preview?.description || 'AI 整理未能完成')
+const fallbackReason = '正文暂未整理完成。可重新整理，或确认仅保存原文。'
+const suggestionStatus = computed(() => recordSuggestionStatus(recordDraftOf(props.proposal)))
+const offeredGrowth = computed(() => draft.value.suggestedGrowth || [])
+const canAdoptGrowth = computed(() => supportsGrowthReview.value && offeredGrowth.value.length > 0 &&
+  Number(draft.value.suggestedAxesVersion) === Number(growth.axesDefinition?.version))
 const growthAxes = computed(() => growth.axesDefinition?.axes || draft.value.growthAxes || draft.value.growth_axes || [])
-const supportsGrowthReview = computed(() => draft.value.mode === 'AI_ASSISTED' && growthAxes.value.length === 5 && !!growth.config)
+const supportsGrowthReview = computed(() => growth.configured === true && draft.value.mode === 'AI_ASSISTED' && growthAxes.value.length === 5 && !!growth.config)
 const reviewMin = computed(() => Number(growth.config?.review_min ?? growth.config?.reviewMin ?? NaN))
 const reviewMax = computed(() => Number(growth.config?.review_max ?? growth.config?.reviewMax ?? NaN))
 const aiSuggestionMin = computed(() => Number(growth.config?.ai_suggestion_min ?? growth.config?.aiSuggestionMin ?? NaN))
@@ -66,7 +76,7 @@ const growthSuggestions = computed(() => {
   })
 })
 const growthDefinitionChanged = computed(() => {
-  if (draft.value.mode !== 'AI_ASSISTED') return false
+  if (growth.configured !== true || draft.value.mode !== 'AI_ASSISTED') return false
   const suggestions = draft.value.growthSuggestions || draft.value.growth_suggestions || []
   if (!Array.isArray(suggestions) || suggestions.length === 0) return false
   const candidateVersion = Number(draft.value.axesVersion ?? draft.value.axes_version ?? -1)
@@ -91,21 +101,38 @@ watch(
     for (const segment of payload.value.recordDraft?.segments || []) {
       segment.contentType = normalizeContentType(segment.contentType)
     }
+    originalSegments.value = (payload.value.recordDraft?.segments || []).map(segment => segment.text)
+    chosenIndexing.clear()
     tagDrafts.value = (payload.value.recordDraft?.segments || []).map(segment => tagsText(segment.tags))
   },
   { immediate: true },
 )
 
-growth.fetchAxes().catch(() => {})
+watch(() => recordDraftOf(props.proposal), incoming => {
+  if (!payload.value.recordDraft || !isAssisted.value) return
+  payload.value.recordDraft = mergeRecordSuggestionUpdate(draft.value, incoming, props.locked)
+})
+
+if (!props.submitOnly) growth.fetchAxes().catch(() => {})
+
+function adoptGrowth() {
+  if (!canAdoptGrowth.value) return
+  const next = clone(payload.value)
+  next.recordDraft.growthSuggestions = clone(offeredGrowth.value)
+  next.recordDraft.axesVersion = Number(draft.value.suggestedAxesVersion)
+  payload.value = next
+  emit('dirty')
+}
 
 function updateSegment(index, key, value) {
   if (props.expanded) emit('dirty')
   const next = clone(payload.value)
   const changed = next.recordDraft.segments[index][key] !== value
   next.recordDraft.segments[index][key] = value
-  if (key === 'contentType') next.recordDraft.segments[index].todoEnabled = value === 'todo'
+  if (key === 'embeddingEnabled') chosenIndexing.add(index)
+  if (key === 'contentType') next.recordDraft.segments[index].todoEnabled = value === 'todo' && !recordSuggestionStatus(draft.value)
   if (key === 'text') {
-    if (changed) next.recordDraft.segments[index] = resetEmbeddingSuggestion(next.recordDraft.segments[index])
+    if (changed && !chosenIndexing.has(index)) next.recordDraft.segments[index] = resetEmbeddingSuggestion(next.recordDraft.segments[index])
     next.recordDraft.finalContent = next.recordDraft.segments.map(segment => segment.text).join('\n')
   }
   payload.value = next
@@ -115,9 +142,17 @@ function updateFinalContent(value) {
   const next = clone(payload.value)
   next.recordDraft.finalContent = value
   if (next.recordDraft.segments?.length === 1 && next.recordDraft.segments[0].text !== value) {
-    next.recordDraft.segments[0] = resetEmbeddingSuggestion({ ...next.recordDraft.segments[0], text: value })
+    const updated = { ...next.recordDraft.segments[0], text: value }
+    next.recordDraft.segments[0] = chosenIndexing.has(0) ? updated : resetEmbeddingSuggestion(updated)
   }
   payload.value = next
+}
+function applyLightEdit(text) {
+  if (running.value || !lightEdit.value) return
+  const { original, polished, canRestore, canAdopt } = lightEdit.value
+  if (!((text === polished && canAdopt) || (text === original && canRestore))) return
+  if (props.expanded) emit('dirty')
+  payload.value = { ...payload.value, recordDraft: replaceDiarySegmentText(draft.value, index.value, text) }
 }
 function tagsText(tags) { return Array.isArray(tags) ? tags.join(', ') : '' }
 function setTodoLinks(resolutions) {
@@ -152,10 +187,19 @@ function updateGrowthSuggestion(dimensionId, key, value) {
   delete draft.growth_suggestions
   payload.value = next
 }
+function discardOutdatedGrowth() {
+  const next = clone(payload.value)
+  next.recordDraft.axesVersion = 0
+  next.recordDraft.growthSuggestions = []
+  delete next.recordDraft.growth_suggestions
+  payload.value = next
+  emit('dirty')
+}
 function submit() {
   if (running.value) return
   if (growthDefinitionChanged.value) {
     section.value = 'growth'
+    toast.warning('成长维度已调整，请重新核对分数。')
     return
   }
   if (supportsGrowthReview.value && growthSuggestions.value.some(({ points }) =>
@@ -163,11 +207,14 @@ function submit() {
   )) {
     section.value = 'growth'
     scoreError.value = `成长分数须为 ${reviewMin.value}–${reviewMax.value} 的整数。`
+    toast.warning(scoreError.value)
     return
   }
   const next = buildRecordSubmission(payload.value)
+  for (const segment of next.recordDraft.segments || []) delete segment.polishedText
   if (Array.isArray(next.todoResolutions)) next.todoResolutions = next.todoResolutions.map(({ todoId, suggestionId, action, status }) => ({ todoId, suggestionId, action, status }))
-  if (next.recordDraft.mode === 'ONLY_SAVE') {
+  if (next.recordDraft.mode === 'ONLY_SAVE' || growth.configured !== true) {
+    next.recordDraft.axesVersion = 0
     next.recordDraft.growthSuggestions = []
     delete next.recordDraft.growth_suggestions
   } else if (supportsGrowthReview.value) {
@@ -178,6 +225,7 @@ function submit() {
       : []
     delete next.recordDraft.growth_suggestions
   }
+  for (const key of ['suggestedGrowth', 'suggestedAxesVersion', 'suggestionStatus', 'suggestionError']) delete next.recordDraft[key]
   emit('save', next)
 }
 defineExpose({ submit })
@@ -185,10 +233,14 @@ defineExpose({ submit })
 
 
 <template>
-  <form class="record-action-form" :class="{ 'record-editor-expanded': expanded }" novalidate @submit.prevent="submit">
+  <form v-if="!submitOnly" class="record-action-form" :class="{ 'record-editor-expanded': expanded }" novalidate @submit.prevent="submit">
     <p v-if="running" class="record-preparing" role="status">正在准备整理结果…</p>
+    <p v-else-if="suggestionStatus === 'PENDING'" class="record-preparing" role="status">{{ growth.configured === true ? '成长和待办建议正在生成。' : '正在检查待办建议。' }} 你现在就可以审核或保存正文。</p>
+    <p v-else-if="suggestionStatus === 'FAILED'" class="record-growth-stale" role="status">可选建议暂未生成，仍可保存正文。</p>
+    <p v-else-if="suggestionStatus === 'READY' && locked && !draft.suggestedGrowth?.length && !draft.todoSuggestions?.length"
+      class="record-preparing" role="status">后台建议已生成，当前编辑保留原样。</p>
     <div v-else-if="preparationStatus === 'SAVE_ONLY'" class="record-preparing" role="status">
-      {{ fallbackReason }}。本次建议仅保存，确认后不会加入记忆。
+      {{ fallbackReason }} 本次建议仅保存，确认后不会加入记忆。
     </div>
 
     <div v-if="supportsGrowthReview || growthDefinitionChanged || canLinkTodos || todoSuggestionCount" class="record-review-switch" role="group" aria-label="审核内容">
@@ -210,7 +262,7 @@ defineExpose({ submit })
           :aria-pressed="index === position" @click="index = position">
           <span class="record-segment-number">{{ position + 1 }}</span>
           <span class="record-segment-preview">
-            <strong>{{ item.title || item.text || '空片段' }}</strong>
+            <strong>{{ item.text || '空片段' }}</strong>
             <small>{{ typeMap[item.contentType] || '随记' }}<template v-if="isAssisted"> / {{ item.memoryEnabled === false ? '未授权' : embeddingEnabledOf(item) ? '联想检索' : '跳过索引' }}</template></small>
           </span>
         </button>
@@ -226,7 +278,26 @@ defineExpose({ submit })
         <label v-else class="record-field record-body-field">
           片段文字<textarea :value="segment.text" maxlength="2000" rows="3" :disabled="running" @input="updateSegment(index, 'text', $event.target.value)" />
         </label>
-        <fieldset class="record-category" :disabled="running">
+        <details v-if="lightEdit" class="record-extra record-light-edit">
+          <summary class="disclosure-chevron">对照轻整理建议</summary>
+          <div class="record-light-versions">
+            <div><strong>原片段</strong><p>{{ lightEdit.original }}</p></div>
+            <div><strong>轻整理建议</strong><p>{{ lightEdit.polished }}</p></div>
+          </div>
+          <div class="record-light-actions">
+            <button v-if="lightEdit.canAdopt" type="button" :disabled="running" @click="applyLightEdit(lightEdit.polished)">采用轻整理</button>
+            <button v-else-if="lightEdit.canRestore" type="button" :disabled="running" @click="applyLightEdit(lightEdit.original)">还原原片段</button>
+            <p v-else>已手动编辑这个片段。</p>
+          </div>
+        </details>
+        <label v-if="isAssisted" class="record-todo-consent record-recall-consent">
+          <input type="checkbox" :checked="segment.memoryEnabled === true" :disabled="running"
+            @change="updateSegment(index, 'memoryEnabled', $event.target.checked)">
+          <span><b>允许 AI 回看这段</b><small v-if="segment.memoryEnabled !== true">未授权 · 不可供 AI 查询</small></span>
+        </label>
+        <details :key="segment.draftId || index" class="record-extra record-segment-settings">
+          <summary class="disclosure-chevron">分类、标签与联想检索</summary>
+          <fieldset class="record-category" :disabled="running">
           <legend>分类</legend>
           <div class="record-category-choices">
             <label v-for="item in CONTENT_TYPES" :key="item.key">
@@ -261,6 +332,7 @@ defineExpose({ submit })
             </div>
           </div>
         </div>
+        </details>
         <label v-if="segment.contentType === 'todo' && draft.mode === 'AI_ASSISTED'" class="record-todo-consent"><input type="checkbox" :checked="!!segment.todoEnabled" :disabled="running" @change="updateSegment(index, 'todoEnabled', $event.target.checked)"><span><b>保存后加入侧栏待办</b><small>取消勾选则只保留记录，不登记为待办。</small></span></label>
         <div v-if="expanded" class="record-details">
           <div class="record-detail-tools" role="group" aria-label="片段细节">
@@ -277,19 +349,20 @@ defineExpose({ submit })
         </div>
       </fieldset>
       <details class="record-source">
-        <summary>查看原始输入</summary>
+        <summary class="disclosure-chevron">查看原始输入</summary>
         <pre class="record-original">{{ rawContent }}</pre>
       </details>
     </section>
 
     <section v-else-if="section === 'growth'" class="record-growth" aria-label="本条记录的成长贡献">
-      <p v-if="growthDefinitionChanged" class="record-growth-stale" role="alert">五维定义已变化，请重新整理这条记录再确认。</p>
+      <p v-if="growthDefinitionChanged" class="record-growth-stale" role="alert">五维定义已变化。<button type="button" @click="discardOutdatedGrowth">清除过期分数，继续审核正文</button></p>
       <p v-if="scoreError" class="record-growth-stale" role="alert">{{ scoreError }}</p>
+      <button v-if="canAdoptGrowth" type="button" @click="adoptGrowth">采用 AI 建议</button>
       <GrowthReviewFields v-if="supportsGrowthReview" :items="growthSuggestions" :min="reviewMin" :max="reviewMax"
         :score-disabled="running || growthDefinitionChanged" :reason-disabled="running || growthDefinitionChanged"
         @change="(position, key, value) => updateGrowthSuggestion(growthSuggestions[position].dimensionId, key, value)" />
       <details v-if="supportsGrowthReview" class="record-extra">
-        <summary>分值规则</summary>
+        <summary class="disclosure-chevron">分值规则</summary>
         <p class="record-growth-note">AI 建议 {{ aiSuggestionMin }}–{{ aiSuggestionMax }} 分，你可调整为 {{ reviewMin }}–{{ reviewMax }} 分。根据本条记录的具体进展填写，记录就绪后入账。</p>
       </details>
     </section>

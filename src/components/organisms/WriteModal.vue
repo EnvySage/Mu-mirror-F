@@ -3,6 +3,9 @@ import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useOverlayMotion } from '@/motion/useOverlayMotion'
 import { useRouter } from 'vue-router'
 import { useDialogFocus } from '@/composables/useDialogFocus'
+import { useAuthStore } from '@/stores/auth'
+import { IS_DEMO_PREVIEW } from '@/preview/mode'
+import { DIARY_MAX_LENGTH, diaryDraftSession } from '@/utils/diaryDraft'
 import { useRecordsStore } from '@/stores/records'
 import { useSettingsStore } from '@/stores/settings'
 import { useToastStore } from '@/stores/toast'
@@ -16,6 +19,7 @@ const emit = defineEmits(['close', 'saved'])
 
 const router = useRouter()
 const recordsStore = useRecordsStore()
+const auth = useAuthStore()
 const settingsStore = useSettingsStore()
 const toast = useToastStore()
 const actionsStore = useActionsStore()
@@ -23,10 +27,16 @@ const actionsStore = useActionsStore()
 const content = ref('')
 const saveMode = ref('ONLY_SAVE')
 const preparedAction = ref(null)
-const preparingAction = ref(false)
+const draftStatus = ref('saved')
+const modelBlocked = ref(false)
+const restored = ref(false)
+const owner = computed(() => auth.user?.id || null)
+let draftSession = null
+let memoryDraft = null
 let prepareGeneration = 0
 let pendingPrepareKey = null
 let pendingPrepareFingerprint = ''
+let restoring = false
 const loading = ref(false)
 const error = ref('')
 const textareaEl = ref(null)
@@ -50,86 +60,208 @@ function afterModalLeave() {
 }
 function choosePrompt(index) { activePrompt.value = index; pageTurn.value += 1; textareaEl.value?.focus({ preventScroll: true }) }
 
-const MAX = 2000
+const MAX = DIARY_MAX_LENGTH
 
 const count = computed(() => content.value.length)
 const enabled = computed(() => content.value.trim().length > 0 && !loading.value && !preparedAction.value)
 
-watch(() => props.show, (val) => {
-  if (val) {
+function fingerprint() {
+  return JSON.stringify([saveMode.value, content.value.trim()])
+}
+
+function persistDraft(replace = false) {
+  memoryDraft = { text: content.value, mode: saveMode.value, prepareKey: pendingPrepareKey }
+  draftStatus.value = draftSession?.commit(memoryDraft, replace) ?? 'unavailable'
+  return draftStatus.value === 'saved'
+}
+
+watch([content, saveMode], () => {
+  if (!props.show || restoring) return
+  if (pendingPrepareKey && pendingPrepareFingerprint !== fingerprint()) pendingPrepareKey = null
+  if (saveMode.value !== 'AI_ASSISTED') modelBlocked.value = false
+  persistDraft()
+}, { flush: 'sync' })
+
+watch([() => props.show, owner], ([open, user], previous) => {
+  const accountChanged = previous?.length && previous[1] !== user
+  if (accountChanged) {
+    prepareGeneration++
+    memoryDraft = null
+    draftSession = null
+    pendingPrepareKey = null
     pendingNavigation = null
-    focusOpen.value = true
-    openedAt.value = new Date()
-    activePrompt.value = 0
-    content.value = ''
-    saveMode.value = settingsStore.settings.default_record_mode || 'ONLY_SAVE'
     preparedAction.value = null
-    prepareGeneration += 1
-    error.value = ''
+    loading.value = false
+    restoring = true
+    content.value = ''
+    restoring = false
+    if (open) emit('close')
+    return
   }
-})
+  if (!open) return
+
+  prepareGeneration++
+  const previousStatus = draftStatus.value
+  draftSession = diaryDraftSession(user)
+  const stored = draftSession.load()
+  const local = previousStatus === 'saved' ? stored.draft : memoryDraft ?? stored.draft
+  draftStatus.value = local === stored.draft ? stored.status : previousStatus
+  restoring = true
+  pendingNavigation = null
+  focusOpen.value = true
+  openedAt.value = new Date()
+  activePrompt.value = 0
+  content.value = local?.text || ''
+  saveMode.value = local?.mode || settingsStore.settings.default_record_mode || 'ONLY_SAVE'
+  pendingPrepareKey = local?.prepareKey || null
+  pendingPrepareFingerprint = fingerprint()
+  preparedAction.value = null
+  modelBlocked.value = false
+  restored.value = Boolean(local?.text.trim())
+  error.value = ''
+  restoring = false
+}, { immediate: true })
+
+function goToModelSettings() {
+  if (!persistDraft()) {
+    toast.warning('草稿还没备份到此设备。请先解决草稿提示，或直接仅保存。')
+    return
+  }
+  pendingNavigation = { name: 'models', query: { from: 'diary' } }
+  emit('close')
+}
+
+function useThisDraft() {
+  if (!window.confirm('将此页面的文字保留为此账号的设备草稿，覆盖另一页的草稿？')) return
+  persistDraft(true)
+}
+
+function discardDraft() {
+  if (loading.value || !window.confirm('放弃这段未提交的文字吗？')) return
+  const status = draftSession?.commit(null)
+  if (status === 'unavailable') {
+    toast.warning('已放弃这页的文字。浏览器暂时无法清除设备里的旧草稿。')
+  }
+  // Closing a conflicting draft must leave the other tab’s draft intact.
+  memoryDraft = null
+  draftStatus.value = 'saved'
+  pendingPrepareKey = null
+  emit('close')
+}
+
+function clearAfterSubmit(session, generation) {
+  const status = session?.commit(null)
+  if (generation !== prepareGeneration) return
+  pendingPrepareKey = null
+  memoryDraft = null
+  draftStatus.value = status ?? 'unavailable'
+  if (status === 'unavailable') {
+    toast.warning('已提交。设备里的旧草稿暂未清除，可以稍后放弃它。')
+  }
+}
 
 async function handleSubmit() {
   if (!enabled.value) return
 
-  const requestAiProcessing = saveMode.value === 'AI_ASSISTED'
-  if (requestAiProcessing && !settingsStore.isModelConfigComplete) {
-    const msg = settingsStore.getModelConfigMissingMessage()
-    toast.warning(msg || '请先完成 AI 模型配置后再写日记')
-    pendingNavigation = { name: 'settings' }
-    emit('close')
+  const mode = saveMode.value
+  const raw = content.value.trim()
+  if (mode === 'AI_ASSISTED' && !settingsStore.isModelConfigComplete) {
+    modelBlocked.value = true
+    toast.warning('请先配置对话模型，或选择仅保存原文。')
     return
   }
 
+  const generation = ++prepareGeneration
+  const session = draftSession
+  const submittingOwner = owner.value
+  const currentAccount = () => owner.value === submittingOwner && Boolean(submittingOwner)
+  const currentEditor = () => currentAccount() && generation === prepareGeneration && props.show
+  if (!pendingPrepareKey || pendingPrepareFingerprint !== fingerprint()) {
+    pendingPrepareKey = createPrepareKey()
+    pendingPrepareFingerprint = fingerprint()
+  }
+  persistDraft()
   loading.value = true
   error.value = ''
-  const generation = ++prepareGeneration
-  preparingAction.value = requestAiProcessing
+  modelBlocked.value = false
   try {
-    if (requestAiProcessing) {
-      const fingerprint = `record.create:${content.value.trim()}`
-      if (!pendingPrepareKey || pendingPrepareFingerprint !== fingerprint) {
-        pendingPrepareFingerprint = fingerprint
-        pendingPrepareKey = createPrepareKey()
+    if (IS_DEMO_PREVIEW && mode === 'ONLY_SAVE') {
+      const record = await recordsStore.createRecord(raw, false)
+      clearAfterSubmit(session, generation)
+      if (currentEditor()) {
+        emit('saved', record)
+        emit('close')
+        toast.success('已保存为仅记录')
       }
-      const action = await actionsStore.prepare('record.create', {
-        rawContent: content.value.trim(),
-        mode: 'AI_ASSISTED',
-      }, pendingPrepareKey)
-      if (generation !== prepareGeneration || !props.show) {
-        if (action?.id) await actionsStore.cancel(action.id).catch(() => {})
-        return
+      return
+    }
+
+    const action = await actionsStore.prepare('record.create', { rawContent: raw, mode }, pendingPrepareKey)
+    if (!currentAccount()) return
+    if (!action?.id) throw new Error('missing action')
+    if (action.state === 'CANCELLED') {
+      if (currentEditor()) {
+        pendingPrepareKey = null
+        persistDraft()
+        error.value = '上一次候选已放弃。这段原文仍在，请重新提交。'
+        toast.warning(error.value)
       }
+      return
+    }
+
+    if (mode === 'AI_ASSISTED') {
+      clearAfterSubmit(session, generation)
+      if (!currentEditor()) return
       preparedAction.value = action
-      pendingPrepareKey = null
-      pendingPrepareFingerprint = ''
       pendingNavigation = { name: 'records' }
+      const savedId = action.state === 'SUCCEEDED' ? action.result?.recordId : null
+      if (savedId != null) emit('saved', { id: savedId })
       emit('close')
-      toast.info('已交给 AI 整理，进度会显示在记录列表')
+      if (savedId != null) toast.success('记录已保存')
+      else toast.info('已交给 AI 整理，进度会显示在记录列表')
       return action
     }
-    const record = await recordsStore.createRecord(content.value.trim(), false)
-    pendingPrepareKey = null
-    pendingPrepareFingerprint = ''
-    if (generation !== prepareGeneration || !props.show) return
-    emit('saved', record)
-    emit('close')
-    toast.success('已保存为仅记录')
-    return record
-  } catch (err) {
-    error.value = err.message || '创建失败，请重试'
+
+    const result = action.state === 'SUCCEEDED' ? action : await actionsStore.submitRecord(action.id, { isCurrent: currentAccount })
+    if (!currentAccount()) return
+    if (result?.state !== 'SUCCEEDED' || result.result?.recordId == null) {
+      if (currentEditor()) {
+        error.value = '暂时无法确认保存结果。原文仍在，可以再次点击仅保存来核对同一次提交。'
+        toast.show(error.value, 'error', 5500)
+      }
+      return
+    }
+    clearAfterSubmit(session, generation)
+    if (currentEditor()) {
+      emit('saved', { id: result.result.recordId })
+      emit('close')
+      toast.success('已保存为仅记录')
+    }
+    return result
+  } catch {
+    if (!currentEditor()) return
+    error.value = '暂时无法提交，原文仍在这里。请检查连接后重试。'
+    toast.show(error.value, 'error', 5500)
   } finally {
-    loading.value = false
-    preparingAction.value = false
+    if (generation === prepareGeneration) loading.value = false
   }
 }
 
 function onClose() {
-  prepareGeneration += 1
-  if (loading.value && !preparingAction.value) return
-  if (loading.value && preparingAction.value && !preparedAction.value) { emit('close'); return }
-  if (!preparedAction.value && content.value.trim() && !window.confirm('这段日记还没有保存。放弃并关闭吗？')) return
+  if (loading.value) return
+  if (content.value.trim() && draftStatus.value === 'conflict' &&
+      !window.confirm('另一页已更新设备草稿。这页的文字尚未备份，仍要关闭吗？')) return
+  if (content.value.trim() && draftStatus.value === 'unavailable') {
+    toast.warning('草稿暂时只保留在当前页面，刷新前请复制原文或保存。')
+  }
   emit('close')
+}
+
+function beforeUnload(event) {
+  if (memoryDraft?.text.trim() && draftStatus.value !== 'saved') {
+    event.preventDefault()
+    event.returnValue = ''
+  }
 }
 
 // ---- 桌面/移动形态切换（2a）：≥900px 居中 modal，<900px 底部抽屉 ----
@@ -146,10 +278,12 @@ function onMqChange(e) {
 
 onMounted(() => {
   desktopMq?.addEventListener?.('change', onMqChange)
+  window.addEventListener('beforeunload', beforeUnload)
 })
 
 onBeforeUnmount(() => {
   desktopMq?.removeEventListener?.('change', onMqChange)
+  window.removeEventListener('beforeunload', beforeUnload)
 })
 </script>
 
@@ -176,7 +310,19 @@ onBeforeUnmount(() => {
             <span v-if="pageTurn" :key="pageTurn" class="notebook-page-flip" aria-hidden="true" />
             <p class="write-address" aria-hidden="true">Dear myself,<span>把今天写成自己的故事。</span></p>
             <div v-if="error" class="write-error" role="alert">{{ error }}</div>
+            <div v-if="modelBlocked" class="write-draft-note" role="status">
+              <span>还没有可用的对话模型。原文仍在草稿里。</span>
+              <button type="button" @click="saveMode = 'ONLY_SAVE'">改为仅保存</button>
+              <button type="button" @click="goToModelSettings">去配置模型</button>
+            </div>
             <textarea ref="textareaEl" v-model="content" class="write-textarea" aria-label="日记内容" :placeholder="prompts[activePrompt]" :maxlength="MAX" :disabled="loading || !!preparedAction" aria-describedby="write-hint" />
+            <div v-if="content.trim()" class="write-draft-note" aria-live="polite">
+              <span v-if="draftStatus === 'conflict'">另一页的草稿有更新。这页的文字仍可编辑。</span>
+              <span v-else-if="draftStatus === 'unavailable'">无法备份到此设备。文字暂存在当前页面。</span>
+              <span v-else>{{ restored ? '已恢复此设备草稿' : '草稿已保留在此设备' }}</span>
+              <button v-if="draftStatus === 'conflict'" type="button" :disabled="loading" @click="useThisDraft">保留此页草稿</button>
+              <button type="button" :disabled="loading" @click="discardDraft">放弃草稿</button>
+            </div>
             <div class="write-prompts" aria-label="书写灵感"><span>从这里开始</span><button v-for="(label, index) in ['一件小事', '此刻心情', '一点进展']" :key="label" :aria-pressed="activePrompt === index + 1" @click="choosePrompt(index + 1)">{{ label }} <i aria-hidden="true">↗</i></button></div>
           </div>
           <footer class="write-footer">
@@ -190,7 +336,7 @@ onBeforeUnmount(() => {
                 <span><b>AI 帮我整理</b><small>先回列表，AI 在后台整理；你确认后再保存</small></span>
               </label>
             </div>
-            <div class="write-footer-main"><div><p id="write-hint" class="write-hint">{{ saveMode === 'ONLY_SAVE' ? '仅保存不调用 AI 整理；聊天里选择仅保存时，聊天本身仍已发送给 AI。' : '进度会留在列表里。整理完成后，打开修改并确认保存。' }}</p><span class="write-shortcut">Ctrl / ⌘ + Enter 保存</span></div><span class="write-counter" :class="{ full: count === MAX }" aria-live="off"><b>{{ count }}</b> / {{ MAX }}</span><button v-if="!preparedAction" :class="['write-submit', { enabled }]" :disabled="!enabled" @click="handleSubmit">{{ loading ? '准备中…' : saveMode === 'ONLY_SAVE' ? '仅保存' : '交给 AI，返回列表' }} <span aria-hidden="true">↗</span></button><button v-else class="write-submit" :disabled="loading" @click="onClose">{{ preparedAction.state === 'PENDING' ? '关闭' : '完成' }}</button></div>
+            <div class="write-footer-main"><div><p id="write-hint" class="write-hint">{{ saveMode === 'ONLY_SAVE' ? '仅保存原文，不调用 AI 整理。' : '进度会留在列表里。整理完成后，打开修改并确认保存。' }}</p><span class="write-shortcut">Ctrl / ⌘ + Enter 保存</span></div><span class="write-counter" :class="{ full: count === MAX }" aria-live="off"><b>{{ count }}</b> / {{ MAX }}</span><button v-if="!preparedAction" :class="['write-submit', { enabled }]" :disabled="!enabled" @click="handleSubmit">{{ loading ? '准备中…' : saveMode === 'ONLY_SAVE' ? '仅保存' : '交给 AI，返回列表' }} <span aria-hidden="true">↗</span></button><button v-else class="write-submit" :disabled="loading" @click="onClose">{{ preparedAction.state === 'PENDING' ? '关闭' : '完成' }}</button></div>
           </footer>
         </div>
       </section>

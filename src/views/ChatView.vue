@@ -15,7 +15,10 @@ import CreatedRecordReceipt from '@/components/molecules/CreatedRecordReceipt.vu
 import ToolTrail from '@/components/molecules/ToolTrail.vue'
 import FileTypeIcon from '@/components/atoms/FileTypeIcon.vue'
 import ChatMessageContent from '@/components/molecules/ChatMessageContent.vue'
+import DiaryRecallDiagnostics from '@/components/molecules/DiaryRecallDiagnostics.vue'
 import { parseCitations, citeTitle } from '@/utils/chatViewCitations'
+
+const showDiaryDiagnostics = import.meta.env.DEV && import.meta.env.VITE_DIARY_RECALL_DIAGNOSTICS === 'true'
 
 const {
   receiptEnabled, receiptBusy, visibleReceiptOffers, toggleReceipt, recognizeChatImage,
@@ -51,7 +54,7 @@ const {
     <div v-if="!isMobile" class="chat-masthead-wrap"><PageMasthead title="与我对话" english="DIALOGUE" description="循着记录，听见自己的回响"><button class="p3-button secondary new-chat-btn" @click="onNewSession">今日对话</button><button class="p3-button secondary history-btn" @click="showSessions = !showSessions">历史会话</button><button class="p3-button secondary" @click="showMemoryPanel = true">聊天记忆</button><button class="p3-button secondary" role="switch" :aria-checked="receiptEnabled" @click="toggleReceipt">{{ receiptEnabled ? '已开启账单识别' : '识别支付截图' }}</button></PageMasthead></div>
     <ChatMemoryPanel v-if="showMemoryPanel" @close="showMemoryPanel = false" />
 
-    <!-- 会话列表抽屉（<1440px 主入口；≥1440px 隐藏按钮但仍可通过 MobileHeader 打开） -->
+    <!-- 会话列表抽屉，由对话页的「历史会话」打开。 -->
     <Transition :css="false" v-bind="sessionsMotion.backdropHooks">
       <div v-if="showSessions" class="sessions-overlay" @click="showSessions = false" />
     </Transition>
@@ -130,10 +133,12 @@ const {
                     <template v-for="(seg, si) in parseCitations(msg.content, msg.sources, msg.vaultRefs)" :key="si">
                       <button
                         v-if="seg.type === 'cite' && seg.source"
+                        type="button"
                         class="cite-chip"
+                        :aria-label="`打开引用 ${seg.n}`"
                         :title="citeTitle(seg.source)"
                         @click="openSource(seg.source, msg)"
-                      >{{ seg.n }}</button>
+                      >[{{ seg.n }}]</button>
                       <span v-else-if="seg.type === 'cite'">[{{ seg.n }}]</span>
                       <!-- 文件引用 [Fn]：行内文件芯片（点击预览），不再以裸文本/加粗文件名出现 -->
                       <button
@@ -151,6 +156,7 @@ const {
                   </template>
                 </template>
 
+                <DiaryRecallDiagnostics v-if="showDiaryDiagnostics && msg.runId" :key="msg.runId" :run-id="msg.runId" />
                 <!-- sources 引用芯片 -->
                 <div v-if="msg.sources && msg.sources.length" class="chat-msg-sources">
                   <button
@@ -160,7 +166,7 @@ const {
                     @click="openSource(s, msg)"
                   >
                     <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
-                    {{ s.date }} · {{ s.quote.slice(0, 10) }}…
+                    <span>[{{ s.n ?? i + 1 }}] {{ citeTitle(s) || '查看日记' }}</span>
                   </button>
                 </div>
 

@@ -2,7 +2,6 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useGrowthStore } from '@/stores/growth'
 import { useUIStore } from '@/stores/ui'
-import { useAuthStore } from '@/stores/auth'
 import GrowthRadar from '@/components/charts/GrowthRadar.vue'
 import GrowthEntryDialog from '@/components/organisms/GrowthEntryDialog.vue'
 import { createPrepareKey } from '@/api/actions'
@@ -11,7 +10,6 @@ import { useDialogFocus } from '@/composables/useDialogFocus'
 const props = defineProps({ active: { type: Boolean, default: true } })
 const growth = useGrowthStore()
 const ui = useUIStore()
-const auth = useAuthStore()
 const axesEditing = ref(false)
 const axesDraft = ref([])
 const manualDimensionId = ref('')
@@ -23,6 +21,7 @@ const manualReason = ref('')
 const requestId = ref(makeRequestId())
 const ledgerOpen = ref(false)
 const onboardingOpen = ref(false)
+const onboardingDismissed = ref(false)
 const ledgerDialog = ref(null)
 const onboardingDialog = ref(null)
 const receipt = ref(null)
@@ -82,7 +81,7 @@ function stageProgress(axis) {
   return next ? Math.min(100, Math.max(0, (score - previous) / (next - previous) * 100)) : 100
 }
 function selectAxis(axis, event) {
-  if (growth.saving) return
+  if (growth.saving || growth.configured !== true) return
   previewDimensionId.value = ''
   if (manualDimensionId.value === axis.id) {
     entryAnchor.value = event.currentTarget
@@ -99,7 +98,7 @@ function selectAxis(axis, event) {
 }
 const entries = computed(() => growth.entries || [])
 const ready = computed(() => !!growth.overview && !!growth.config && Array.isArray(growth.axes) && growth.axes.length === 5)
-const canAddManual = computed(() => growth.axes.some(axis => axis.id === manualDimensionId.value)
+const canAddManual = computed(() => growth.configured === true && growth.axes.some(axis => axis.id === manualDimensionId.value)
   && manualPoints.value !== ''
   && Number.isInteger(Number(manualPoints.value))
   && Number(manualPoints.value) >= manualMin.value && Number(manualPoints.value) <= manualMax.value
@@ -142,24 +141,22 @@ function openLedger() {
   ledgerOpen.value = true
   growth.fetchEntries().catch(() => {})
 }
-function onboardingKey() {
-  return `mirror_growth_onboarded_${auth.user?.id || 'guest'}`
-}
-function finishOnboarding() {
-  localStorage.setItem(onboardingKey(), '1')
-  onboardingOpen.value = false
-}
 async function choosePreset(preset) {
   if (growth.saving) return
-  const saved = await growth.saveAxes(preset.axes)
-  if (saved) finishOnboarding()
+  if (await growth.saveAxes(preset.axes)) onboardingOpen.value = false
 }
 function startCustomAxes() {
-  finishOnboarding()
+  onboardingOpen.value = false
   startAxisEdit()
 }
 function dismissOnboarding() {
-  finishOnboarding()
+  if (growth.saving) return
+  onboardingDismissed.value = true
+  onboardingOpen.value = false
+}
+function cancelAxisEdit() {
+  axesEditing.value = false
+  offerOnboarding()
 }
 function sourceRecordId(entry) { return entry.source_record_id ?? entry.sourceRecordId ?? null }
 function sourceLabel(entry) {
@@ -192,10 +189,17 @@ function openSource(entry) {
 
 function offerOnboarding() {
   if (!manualDimensionId.value) manualDimensionId.value = growth.axes[0]?.id || ''
-  if (props.active && ready.value && !axesLocked.value && localStorage.getItem(onboardingKey()) !== '1') onboardingOpen.value = true
+  if (growth.configured === true) {
+    onboardingOpen.value = false
+  } else if (props.active && ready.value && growth.configured === false && !axesEditing.value && !onboardingDismissed.value) {
+    onboardingOpen.value = true
+  }
 }
-watch(() => props.active, active => { if (active) offerOnboarding() })
-onMounted(() => { growth.refresh().then(offerOnboarding) })
+watch([() => props.active, ready, () => growth.configured], offerOnboarding)
+onMounted(() => {
+  if (!growth.overview || !growth.axesDefinition) growth.refresh()
+  offerOnboarding()
+})
 </script>
 
 <template>
@@ -206,8 +210,8 @@ onMounted(() => { growth.refresh().then(offerOnboarding) })
         <p>只记录你确认过的进展；不因停更扣分。</p>
       </div>
       <div class="growth-heading-actions">
-        <button v-if="ready" type="button" class="growth-secondary" @click="openLedger">成长账本</button>
-        <button v-if="ready && !axesLocked && !axesEditing" type="button" class="growth-secondary" @click="startAxisEdit">编辑五维</button>
+        <button v-if="ready && growth.configured === true" type="button" class="growth-secondary" @click="openLedger">成长账本</button>
+        <button v-if="ready && growth.configured === true && !axesLocked && !axesEditing" type="button" class="growth-secondary" @click="startAxisEdit">编辑五维</button>
         <slot name="actions" />
       </div>
     </header>
@@ -218,8 +222,16 @@ onMounted(() => { growth.refresh().then(offerOnboarding) })
       <button type="button" class="growth-secondary" @click="growth.refresh">重新加载</button>
     </div>
     <div v-else-if="!ready" class="growth-status" role="status">成长分值配置暂不可用；当前不会展示或提交分数。<button type="button" class="growth-secondary" @click="growth.refresh">重新加载</button></div>
-    <template v-else-if="ready">
-      <div class="growth-overview">
+    <template v-else>
+      <div v-if="growth.configured === false && !axesEditing" class="growth-status">
+        <p>先选择或自定义五维。设置完成后，日记才会提供成长建议。</p>
+        <button type="button" class="growth-primary" @click="onboardingOpen = true">设置五维</button>
+      </div>
+      <div v-else-if="growth.configured === null" class="growth-status" role="status">
+        暂时无法确认五维是否已设置。
+        <button type="button" class="growth-secondary" @click="growth.refresh">重新加载</button>
+      </div>
+      <div v-if="growth.configured === true" class="growth-overview">
         <GrowthRadar class="growth-overview-radar" :axes="growth.axes" :selected-id="manualDimensionId" @preview-axis="previewDimensionId = $event" />
         <div class="growth-axis-list" aria-label="各维度累计分数">
           <p class="growth-select-hint">选中维度，再点一次记一笔 <span aria-hidden="true">＋</span></p>
@@ -240,10 +252,11 @@ onMounted(() => { growth.refresh().then(offerOnboarding) })
           <label>名称<input :value="axis.name" maxlength="24" required @input="updateAxis(index, 'name', $event.target.value)"></label>
           <label>说明<input :value="axis.description" maxlength="160" required @input="updateAxis(index, 'description', $event.target.value)"></label>
         </div>
-        <div class="growth-actions"><button type="button" class="growth-secondary" @click="axesEditing=false">取消</button><button type="button" class="growth-primary" :disabled="growth.saving || axesDraft.some(axis => !axis.name?.trim() || !axis.description?.trim())" @click="saveAxes">{{ growth.saving ? '正在保存…' : '保存五维' }}</button></div>
+        <p v-if="growth.error" class="growth-inline-error" role="alert">{{ growth.error }}</p>
+        <div class="growth-actions"><button type="button" class="growth-secondary" @click="cancelAxisEdit">取消</button><button type="button" class="growth-primary" :disabled="growth.saving || axesDraft.some(axis => !axis.name?.trim() || !axis.description?.trim())" @click="saveAxes">{{ growth.saving ? '正在保存…' : '保存五维' }}</button></div>
       </div>
 
-      <GrowthEntryDialog :open="entryOpen" :busy="growth.saving" :anchor="entryAnchor" :title="`给「${selectedAxis?.name || '成长'}」记一笔`" :subtitle="`累计 ${selectedAxis ? axisPoints(selectedAxis) : 0} 分 · 本次可记 ${manualMin}–${manualMax} 分`" @close="entryOpen = false">
+      <GrowthEntryDialog v-if="growth.configured === true" :open="entryOpen" :busy="growth.saving" :anchor="entryAnchor" :title="`给「${selectedAxis?.name || '成长'}」记一笔`" :subtitle="`累计 ${selectedAxis ? axisPoints(selectedAxis) : 0} 分 · 本次可记 ${manualMin}–${manualMax} 分`" @close="entryOpen = false">
       <form class="growth-manual-form growth-entry-form" @submit.prevent="addManualContribution">
         <fieldset class="growth-point-picker" :disabled="growth.saving"><legend>选择分值</legend><div class="growth-point-options"><button v-for="points in pointChoices" :key="points" type="button" :class="{ active: Number(manualPoints) === points && manualPoints !== '' }" :aria-pressed="Number(manualPoints) === points && manualPoints !== ''" :aria-label="`增加 ${points} 分`" @click="manualPoints = points">+{{ points }}</button></div></fieldset>
         <label v-if="manualMax - manualMin >= 8" class="growth-custom-points">自定义分值<input v-model="manualPoints" type="number" :min="manualMin" :max="manualMax" step="1" required :disabled="growth.saving"><span>{{ manualMin }}–{{ manualMax }} 分</span></label>
@@ -303,8 +316,9 @@ onMounted(() => { growth.refresh().then(offerOnboarding) })
               <small>{{ preset.axes.map(axis => axis.name).join(' · ') }}</small>
             </button>
           </div>
+          <p v-if="growth.error" class="growth-inline-error" role="alert">{{ growth.error }}</p>
           <footer>
-            <button type="button" class="growth-secondary" @click="dismissOnboarding">以后再说</button>
+            <button type="button" class="growth-secondary" :disabled="growth.saving" @click="dismissOnboarding">以后再说</button>
             <button type="button" class="growth-primary" :disabled="growth.saving" @click="startCustomAxes">自定义五维</button>
           </footer>
         </section>
