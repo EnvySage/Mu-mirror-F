@@ -2,11 +2,29 @@
 
 2026-10-16. User-approved direction: Persona 3 Reload inspired UI, using P3R characters, freely generated supporting art, and a Git checkpoint after each module. Continue Vue 3 / Pinia / existing API contracts.
 
+## 手机记录、日历和镜子首屏
+
+- 手机布局的底栏保留记录、日历、镜子和探索。中间的「新建」可选「写日记」或「记一笔」，分别打开写作界面和记账表单。记录页的「写日记」直接打开写作界面，继续使用本机草稿。「探索 → 记一笔」也可打开记账表单，「记账与愿望」打开账本。
+- 记录首页用一条斜切写作入口、一行对话与今日自律、一行状态筛选衔接按日期排列的短记录。待审核条目提供继续审核入口，正文、标签和索引信息在原详情中查看。
+- 日历保留六周月历。选中日的日记、自律和账目入口紧跟在月历后。页首的「今日自律」始终打开当天清单。历史清单继续只读。
+- 镜子从最新画像、近 30 天状态和五维成长开始，随后是历史快照和对比。塔罗和本月消费回顾在下方提供短入口。完整画像、成长设置和快照生成复用现有流程。
+- 历史月份归档用标题、说明和月份操作区展示。桌面归档使用浅底深字，手机展开归档使用深蓝底亮字。审核及镜子的展开行使用细线箭头和原生键盘展开。
+- 三页按应用的手机布局设置启用，包括宽屏主动切换到手机布局的场景。浏览器用内置演示数据运行 `tests/browser/mobile-density.mjs`，检查首屏内容、日历切日与账目入口，以及桌面分支。
+
+## 今日自律
+
+日历首屏的标题旁提供「今日自律」，可以从任意日期直接打开当天清单，空清单可直接新增。选中有历史清单的日期时，当天详情标题旁显示该日的完成进度入口。桌面和手机共用详情抽屉，按后端的业务日期和可编辑状态显示控件。新增默认每天，支持仅今天。每天任务的更名和停用默认从明天生效，可以选择仅处理当天。已勾选任务改当天标题时需明确确认清除勾选。版本冲突会提示并刷新清单。
+
+记录页的「概览」列出所选日期的自律任务，默认显示今天。桌面放在右侧概览，窄屏放在「概览」抽屉。今天可直接勾选或撤销，历史清单保留结果并设为只读。新增和编辑从「管理」打开日历清单。记录写作区用米白底和深蓝字显示进度入口，保持亮底上的可读性。镜子近期状态和展开的每日总结显示所属日的非空清单摘要。聊天操作卡确认成功后刷新自律进度。
+
+记录和日历共用 Blue hour 自律弹窗，沿用深蓝页眉、青色分界线和冷白纸面。宽屏左侧显示当前清单和进度，右侧负责新增和编辑。点「编辑」后清单标记当前任务，修改区接收焦点。窄屏按清单、修改区的顺序纵向排列。斜切进度在最多十项时一项对应一格，任务行用勾选和标题划线标记完成。历史清单只显示进度和任务。
+
 ## Design
 
 - Midnight `#06123f`, ocean `#0737bb`, electric blue `#1762ff`, cyan `#50edfa`, pink `#ee246a`, paper `#f8fbff`.
 - Barlow Condensed for large, slanted English display type and numbers; system Chinese sans serif for reading.
 - A blue water stage, a compact dark navigation rail, sharp cyan selection shapes, and white reading surfaces. Character art carries the composition; content remains live HTML.
+- 窄屏使用各页面自己的标题区，避免重复的通用顶栏。每日总结放在页面标题旁的操作区。对话页用自己的工具栏承载历史会话、今日对话和更多操作。
 - Mirror focuses on recent accomplishments, progress, emotional state, and unfinished tasks. Historical snapshots remain distinct from the rolling 30-day statistics.
 - Responsive desktop/mobile layouts, keyboard focus, reduced-motion support, visible loading/error/empty states. Preserve review, snapshot comparison, streaming chat, upload confirmation, and delete protection.
 
@@ -18,9 +36,18 @@
 - Live chat appends each question and its reply together and updates the same reply during streaming. History follows the saved message sequence, using the response order for older histories without sequence IDs.
 - The composer starts at one line, grows with wrapped text or Shift+Enter, and scrolls internally after reaching 110px on desktop or 112px on mobile. Deleting text or sending a message restores the compact height; mobile action buttons retain 44px touch targets.
 
+## 日记审核与五维成长 — 2026-11-26
+
+- 日记审核使用斜切顶栏和连续浅色编辑面。片段节点在桌面沿左侧排列，在手机沿横向滑动，正文、成长和待办之间通过文字标签切换。次要字段逐项展开。固定顶栏用莓色标记「放弃整理」，用荧光黄绿标记「确认保存」。
+- 片段分类采用斜角单选标签，联想检索采用显示当前状态的斜轨开关，原因从旁边的说明按钮查看。标题、摘要、情绪使用独立的小工具入口，共用一块就地编辑区。
+- 五维审核沿一条分数轨迹显示菱形节点，选中维度的分数步进器和依据输入共占一行，依据随文字增高。五维总览只在选中行使用斜切色块，成长账本按时间排列积分节点，长依据与定义版本点开查看。
+- 本地 Graph 联调覆盖 1440px 桌面、390px 手机和 481×461 矮屏，检查了分段审核、分类和细节编辑、联想索引、成长分数与依据保存、账本展开及放弃确认。整理输出使用本地测试模型。
+
 ## 登录反馈
 
 用户名或密码错误时，保留用户名和登录前的访问目标。密码框清空并聚焦，短暂震动，同时显示错误文字和粉色边框。开启系统减少动态效果时，使用文字和边框反馈。
+
+登录和注册请求使用表单凭据。登录成功后，前端用接口返回的有效期更新本地会话。
 
 ## 侧栏音乐
 
@@ -107,6 +134,9 @@ User feedback: remove the game character cutouts and make movement carry more of
 
 ## Records, reading detail and archive — 2026-10-17
 
+- 窄屏记录页只显示一条页面标题。「概览」和每日总结图标都放在 DAILY RECORDS 标题这一栏。
+- 手机记录卡保留切角纸面、斜切时间签和状态色。同日卡片相隔 10px，日期组相隔 18px，列表仍保留单行标题、摘要和状态预览。
+- 手机记录筛选用滑杆图标打开底部面板，标签、情绪和内容类型用斜切按钮直接选中。较长内容在面板内滚动，面板叠在记录列表上方，支持重置、完成和键盘关闭。
 - Reframed records as a date-anchored stream with a featured first entry, compact continuous entries, and a responsive dark overview area. The writing entry remains tied to today while browsing historical dates.
 - Reworked record detail into a full-width reading surface. The selected type and mood stay visible as larger, angled summary marks; the full attribute editor starts collapsed and opens on demand, keeping the reading view compact on tablets. Opening and returning use a temporary source-to-reader shape transition; record data requests remain generation-guarded, and the source receives focus when returning.
 - Preserved the independent memory and todo authorization paths. Metadata synchronization no longer overwrites a pending authorization selection; metadata and authorization controls expose their distinct save states.
@@ -117,6 +147,28 @@ User feedback: remove the game character cutouts and make movement carry more of
 
 ## 账本恢复（2026-11-13）
 
-新增 `/ledger` 页面，延用 Blue hour 票据插画、斜切布局。手机新建入口可选日记或账目，探索与桌面侧栏有账本入口，展览馆和当前路由切换保留。今天/近七天简报、流水查询与导出、愿望和周期账单放在账本内。日历按实际发生日显示流水和愿望达成，并可打开原账目。镜子增加本月消费分布。
+新增 `/ledger` 页面，延用 Blue hour 票据插画、斜切布局。探索与桌面侧栏有账本入口。今天/近七天简报、流水查询与导出、愿望和周期账单放在账本内。日历按实际发生日显示流水和愿望达成，并可打开原账目。镜子增加本月消费分布。
 
 聊天凭证状态接入 useChatView，空会话也显示候选，支付截图识别开关独立保存在本机。账目结果链接直接回到账本详情。已用 Chrome 390px 验证新建、愿望、日历回跳、截图审核入账，并检查 1440px 布局。
+
+## 审核台、每日总结与桌面镜子视觉收口（2026-12-03）
+
+- 日记审核台在深蓝斜纹背景上以切角纸感档案卡承载正文、片段轨与授权开关，片段选中卡使用深蓝高亮与菱形编号，标题/摘要/情绪按钮显示已填写标记，确认提示收口在卡底。
+- 每日总结在空白或加载/异常状态下改为自适应内容高度的 `ISSUE #00` 待刊卡片，去除重复水印与大块空白横线区，并修正手机端居中定位与宽度自适应，防止窄屏横向或底边溢出。
+- 桌面镜子页面将 `MirrorStage` 与 `近期状态概览` 置于页首，五维星图收进舞台边框内并调整标签贴片位置；塔罗与本月消费回顾在下方以双列卡片并排，空白快照提示卡改为与 Blue hour 一致的深蓝斜纹卡片。
+
+## 全站交互音效与壳层/多页视觉精修（2026-12-03）
+
+- **P3R 玻璃触感交互音效**：基于离线合成的单声道 PCM WAV 缓冲新增 `uiSfxCues.js` / `uiSfx.js`（导航切换 `nav`、轻量点击 `select`、弹窗展开 `open`、关闭回落 `close`、确认保存 `confirm`、开关关闭 `toggleOff`），在 `MainLayout.vue` 通过可信用户手势解锁并按控件语义委派触发；在设置页 `页面呈现` 增加「界面音效」开启/静音开关（尊重 `prefers-reduced-motion` 并排除音乐播放器控件）。
+- **桌面侧栏节奏与视口适配**：重排 `AppSidebar.vue` 在 `980px` / `820px` 高度以下的字号、行高与边距，`1440×900` 桌面下品牌区、8 个导航入口、`+ 写下此刻`、设置、手机布局、用户信息与底部音乐播放器同屏完整显示，无遮挡或上下裁切。
+- **对话页与聊天记忆面板**：
+  - `ChatMemoryPanel.vue` 改为居中弹出的 Blue hour 档案弹框（深蓝头栏 + 黄色斜签、列表与编辑器分栏、空态三卡导览），去除大块扁平留白，并保留「关闭」按钮与 Esc/遮罩关闭；
+  - 右侧常驻 `历史会话` 栏转为深海战术网格面板，高亮当前会话并解决右下 DeepSeek 助手白字撞底问题；
+  - 优化页顶开关 pill 与对比度、去除用户气泡 `YOU` 重复字样，并将 `回忆诊断` 收口为紧凑技术角标。
+- **记录 / 账本 / 展览馆 / 记忆资产 / 日历细节修复**：
+  - 记录页：修复筛选栏重复「待办」选项，清晰区分已保存与待整理计数，待确认卡增加队列序号与 `第 X/4 步` 状态标识，强化浅纸卡片上「已就绪」「部分联想索引失败」芯片对比度，并修正手机端 `390px–430px` 筛选栏右侧裁切；
+  - 账本页补充 `LEDGER` 英文斜体刊头与「筛选与导出」按钮质感；展览馆提升「查看新版章集」对比度；记忆资产修复空库配额 `0KB` 显示；优化日历非本月补位日期无障碍标签并加快路由斜切转场节拍。
+- **几何曲面折角、多层海渊阴影与背景散景景深（2026-12-03）**：
+  - 统一升级全局卡片、按钮、工作区与侧边卡的刚性直角/刀切 `clip-path` 为非对称几何折角弧度（`--geo-shell-radius: 18px 5px 18px 6px`、`--geo-pill-radius: 11px 3px 11px 3px` 及胶囊芯片 `999px`），在保留 P3R 锐利速度感的同时消解方正生硬感；
+  - 深化全站 Z 轴层级与光学景深：`PersonaBackdrop.vue` 拆分为三层景深（远景 `64px` 散景光斑、虚化棱镜与近景带投影的清透结晶），叠加磨砂深海玻璃（`backdrop-filter`）、顶部镜面高光线与多层扩散海渊阴影，覆盖记录页、审阅工作区、每日总结、镜子页、对话页（流线弧角气泡与面板）、账本、展览馆、记忆资产及设置页；
+  - 手机记录页筛选改版：将原先遮挡半屏的「筛选记录」底部直角抽屉替换为筛选栏正下方的原地双轨横向胶囊条（`情绪` / `类型` 横滑胶囊轨，仅在存在自建标签时显隐 `标签` 轨，支持点选切换与实时清空），零遮罩且不挡下方卡片。

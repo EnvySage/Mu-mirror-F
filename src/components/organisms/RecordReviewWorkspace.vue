@@ -6,22 +6,44 @@ import { useActionsStore } from '@/stores/actions'
 import { useRecordsStore } from '@/stores/records'
 import { useToastStore } from '@/stores/toast'
 import RecordActionForm from './action-forms/RecordActionForm.vue'
-import { recordDraftOf, recordWorkflowState, recordIdOf, recordConfirmationCopy } from '@/utils/recordWorkflow'
+import { recordDraftOf, recordWorkflowState, recordIdOf, recordConfirmationCopy, isRecordSaveOnlyFallback } from '@/utils/recordWorkflow'
 import { useDialogFocus } from '@/composables/useDialogFocus'
-import { indexPolicyVersionOf } from '@/utils/recordIndexing'
+import { createPrepareKey } from '@/api/actions'
 const ui = useUIStore(), actions = useActionsStore(), records = useRecordsStore(), toast = useToastStore(), router = useRouter()
 const root = ref(null), form = ref(null), dirty = ref(false), saving = ref(false), error = ref('')
 const card = computed(() => actions.byId[ui.selectedRecordActionId])
 const state = computed(() => recordWorkflowState(card.value, actions.submittingRecords[card.value?.id], actions.recordErrors[card.value?.id]))
-const title = computed(() => recordDraftOf(card.value).segments?.find(s => s.title)?.title || '把这一刻，改成你的版本。')
-const editable = computed(() => card.value && actions.canEdit(card.value) && !actions.submittingRecords[card.value.id])
-const confirmationCopy = computed(() => recordConfirmationCopy(recordDraftOf(card.value)))
+const draft = computed(() => recordDraftOf(card.value))
+const sourceText = computed(() => draft.value.rawContent || card.value?.payload?.rawContent || '')
+const canEdit = computed(() => card.value && actions.canEdit(card.value))
+const editable = computed(() => canEdit.value && !actions.submittingRecords[card.value.id])
+const saveOnly = computed(() => draft.value.mode === 'ONLY_SAVE' && canEdit.value)
+const fallback = computed(() => saveOnly.value && isRecordSaveOnlyFallback(card.value))
+const failed = computed(() => state.value.key === 'failed')
+const sourceIsExisting = computed(() => card.value?.kind === 'record.organize')
+const recovery = computed(() => saveOnly.value || failed.value)
+const title = computed(() => recovery.value ? '审核日记' : (draft.value.segments?.find(s => s.title)?.title || '审核日记'))
+const confirmationCopy = computed(() => recordConfirmationCopy(draft.value))
+const confirmLabel = computed(() => {
+  if (saving.value) return '保存中…'
+  if (!saveOnly.value) return '确认保存'
+  return sourceIsExisting.value ? '保留原记录' : '确认仅保存'
+})
 useDialogFocus(() => !!ui.selectedRecordActionId, root, '.review-workspace-back', close)
 watch(() => ui.selectedRecordActionId, async id => {
   dirty.value = false; error.value = ''
   if (!id) return
-  try { await actions.refresh(id) } catch (e) { error.value = e.message }
+  await refresh(id)
 })
+function showError(message) {
+  error.value = message
+  toast.show(message, 'error', 5500)
+}
+async function refresh(id = ui.selectedRecordActionId) {
+  const current = () => ui.selectedRecordActionId === id
+  try { await actions.refresh(id, { isCurrent: current }) }
+  catch { if (current()) showError('暂时无法加载审核草稿。请检查连接后重试。') }
+}
 function close() {
   if (saving.value) return
   if (dirty.value && !window.confirm('修改还没有保存。放弃修改并返回？')) return
@@ -31,56 +53,143 @@ async function submit(payload) {
   if (saving.value || !editable.value) return
   saving.value = true; error.value = ''
   const id = card.value.id
-  const selective = indexPolicyVersionOf(payload.recordDraft) === 1
+  const keepingSource = card.value.kind === 'record.organize' && payload.recordDraft.mode === 'ONLY_SAVE'
+  const current = () => ui.selectedRecordActionId === id
   try {
-    await actions.edit(id, payload)
+    const edited = await actions.edit(id, payload)
+    if (!current()) return
+    if (!edited || edited.state !== 'PENDING') throw new Error()
     dirty.value = false
-    if (selective) {
-      const confirmed = await actions.submitRecord(id)
-      if (confirmed?.state !== 'SUCCEEDED') throw new Error(actions.recordErrors[id] || '保存结果尚未确认，请稍后查看。')
-    } else actions.submitRecord(id)
+    const confirmed = await actions.submitRecord(id, { isCurrent: current })
+    if (!current()) return
+    if (!['SUCCEEDED', 'EXECUTING'].includes(confirmed?.state)) throw new Error()
+    if (confirmed.state === 'SUCCEEDED') ui.highlightRecordId = recordIdOf(confirmed) ?? null
     ui.selectedRecordActionId = null
     await router.push({ name: 'records' })
-    toast.info(recordConfirmationCopy(payload.recordDraft).after)
-  } catch (e) { error.value = e.message }
+    if (confirmed.state === 'EXECUTING') {
+      toast.info('已提交保存，记录列表会继续更新。')
+    } else if (keepingSource) {
+      toast.success('原记录已保留。')
+    } else if (confirmed.result?.outcome?.includes('FALLBACK')) {
+      toast.success('已保存原文。这次未加入记忆。')
+    } else {
+      const message = recordConfirmationCopy(payload.recordDraft).after
+      toast.success(message.startsWith('已提交') ? '记录已保存。' : message)
+    }
+  } catch {
+    if (current()) showError('暂时无法确认保存结果。请查看候选状态后重试。')
+  }
   finally { saving.value = false }
 }
 async function discard() {
   if (!card.value || saving.value || !window.confirm('放弃这次整理？这份候选不会保存为新记录。')) return
   saving.value = true
-  try { await actions.cancel(card.value.id); dirty.value = false; ui.selectedRecordActionId = null }
-  catch (e) { error.value = e.message }
+  const id = card.value.id
+  try {
+    const cancelled = await actions.cancel(id)
+    if (ui.selectedRecordActionId !== id) return
+    if (cancelled?.state !== 'CANCELLED') throw new Error()
+    dirty.value = false
+    ui.selectedRecordActionId = null
+  } catch {
+    if (ui.selectedRecordActionId === id) showError('暂时无法确认是否已放弃。请刷新候选状态。')
+  }
   finally { saving.value = false }
 }
 async function retry() {
+  if (!card.value || saving.value) return
+  if (dirty.value && !window.confirm('重新整理会从原文开始，要继续吗？')) return
+  const previous = card.value
+  const id = previous.id
+  const current = () => ui.selectedRecordActionId === id
+  const text = sourceText.value
   saving.value = true; error.value = ''
   try {
-    const payload = { ...card.value.payload }; delete payload.recordDraft
-    const next = await actions.prepare(card.value.kind, payload, crypto.randomUUID())
-    if (card.value.state === 'PENDING') await actions.cancel(card.value.id)
-    ui.selectedRecordActionId = next.id
-  } catch (e) { error.value = e.message } finally { saving.value = false }
+    const payload = { ...previous.payload, mode: 'AI_ASSISTED', rawContent: text }
+    delete payload.recordDraft
+    delete payload.todoResolutions
+    const next = await actions.prepare(previous.kind, payload, createPrepareKey())
+    if (!current()) return
+    if (!next?.id) throw new Error()
+    if (previous.state === 'PENDING') {
+      try { await actions.cancel(id) }
+      catch { if (current()) toast.warning('旧候选仍在列表，可手动放弃。') }
+    }
+    if (current()) ui.selectedRecordActionId = next.id
+    toast.info('已重新提交整理。')
+  } catch {
+    if (current()) showError('暂时无法重新提交。原文仍在当前候选。')
+  } finally { saving.value = false }
 }
 async function openSaved() {
   const id = recordIdOf(card.value)
   if (id == null) return
-  await records.fetchRecord(id)
-  ui.selectedRecordActionId = null; ui.selectedRecordId = id; ui.showDetail = true
+  const candidate = card.value.id
+  try {
+    await records.fetchRecord(id)
+    if (ui.selectedRecordActionId !== candidate) return
+    ui.selectedRecordActionId = null; ui.selectedRecordId = id; ui.showDetail = true
+  } catch {
+    if (ui.selectedRecordActionId === candidate) showError('暂时无法打开已保存的记录，请稍后重试。')
+  }
 }
 </script>
 <template>
-  <Teleport to="body"><Transition name="review-workspace"><section v-if="ui.selectedRecordActionId" ref="root" class="review-workspace" role="dialog" aria-modal="true" aria-labelledby="record-review-heading" tabindex="-1">
-    <header class="review-workspace-toolbar"><button class="review-workspace-back" :disabled="saving" @click="close">〈 返回列表</button><span>记录整理台</span><span class="workspace-step">{{ editable ? '02 / YOUR TURN' : '01 / IN MOTION' }}</span><button v-if="editable" class="workspace-submit" :disabled="saving" @click="form?.submit()">{{ saving ? '正在保存修改…' : recordDraftOf(card).mode === 'ONLY_SAVE' ? '确认，仅保存' : '确认保存' }} <b>↗</b></button></header>
-    <div class="review-workspace-scroll"><div class="review-workspace-body">
-      <header class="workspace-hero"><div><span class="workspace-sticker">{{ editable ? 'YOUR WORDS. YOUR CALL.' : 'GO LIVE YOUR DAY.' }}</span><h1 id="record-review-heading">{{ editable ? 'AI 理好线索，' : '这一刻，' }}<br><em>{{ editable ? '最后一笔归你。' : '正在显影。' }}</em></h1><p>{{ editable ? '读一遍，改一改。每个字、每个分类，都由你决定。' : '你可以先去做别的，进度会留在记录列表里。' }}</p></div><span class="workspace-mark" aria-hidden="true">{{ editable ? 'EDIT' : 'WAIT' }}<i>✦</i></span></header>
-      <div v-if="error" class="workspace-error" role="alert">{{ error }}<button v-if="!card" @click="actions.refresh(ui.selectedRecordActionId).catch(e => error=e.message)">重试加载</button></div>
-      <template v-if="card"><p class="workspace-state" role="status"><b>{{ state.label }}</b>{{ editable ? confirmationCopy.before : state.hint }}</p>
-      <h2 class="workspace-title">{{ title }}</h2>
-      <fieldset v-if="editable" :disabled="saving" class="workspace-fields"><RecordActionForm ref="form" :proposal="card" expanded hide-actions @dirty="dirty=true" @save="submit" @cancel="close" /></fieldset>
-      <section v-else class="workspace-progress"><span class="workspace-kinetic" :class="{ settled: !state.moving }" aria-hidden="true"><i/><i/><i/></span><h2>{{ state.label }}</h2><p>{{ state.hint }}</p><pre>{{ recordDraftOf(card).rawContent }}</pre><button v-if="card.state === 'SUCCEEDED'" class="workspace-submit" @click="openSaved">打开已保存记录 ↗</button><button v-else-if="state.key === 'failed'" class="workspace-submit" :disabled="saving" @click="retry">重新整理 ↗</button><button v-else @click="close">先返回，继续今天</button></section>
-      <footer v-if="card.state === 'PENDING'" class="workspace-foot"><span>原始输入始终保留为来源。</span><button :disabled="saving" @click="discard">放弃这次整理</button></footer>
-      </template><p v-else-if="!error" role="status">正在找回你的记录…</p>
-    </div></div>
+  <Teleport to="body"><Transition name="review-workspace"><section v-if="ui.selectedRecordActionId" ref="root" class="review-workspace" :class="{ 'review-workspace--recovery': recovery }" role="dialog" aria-modal="true" aria-labelledby="record-review-heading" tabindex="-1">
+    <header class="review-workspace-toolbar">
+      <button class="review-workspace-back" :disabled="saving" @click="close">
+        <span aria-hidden="true">‹</span> 返回
+      </button>
+      <div class="review-workspace-heading">
+        <h1 id="record-review-heading">{{ title }}</h1>
+        <small v-if="card && !recovery">{{ state.label }}</small>
+      </div>
+      <div class="workspace-toolbar-actions">
+        <button v-if="card?.state === 'PENDING'" type="button" class="workspace-discard" :disabled="saving" @click="discard">
+          <span aria-hidden="true">×</span> 放弃整理
+        </button>
+        <button v-if="fallback || failed" type="button" class="workspace-retry" :class="{ 'workspace-retry--primary': failed }" :disabled="saving" @click="retry">重新整理</button>
+        <button v-if="editable || saveOnly" type="button" class="workspace-submit" :disabled="saving || !editable" @click="form?.submit()">
+          {{ confirmLabel }}
+        </button>
+      </div>
+    </header>
+    <div class="review-workspace-scroll">
+      <div class="review-workspace-body">
+        <div v-if="error" class="workspace-error" role="alert">{{ error }}<button v-if="!card" @click="refresh()">重试加载</button></div>
+        <template v-if="card">
+          <section v-if="recovery" class="workspace-recovery">
+            <header class="workspace-recovery-status" :class="{ 'workspace-recovery-status--incomplete': fallback || failed }" role="status">
+              <h2>{{ fallback || failed ? '整理未完成' : '仅保存原文' }}</h2>
+              <p v-if="fallback">{{ sourceIsExisting ? '可重新整理，或保留已有记录。' : '可重新整理，或直接保存下方正文。' }}</p>
+              <p v-else-if="failed && sourceText">可从本次原始输入重新整理。</p>
+            </header>
+            <section class="workspace-original-sheet" aria-labelledby="review-original-heading">
+              <h3 id="review-original-heading">原始正文</h3>
+              <p v-if="sourceText">{{ sourceText }}</p>
+              <p v-else class="workspace-source-unavailable">当前候选未返回原始正文。</p>
+            </section>
+            <p v-if="saveOnly" class="workspace-recovery-note">{{ sourceIsExisting ? '保留原记录时，正文保持原样，也不会新增记录。' : confirmationCopy.before }}</p>
+            <RecordActionForm v-if="saveOnly" ref="form" :proposal="card" submit-only @save="submit" />
+          </section>
+          <div v-else-if="editable" class="workspace-paper">
+            <fieldset :disabled="saving" class="workspace-fields">
+              <RecordActionForm ref="form" :proposal="card" :locked="dirty || saving" expanded hide-actions @dirty="dirty=true" @save="submit" @cancel="close" />
+            </fieldset>
+            <footer class="workspace-foot"><p class="workspace-state">{{ confirmationCopy.before }}</p></footer>
+          </div>
+          <section v-else class="workspace-progress">
+            <span v-if="state.moving" class="workspace-kinetic" aria-hidden="true"><i/></span>
+            <h2>{{ state.label }}</h2>
+            <p>{{ state.hint }}</p>
+            <pre>{{ sourceText }}</pre>
+            <button v-if="card.state === 'SUCCEEDED'" class="workspace-submit" @click="openSaved">打开已保存记录</button>
+            <button v-else class="workspace-progress-back" @click="close">返回列表</button>
+          </section>
+        </template>
+        <p v-else-if="!error" role="status">正在找回你的记录…</p>
+      </div>
+    </div>
   </section></Transition></Teleport>
 </template>
 <style scoped src="@/assets/styles/record-workspace.css"></style>

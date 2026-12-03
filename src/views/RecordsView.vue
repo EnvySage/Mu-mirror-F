@@ -10,7 +10,8 @@ import { useTodoStore } from '@/stores/todo'
 import { useToastStore } from '@/stores/toast'
 import { MOOD_COLOR } from '@/constants/moodColor'
 import { moodMap, typeMap, taskStatusMap } from '@/constants/tags'
-import { dateLabel, formatFullDate } from '@/utils/time'
+import { dateLabel, formatFullDate, parseDate } from '@/utils/time'
+import { shiftDay } from '@/utils/ledger'
 import RecordCard from '@/components/molecules/RecordCard.vue'
 import RecordWorkflowCard from '@/components/molecules/RecordWorkflowCard.vue'
 import { useActionsStore } from '@/stores/actions'
@@ -18,11 +19,13 @@ import { recordDraftOf, recordIdOf, recordWorkflowState } from '@/utils/recordWo
 import ActionCard from '@/components/organisms/ActionCard.vue'
 import RecordsSidebar from '@/components/organisms/RecordsSidebar.vue'
 import PageMasthead from '@/components/molecules/PageMasthead.vue'
+import { useDisciplineDay } from '@/composables/useDisciplineDay'
 import { useDialogFocus, prepareDialogFocusHandoff } from '@/composables/useDialogFocus'
 import { stableVariant, prefersReducedMotion } from '@/motion/core'
 import { useListMotion } from '@/motion/useListMotion'
 import { useOverlayMotion } from '@/motion/useOverlayMotion'
 import { reportAchievementActivity } from '@/api/achievements'
+import { disciplineLink } from '@/utils/discipline'
 
 const props = defineProps({
   date: { type: String, default: null },
@@ -56,12 +59,49 @@ const selectedTag = ref('')
 const selectedMood = ref('')
 const selectedType = ref('')
 const filtersOpen = ref(false)
+const filterToggleEl = ref(null)
+const filterPanelEl = ref(null)
+function toggleFilters() { filtersOpen.value = !filtersOpen.value }
+function closeFilters(restoreFocus = false) {
+  filtersOpen.value = false
+  if (restoreFocus) nextTick(() => filterToggleEl.value?.focus())
+}
+watch(isMobile, mobile => { if (!mobile) closeFilters() })
 const filterCount = computed(() => [selectedTag, selectedMood, selectedType].filter(filter => filter.value).length)
+const moodFilterOptions = Object.entries(moodMap).map(([value, label]) => ({ value, label }))
+const typeFilterOptions = computed(() => Object.entries(typeMap).map(([value, label]) => ({
+  value,
+  label: value === 'plan' ? '待办（旧记录）' : label,
+})))
+function selectFilterOption(field, value) {
+  field.model.value = (value && field.model.value === value) ? '' : value
+}
+const activeFilterSummary = computed(() => {
+  const parts = []
+  if (selectedMood.value) parts.push(moodMap[selectedMood.value] || selectedMood.value)
+  if (selectedType.value) parts.push(typeMap[selectedType.value] || selectedType.value)
+  if (selectedTag.value) parts.push(`#${selectedTag.value}`)
+  return parts.join(' · ')
+})
 function filterParams() {
   return { ...(selectedTag.value ? { tags: selectedTag.value } : {}), ...(selectedMood.value ? { mood: selectedMood.value } : {}), ...(selectedType.value ? { contentType: selectedType.value } : {}) }
 }
 const recordFilters = [{ key:'all',label:'全部记录' },{ key:'record_only',label:'仅记录' },{ key:'reviewing',label:'待审核' },{ key:'done',label:'已入库' }]
 const filterDate = computed(() => props.date || (ui.sidebarSelectedDate ? formatDateStr(ui.sidebarSelectedDate) : null))
+const {
+  date: disciplineDate, today: disciplineToday, day: disciplineDay, canRead: canReadDiscipline,
+  editable: disciplineEditable, loading: disciplineLoading, error: disciplineError, reload: reloadDiscipline,
+} = useDisciplineDay(() => filterDate.value || 'today')
+const disciplineOverview = computed(() => {
+  const isToday = disciplineDate.value === disciplineToday.value
+  if (!canReadDiscipline.value || (!isToday && !disciplineDay.value?.total && !disciplineError.value)) return null
+  return {
+    date: disciplineDate.value, day: disciplineDay.value, isToday, editable: disciplineEditable.value,
+    loading: disciplineLoading.value, error: disciplineError.value,
+  }
+})
+const showMobileDiscipline = computed(() => canReadDiscipline.value &&
+  (disciplineDate.value === disciplineToday.value || disciplineDay.value?.total > 0))
 const listRoot = ref(null)
 let viewAlive = true
 let highlightTimer = null
@@ -71,15 +111,32 @@ function clearHighlightLater(id) {
 }
 const dayNumber = new Intl.DateTimeFormat('en', { timeZone:'Asia/Shanghai',day:'2-digit' }).format(new Date())
 const dayMonth = new Intl.DateTimeFormat('en', { timeZone:'Asia/Shanghai',month:'short' }).format(new Date())
+const shanghaiDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' })
+const shanghaiWeekday = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', weekday: 'short' })
+const shanghaiTime = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+const writeDate = computed(() => disciplineToday.value.slice(5).replace('-', '.'))
+const writeWeekday = computed(() => shanghaiWeekday.format(new Date(`${disciplineToday.value}T00:00:00+08:00`)))
+const yesterday = computed(() => shiftDay(disciplineToday.value, -1))
 
+function mobileRecordTime(value) {
+  if (!value) return ''
+  const date = parseDate(value)
+  return Number.isNaN(+date) ? '' : shanghaiTime.format(date)
+}
+
+const entries = computed(() => {
+  const replaced = new Set(workflowCards.value.map(recordIdOf).filter(id => id != null).map(String))
+  return [...recordsStore.records.filter(r => !replaced.has(String(r.id))), ...workflowCards.value.map(card => ({
+    id: `action:${card.id}`, _action: card, status: recordWorkflowState(card).key === 'review' ? 'reviewing' : 'processing', created_at: card.created_at || card.createdAt,
+  }))]
+})
+const pendingCount = computed(() => isMobile.value
+  ? entries.value.filter(record => record.status === 'reviewing').length
+  : recordsStore.pendingRecords.length)
 
 const grouped = computed(() => {
   const groups = {}
-  const replaced = new Set(workflowCards.value.map(recordIdOf).filter(id => id != null).map(String))
-  const entries = [...recordsStore.records.filter(r => !replaced.has(String(r.id))), ...workflowCards.value.map(card => ({
-    id: `action:${card.id}`, _action: card, status: recordWorkflowState(card).key === 'review' ? 'reviewing' : 'processing', created_at: card.created_at || card.createdAt,
-  }))]
-  entries.forEach(r => {
+  entries.value.forEach(r => {
     if (recordFilter.value !== 'all' && r.status !== recordFilter.value) return
     const key = dateKey(r.created_at)
     if (!groups[key]) groups[key] = []
@@ -88,7 +145,7 @@ const grouped = computed(() => {
   return Object.keys(groups)
     .sort()
     .reverse()
-    .map(k => ({ dateKey: k, label: dateLabel(groups[k][0].created_at), items: groups[k].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))) }))
+    .map(k => ({ dateKey: k, label: isMobile.value ? mobileDateLabel(k) : dateLabel(groups[k][0].created_at), items: groups[k].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))) }))
 })
 useListMotion(listRoot, () => JSON.stringify(grouped.value.map(group => [group.dateKey, group.items.map(record => [record.id, record.status])])))
 
@@ -103,17 +160,48 @@ const tagOptions = computed(() => {
   if (selectedTag.value) values.add(selectedTag.value)
   return [...values].sort((a, b) => a.localeCompare(b, 'zh-CN'))
 })
+const filterFields = computed(() => [
+  { label: '自由标签', all: '全部标签', model: selectedTag, options: tagOptions.value.map(tag => ({ value: tag, label: tag })) },
+  { label: '情绪', all: '全部情绪', model: selectedMood, options: moodFilterOptions },
+  { label: '内容类型', all: '全部类型', model: selectedType, options: typeFilterOptions.value },
+].map(field => ({
+  ...field,
+  ariaLabel: `按${field.label}筛选`,
+  options: [{ value: '', label: field.all }, ...field.options],
+})))
+const inlineFilterFields = computed(() => filterFields.value
+  .filter(field => field.label !== '自由标签' || field.options.length > 1)
+  .map(field => ({
+    ...field,
+    shortLabel: field.label === '内容类型' ? '类型' : field.label === '自由标签' ? '标签' : field.label,
+  })))
 
 function dateKey(dateStr) {
   const d = new Date(String(dateStr).replace(' ', 'T'))
+  if (isMobile.value && !Number.isNaN(+d)) return shanghaiDate.format(d)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
+function mobileDateLabel(key) {
+  const [year, month, day] = key.split('-')
+  if (!Number(year) || !Number(month) || !Number(day)) return '日期未知'
+  return `${year === disciplineToday.value.slice(0, 4) ? '' : `${year} 年 `}${Number(month)} 月 ${Number(day)} 日`
+}
+
+const pendingDraftCount = computed(() => workflowCards.value.filter(card => recordWorkflowState(card).key !== 'done').length)
+
 const countText = computed(() => {
   const n = recordsStore.totalCount
-  if (!n) return ''
+  const pending = pendingDraftCount.value
+  if (!n && !pending) return ''
   const todayCount = recordsStore.records.filter(r => dateKey(r.created_at) === dateKey(new Date().toISOString())).length
+  if (pending > 0) return `${n} 条已保存（今天 ${todayCount} 条） · ${pending} 条待整理/确认`
   return `${n} 条记录 · 今天 ${todayCount} 条`
+})
+
+const mastheadDescription = computed(() => {
+  if (filterDate.value) return formatFullDate(new Date(filterDate.value + 'T00:00:00'))
+  return '把此刻的念头，写进记忆的时间轴'
 })
 
 const subtitle = computed(() => {
@@ -127,42 +215,51 @@ function formatDateStr(d) {
 
 const visibleRecordIds = computed(() => new Set(grouped.value.flatMap(group => group.items.map(r => String(r.id)))))
 const highlightedRecordHidden = computed(() => !!ui.highlightRecordId
-  && recordsStore.records.some(r => String(r.id) === String(ui.highlightRecordId))
+  && !recordsStore.loading
+  && !recordsStore.error
+  && (filterDate.value || filterCount.value || recordFilter.value !== 'all')
   && !visibleRecordIds.value.has(String(ui.highlightRecordId)))
-async function revealHighlightedRecord() {
-  recordFilter.value = 'all'
+function clearRecordFilters(preservePanelFocus = false) {
   selectedTag.value = ''
+  selectedMood.value = ''
+  selectedType.value = ''
+  if (preservePanelFocus && isMobile.value && filtersOpen.value) {
+    nextTick(() => filterPanelEl.value?.focus({ preventScroll: true }))
+  }
+}
+async function revealHighlightedRecord() {
+  if (props.date && await router.push({ name: 'records' })) return
+  recordFilter.value = 'all'
+  clearRecordFilters()
   ui.sidebarSelectedDate = null
-  await nextTick()
-  if (!viewAlive) return
-  document.querySelector(`[data-object-source="record"][data-object-id="${CSS.escape(String(ui.highlightRecordId))}"]`)?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'center' })
-  const id = ui.highlightRecordId
-  clearHighlightLater(id)
 }
 
-watch(() => ui.highlightRecordId, async (id) => {
+const visibleArrival = computed(() => {
+  const id = ui.highlightRecordId
+  return id && visibleRecordIds.value.has(String(id)) ? id : null
+})
+watch(visibleArrival, async id => {
   if (!id) return
   await nextTick()
-  if (!viewAlive) return
-  if (visibleRecordIds.value.has(String(id))) {
-    document.querySelector(`[data-object-source="record"][data-object-id="${CSS.escape(String(id))}"]`)?.scrollIntoView({ behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' })
-    clearHighlightLater(id)
-  }
-}, { flush: 'post' })
+  if (!viewAlive || visibleArrival.value !== id) return
+  const row = listRoot.value?.querySelector(`[data-object-source="record"][data-object-id="${CSS.escape(String(id))}"]`)
+  if (!row) return
+  row.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'center' })
+  clearHighlightLater(id)
+}, { flush: 'post', immediate: true })
 
-function loadByDate(dateStr) {
-  return recordsStore.fetchRecords({ startDate: dateStr, endDate: dateStr, ...filterParams() })
-}
-
-function loadAll() {
-  return recordsStore.fetchRecords(filterParams())
+function loadVisibleRecords() {
+  const date = filterDate.value
+  const params = filterParams()
+  return recordsStore.fetchRecords(date ? { ...params, startDate: date, endDate: date } : params)
 }
 
 // ---- 侧栏形态：≥1440px 常驻右栏；窄屏（手机/平板）FAB + 抽屉 ----
 // Keep the sidebar pinned above 1440px.
 const WIDE_QUERY = '(min-width: 1440px)'
 const wideMql = window.matchMedia(WIDE_QUERY)
-const isWide = ref(wideMql.matches)
+const wideViewport = ref(wideMql.matches)
+const isWide = computed(() => wideViewport.value && !isMobile.value)
 // Narrow-screen sidebar drawer.
 const showSidebarDrawer = ref(false)
 const drawerEl = ref(null)
@@ -173,12 +270,12 @@ watch(showSidebarDrawer, open => { if (open) drawerFocusOpen.value = true })
 function afterDrawerLeave() { if (!showSidebarDrawer.value) drawerFocusOpen.value = false }
 
 function onWideChange(e) {
-  isWide.value = e.matches
-  if (e.matches) showSidebarDrawer.value = false
+  wideViewport.value = e.matches
 }
+watch(isWide, wide => { if (wide) showSidebarDrawer.value = false })
 
 onMounted(async () => {
-  const request = filterDate.value ? loadByDate(filterDate.value) : loadAll()
+  const request = loadVisibleRecords()
   // 侧栏数据源：每日总结（只取最近 7 篇，全量浏览由「全部」弹窗游标分页）+ stats（30s 缓存，两页共用）
   summariesStore.fetchList({ limit: 7 })
   statsStore.fetchStats()
@@ -187,17 +284,9 @@ onMounted(async () => {
   if (!recordsStore.error && localStorage.getItem('mirror.home-page') === 'records') reportAchievementActivity('home.opened', 'records')
 })
 
-watch(() => props.date, (d) => {
-  d ? loadByDate(d) : loadAll()
-})
-
-watch([selectedTag, selectedMood, selectedType], () => {
-  filterDate.value ? loadByDate(filterDate.value) : loadAll()
-})
-
-watch(() => ui.sidebarSelectedDate, (newDate) => {
-  if (newDate) loadByDate(formatDateStr(newDate))
-  else loadAll()
+watch([filterDate, selectedTag, selectedMood, selectedType], loadVisibleRecords)
+watch(() => ui.highlightRecordId, id => {
+  if (id) loadVisibleRecords()
 })
 
 // ---- 列表级轮询：存在 processing 记录时每 3s 重拉 ----
@@ -215,9 +304,7 @@ function scheduleListPolling() {
   if (!viewAlive) return
   if (!recordsStore.processingRecords.length) return
   pollTimer = setTimeout(async () => {
-    await recordsStore.fetchRecords(filterDate.value
-      ? { startDate: filterDate.value, endDate: filterDate.value, ...filterParams() }
-      : filterParams())
+    await loadVisibleRecords()
     scheduleListPolling()
   }, 3000)
 }
@@ -287,9 +374,7 @@ async function onDeleteActionUpdated(card) {
   deleteProposal.value = card?.state === 'PENDING' || card?.state === 'EXECUTING' || card?.state === 'FAILED' ? card : null
   if (card?.state === 'SUCCEEDED') {
     toast.success('记录已删除，关联成长贡献已按预览移除')
-    await recordsStore.fetchRecords(filterDate.value
-      ? { startDate: filterDate.value, endDate: filterDate.value, ...filterParams() }
-      : filterParams())
+    await loadVisibleRecords()
     statsStore.fetchStats(30, true)
   } else if (card?.state === 'CANCELLED') {
     toast.info('已取消删除，记录保持不变')
@@ -306,61 +391,108 @@ function onRetryRecord(record) {
 <template>
   <div class="page records-page" :class="{ 'records-mobile': isMobile }">
     <div class="page-content">
-      <PageMasthead title="日常记录" english="DAILY RECORDS" :description="subtitle">
-        <button v-if="!isMobile" class="p3-button secondary" @click="openSummarySheet">每日总结</button>
-        <button v-else-if="!isWide" type="button" class="p3-button secondary record-overview-toggle" aria-label="打开概览侧栏" @click="showSidebarDrawer = true">概览</button>
+      <header v-if="isMobile" class="masthead mobile-record-masthead">
+        <div class="mobile-record-heading"><h1>日常记录</h1><span aria-hidden="true">DAILY RECORDS</span></div>
+        <div class="mobile-record-head-actions">
+          <button type="button" class="mobile-record-summary" aria-haspopup="dialog" @click="openSummarySheet">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v15h16V9ZM14 3v6h6M8 13h8M8 17h5" /></svg>
+            每日总结
+          </button>
+          <button type="button" class="record-overview-toggle" aria-label="打开概览侧栏" title="概览"
+            aria-haspopup="dialog" @click="showSidebarDrawer = true">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>
+          </button>
+        </div>
+      </header>
+      <PageMasthead v-else title="日常记录" english="DAILY RECORDS" :description="mastheadDescription">
+        <button type="button" class="p3-button secondary" aria-haspopup="dialog" @click="openSummarySheet">每日总结</button>
       </PageMasthead>
-      <button v-if="isMobile" class="record-chat-entry" @click="router.push({ name: 'chat' })"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20 15a2 2 0 0 1-2 2H8l-4 3V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2ZM8 9h8M8 13h5" /></svg><span>和另一个自己聊聊</span><b aria-hidden="true">↗</b></button>
       <ActionCard v-if="deleteProposal" :proposal="deleteProposal" @updated="onDeleteActionUpdated" />
-      <section class="record-intro" aria-label="记录此刻">
+      <section v-if="isMobile" class="mobile-record-actions" aria-label="记录此刻">
+        <button class="record-capture mobile-record-write" type="button" aria-label="写日记" @click="ui.openWriteModal()">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 20 1-6L16 2l5 5L9 19ZM13 5l5 5" /></svg>
+          <span>写日记</span><time :datetime="disciplineToday" aria-hidden="true"><strong>{{ writeDate }}</strong><small>{{ writeWeekday }}</small></time>
+        </button>
+        <div class="mobile-record-shortcuts" :class="{ 'has-discipline': showMobileDiscipline }">
+          <button class="record-chat-entry" type="button" @click="router.push({ name: 'chat' })">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15a2 2 0 0 1-2 2H8l-4 3V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2ZM8 9h8M8 13h5" /></svg>
+            <span>对话</span><b aria-hidden="true">↗</b>
+          </button>
+          <RouterLink v-if="showMobileDiscipline" class="record-discipline-link" :to="disciplineLink(disciplineDate)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="1"/><path d="m7 12 3 3 7-7"/></svg>
+            <span>{{ disciplineDate === disciplineToday ? '今日自律' : '当天自律' }}</span>
+            <strong v-if="disciplineDay?.total">{{ disciplineDay.completed }}/{{ disciplineDay.total }}</strong>
+            <small v-else-if="disciplineDay && disciplineEditable">添加任务</small>
+            <b v-else aria-hidden="true">↗</b>
+          </RouterLink>
+        </div>
+      </section>
+      <section v-else class="record-intro" aria-label="记录此刻">
         <div class="record-date"><strong>{{ dayNumber }}</strong><span>{{ dayMonth }}<small>此刻的你</small></span></div>
-        <div class="record-intro-copy"><h2>把今天，留给以后的自己。</h2><button class="record-capture" @click="ui.openWriteModal()"><span>此刻，有什么想记下来？</span><b aria-hidden="true">＋</b></button></div>
+        <div class="record-intro-copy">
+          <h2>把今天，留给以后的自己。</h2>
+          <button class="record-capture" @click="ui.openWriteModal()"><span>此刻，有什么想记下来？</span><b aria-hidden="true">＋</b></button>
+          <RouterLink v-if="disciplineDay?.total" class="record-discipline-link" :to="disciplineLink(disciplineDay.date)">
+            {{ disciplineEditable ? '今日自律' : '当天自律' }} <strong>{{ disciplineDay.completed }}/{{ disciplineDay.total }}</strong>
+          </RouterLink>
+        </div>
       </section>
       <div class="record-toolbar">
         <div class="record-filters" role="group" aria-label="记录状态">
           <button v-for="filter in recordFilters" :key="filter.key" type="button"
             :class="{ selected: recordFilter === filter.key }" :aria-pressed="recordFilter === filter.key"
             @click="recordFilter = filter.key">
-            {{ filter.label }}<span v-if="filter.key === 'reviewing' && recordsStore.pendingRecords.length">{{ recordsStore.pendingRecords.length }}</span>
+            {{ filter.label }}<span v-if="filter.key === 'reviewing' && pendingCount">{{ pendingCount }}</span>
           </button>
         </div>
-        <button v-if="isMobile" type="button" class="record-filter-toggle"
-          :aria-expanded="filtersOpen" aria-controls="record-filter-fields" @click="filtersOpen = !filtersOpen">
-          筛选<span v-if="filterCount">（{{ filterCount }}）</span>
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
+        <button v-if="isMobile" ref="filterToggleEl" type="button" class="record-filter-toggle"
+          :aria-expanded="filtersOpen" aria-controls="record-filter-panel" @click="toggleFilters">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+            <path d="M2 5h4m3 0h5M6 3v4m-4 4h8m3 0h1m-4-2v4" />
+          </svg>
+          筛选<span v-if="filterCount">{{ filterCount }}</span>
         </button>
-        <div v-show="!isMobile || filtersOpen" id="record-filter-fields" class="record-filter-fields">
-          <label class="record-tag-filter">自由标签
-            <select v-model="selectedTag" aria-label="按自由标签筛选">
-              <option value="">全部标签</option>
-              <option v-for="tag in tagOptions" :key="tag" :value="tag">{{ tag }}</option>
-            </select>
-          </label>
-          <label class="record-tag-filter">情绪
-            <select v-model="selectedMood" aria-label="按情绪筛选">
-              <option value="">全部情绪</option>
-              <option v-for="(label, key) in moodMap" :key="key" :value="key">{{ label }}</option>
-            </select>
-          </label>
-          <label class="record-tag-filter">内容类型
-            <select v-model="selectedType" aria-label="按内容类型筛选">
-              <option value="">全部类型</option>
-              <option v-for="(label, key) in typeMap" :key="key" :value="key">{{ label }}</option>
+        <div v-else class="record-filter-fields">
+          <label v-for="field in filterFields" :key="field.label" class="record-tag-filter">{{ field.label }}
+            <select v-model="field.model.value" :aria-label="field.ariaLabel">
+              <option v-for="option in field.options" :key="option.value" :value="option.value">{{ option.label }}</option>
             </select>
           </label>
         </div>
-        <span class="record-count">{{ subtitle }}</span>
+        <Transition name="filter-shelf">
+          <section v-if="isMobile && filtersOpen" id="record-filter-panel" ref="filterPanelEl"
+            class="record-inline-filter" tabindex="-1"
+            role="region" aria-label="筛选记录" @keydown.esc="closeFilters(true)">
+            <div v-for="field in inlineFilterFields" :key="field.label" class="record-inline-row"
+              role="group" :aria-label="field.label">
+              <span class="record-inline-label">{{ field.shortLabel }}</span>
+              <div class="record-inline-track">
+                <button v-for="option in field.options" :key="option.value" type="button"
+                  :aria-label="option.value === '' ? option.label : undefined"
+                  :aria-pressed="field.model.value === option.value"
+                  @click="selectFilterOption(field, option.value)">
+                  {{ option.value === '' ? '全部' : option.label }}
+                </button>
+              </div>
+            </div>
+            <div v-if="filterCount" class="record-inline-status">
+              <span>已筛选 · {{ activeFilterSummary }}</span>
+              <button type="button" class="record-inline-reset" @click="clearRecordFilters(true)">清空筛选</button>
+            </div>
+          </section>
+        </Transition>
+        <span v-if="!isMobile || filterDate" class="record-count">{{ subtitle }}</span>
       </div>
       <div v-if="highlightedRecordHidden" class="record-arrival-notice" role="status">新记录已保存，但当前筛选中看不到。<button @click="revealHighlightedRecord">查看新记录</button></div>
       <!-- 桌面双栏：记录列（fluid）+ 侧栏 320px（≥1440px 显示，sticky） -->
       <div class="records-layout">
         <div ref="listRoot" class="records-main">
           <!-- 加载状态 -->
-          <div v-if="recordsStore.loading && !recordsStore.records.length" class="loading-state">
+          <div v-if="recordsStore.loading && !grouped.length" class="loading-state">
             <span class="spinner" style="width:22px;height:22px" />
           </div>
 
-          <div v-else-if="recordsStore.error" class="records-error" role="alert"><p>{{ recordsStore.error }}</p><button class="p3-button secondary" @click="filterDate ? loadByDate(filterDate) : loadAll()">重新加载</button></div>
+          <div v-else-if="recordsStore.error" class="records-error" role="alert"><p>{{ recordsStore.error }}</p><button class="p3-button secondary" @click="loadVisibleRecords">重新加载</button></div>
           <!-- 空状态 -->
           <div v-else-if="grouped.length === 0" class="empty-state">
             <div class="empty-icon">
@@ -372,17 +504,27 @@ function onRetryRecord(record) {
 
           <!-- 日期分组列表（≥1200px 双列网格，日期分隔条跨双列） -->
           <div v-else class="records-grid">
-              <section v-for="group in grouped" :key="group.dateKey" :class="['records-day', stableVariant(group.dateKey, 2) ? 'rail-offset-b' : 'rail-offset-a']" :aria-label="group.label">
-                <aside class="date-rail"><span class="date-rail-dot" /><time>{{ group.label }}</time><small>{{ group.items.length }} 条</small></aside>
+              <section v-for="(group, groupIndex) in grouped" :key="group.dateKey" :class="['records-day', stableVariant(group.dateKey, 2) ? 'rail-offset-b' : 'rail-offset-a']" :aria-label="group.label">
+                <aside class="date-rail">
+                  <span class="date-rail-dot" />
+                  <strong v-if="isMobile && group.dateKey === disciplineToday">今天</strong>
+                  <strong v-else-if="isMobile && group.dateKey === yesterday">昨天</strong>
+                  <time>{{ group.label }}</time><small>{{ group.items.length }} 条</small>
+                </aside>
                 <div class="records-day-flow">
-                  <template v-for="record in group.items" :key="record.id">
-                  <RecordWorkflowCard v-if="record._action" :proposal="record._action" @open="ui.openRecordReview(record._action.id)" />
+                  <template v-for="(record, recordIndex) in group.items" :key="record.id">
+                  <RecordWorkflowCard v-if="record._action" :proposal="record._action"
+                    :queue-number="group.items.slice(0, recordIndex + 1).filter(item => item._action).length"
+                    :mobile-row="isMobile" :row-time="isMobile ? mobileRecordTime(record.created_at) : ''"
+                    @open="ui.openRecordReview(record._action.id)" />
                   <RecordCard
                     v-else
                     :record="record"
-                    editorial
+                    :editorial="!isMobile"
+                    :mobile-row="isMobile"
+                    :row-time="isMobile ? mobileRecordTime(record.created_at) : ''"
                     :active="ui.selectedRecordId === record.id"
-                    :featured="stableVariant(record.id, 7) === 0"
+                    :featured="isMobile ? groupIndex === 0 && recordIndex === 0 : stableVariant(record.id, 7) === 0"
                     :layout-variant="stableVariant(record.id)"
                     :arrival="String(ui.highlightRecordId) === String(record.id)"
                     @open="openRecord(record.id, $event)"
@@ -398,6 +540,7 @@ function onRetryRecord(record) {
         <!-- 宽屏（≥1440px）：侧栏常驻右栏；窄屏由下方 FAB + 抽屉承载，此处不渲染 -->
         <div v-if="isWide" class="records-aside">
           <RecordsSidebar class="records-aside-shell"
+            :discipline="disciplineOverview" @reload-discipline="reloadDiscipline"
             @open-record="openTodoRecord"
             @open-summaries="openSummarySheet"
           />
@@ -432,6 +575,7 @@ function onRetryRecord(record) {
           </div>
           <div class="sidebar-drawer-body">
             <RecordsSidebar class="records-aside-shell"
+              :discipline="disciplineOverview" @reload-discipline="reloadDiscipline"
               @open-record="onDrawerOpenRecord"
               @open-summaries="onDrawerOpenSummaries"
             />

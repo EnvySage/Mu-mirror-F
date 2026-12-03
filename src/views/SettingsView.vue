@@ -1,7 +1,10 @@
 <script setup>
 import { useSettingsView } from '@/composables/useSettingsView'
 import MusicLibrarySettings from '@/components/organisms/MusicLibrarySettings.vue'
-const { reportAchievementActivity, vReadEnd, PageMasthead, ref, SettingsItem, TermCard, SelectMenu, router, settingsStore, auth, glossary, presentation, homePage, scrollArea, activeSection, sections, trackSection, jumpSection, setHomePage, dismissedOpen, confirmedOpen, addOpen, addDraft, busyTermId, onTermConfirm, onTermSave, onTermDismiss, onTermRestore, onTermOpenSource, submitAdd, handleExtract, halfLifeDraft, halfLifeEditing, halfLifeValue, effectiveHalfLife, lookbackSelectOptions, lookbackSaving, lookbackValue, onLookbackChange, setDefaultRecordMode, saveHalfLife, halfLifePreview, exportingKind, handleExport, handleLogout } = useSettingsView()
+import GlossaryLibrary from '@/components/organisms/GlossaryLibrary.vue'
+import ChatMemoryPanel from '@/components/organisms/ChatMemoryPanel.vue'
+const { reportAchievementActivity, vReadEnd, PageMasthead, ref, SettingsItem, SelectMenu, router, settingsStore, auth, presentation, uiSfxEnabled, setUiSfxEnabled, homePage, scrollArea, activeSection, sections, trackSection, jumpSection, setHomePage, halfLifeDraft, halfLifeEditing, halfLifeValue, effectiveHalfLife, lookbackSelectOptions, lookbackSaving, lookbackValue, onLookbackChange, setDefaultRecordMode, saveHalfLife, halfLifePreview, exportingKind, handleExport, handleLogout } = useSettingsView()
+const showPersonalChatMemory = ref(false)
 </script>
 
 <template>
@@ -20,6 +23,7 @@ const { reportAchievementActivity, vReadEnd, PageMasthead, ref, SettingsItem, Te
         <div class="settings-group-title">页面呈现</div>
         <div class="settings-card card presentation-settings">
           <div class="presentation-setting"><div><strong>当前布局</strong><small>切换不会中断正在进行的对话</small></div><div class="presentation-buttons"><button :aria-pressed="presentation.override.value === 'auto'" @click="presentation.requestMode('auto')">自动</button><button :aria-pressed="presentation.mode.value === 'mobile' && presentation.override.value !== 'auto'" @click="presentation.requestMode('mobile')">手机</button><button :aria-pressed="presentation.mode.value === 'desktop' && presentation.override.value !== 'auto'" @click="presentation.requestMode('desktop')">桌面</button></div></div>
+          <div class="presentation-setting"><div><strong>界面音效</strong><small>为菜单切换、卡片翻页和确认操作添加轻量玻璃触感反馈</small></div><div class="presentation-buttons"><button type="button" :aria-pressed="uiSfxEnabled" @click="setUiSfxEnabled(true)">开启</button><button type="button" :aria-pressed="!uiSfxEnabled" @click="setUiSfxEnabled(false)">静音</button></div></div>
           <label class="presentation-setting"><span><strong>默认首页</strong><small>自动进入记录；也可以固定进入对话</small></span><select aria-label="默认首页" :value="homePage" @change="setHomePage($event.target.value)"><option value="auto">自动</option><option value="chat">对话</option><option value="records">记录</option></select></label>
         </div>
       </div>
@@ -55,119 +59,10 @@ const { reportAchievementActivity, vReadEnd, PageMasthead, ref, SettingsItem, Te
         </div>
       </div>
 
-      <!-- 个人词典（lexicon-design.md 5b：全量管理入口） -->
       <div class="settings-group" id="settings-glossary">
-        <div class="settings-group-title">个人词典</div>
+        <h2 class="settings-group-title">个人词典</h2>
         <div class="settings-card card glossary-card">
-          <!-- 顶部操作行：教镜子一个词 + 手动抽取 -->
-          <div class="glossary-toolbar">
-            <span class="glossary-hint">从你的日记里学"论文=毕设 RAG"这类个人指代</span>
-            <div class="glossary-toolbar-btns">
-              <button class="test-btn" :disabled="glossary.extracting" @click="handleExtract">
-                {{ glossary.extracting ? '抽取中…' : '重新抽取' }}
-              </button>
-              <button class="glossary-add-btn" @click="addOpen = !addOpen">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-                教镜子一个词
-              </button>
-            </div>
-          </div>
-
-          <!-- 新增表单（空表单展开，直接 confirmed） -->
-          <div v-if="addOpen" class="glossary-add-form">
-            <label class="glossary-field">
-              <span class="glossary-field-label">词条</span>
-              <input v-model="addDraft.term" class="glossary-input" placeholder="比如：那个设计" @keyup.enter="submitAdd">
-            </label>
-            <label class="glossary-field">
-              <span class="glossary-field-label">别名</span>
-              <input v-model="addDraft.aliasesText" class="glossary-input" placeholder="可选 · 多个用顿号分隔，如：毕设、那个设计" @keyup.enter="submitAdd">
-            </label>
-            <label class="glossary-field">
-              <span class="glossary-field-label">它指的是什么</span>
-              <textarea v-model="addDraft.description" class="glossary-input glossary-textarea" rows="2" placeholder="镜子会按这句话理解你的记录" />
-            </label>
-            <div class="glossary-add-actions">
-              <button class="term-btn-ghost glossary-cancel" @click="addOpen = false">取消</button>
-              <button class="glossary-submit" @click="submitAdd">加入词典</button>
-            </div>
-          </div>
-
-          <!-- 加载中 -->
-          <div v-if="glossary.loading" class="glossary-empty"><span class="spinner" /> 加载中…</div>
-
-          <template v-else>
-            <!-- 1. 待确认（badge 计数） -->
-            <div class="glossary-group-head">
-              <span>待确认</span>
-              <span v-if="glossary.pendingCount" class="glossary-badge">{{ glossary.pendingCount }}</span>
-            </div>
-            <template v-if="glossary.pending.length">
-              <TermCard
-                v-for="t in glossary.pending"
-                :key="t.id"
-                :term="t"
-                group="pending"
-                :busy="busyTermId === t.id"
-                @confirm="onTermConfirm(t)"
-                @save="data => onTermSave(t, data)"
-                @dismiss="onTermDismiss(t)"
-                @open-source="onTermOpenSource"
-              />
-            </template>
-            <div v-else class="glossary-empty">没有待确认的候选 · 凌晨任务会从近 14 天日记里学新词</div>
-
-            <!-- 2. 已生效（有词时默认收起，与已忽略组同一套折叠交互） -->
-            <template v-if="glossary.confirmed.length">
-              <button class="glossary-group-head glossary-group-toggle" @click="confirmedOpen = !confirmedOpen">
-                <span>已生效</span>
-                <span class="glossary-badge glossary-badge-mid">{{ glossary.confirmed.length }}</span>
-                <span class="glossary-toggle-hint">{{ confirmedOpen ? '收起' : '展开' }}</span>
-                <svg :class="['glossary-caret', { open: confirmedOpen }]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
-              </button>
-              <template v-if="confirmedOpen">
-                <TermCard
-                  v-for="t in glossary.confirmed"
-                  :key="t.id"
-                  :term="t"
-                  group="confirmed"
-                  :busy="busyTermId === t.id"
-                  @confirm="onTermConfirm(t)"
-                  @save="data => onTermSave(t, data)"
-                  @dismiss="onTermDismiss(t)"
-                  @open-source="onTermOpenSource"
-                />
-              </template>
-            </template>
-            <template v-else>
-              <div class="glossary-group-head"><span>已生效</span></div>
-              <div class="glossary-empty">还没有已生效的词 · 确认候选或点上方「教镜子一个词」</div>
-            </template>
-
-            <!-- 3. 已忽略（折叠） -->
-            <template v-if="glossary.dismissed.length">
-              <button class="glossary-group-head glossary-group-toggle" @click="dismissedOpen = !dismissedOpen">
-                <span>已忽略</span>
-                <span class="glossary-badge glossary-badge-low">{{ glossary.dismissed.length }}</span>
-                <span class="glossary-toggle-hint">{{ dismissedOpen ? '收起' : '展开' }}</span>
-                <svg :class="['glossary-caret', { open: dismissedOpen }]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
-              </button>
-              <template v-if="dismissedOpen">
-                <TermCard
-                  v-for="t in glossary.dismissed"
-                  :key="t.id"
-                  :term="t"
-                  group="dismissed"
-                  :busy="busyTermId === t.id"
-                  @confirm="onTermRestore(t)"
-                  @dismiss="onTermDismiss(t)"
-                />
-              </template>
-            </template>
-          </template>
-        </div>
-        <div class="settings-note">
-          确认后对话会按词条理解检索你的记录；理解过时会导致偏差，可在这里随时修改。被忽略的词 30 天后可能重新浮现。
+          <GlossaryLibrary />
         </div>
       </div>
 
@@ -175,6 +70,10 @@ const { reportAchievementActivity, vReadEnd, PageMasthead, ref, SettingsItem, Te
       <div v-read-end="{ key: 'memory', onRead: () => reportAchievementActivity('settings.section_viewed', 'memory') }" class="settings-group" id="settings-memory">
         <div class="settings-group-title">镜子的记忆</div>
         <div class="settings-card card">
+          <SettingsItem icon="chat" icon-bg="var(--accent)" label="聊天记忆" description="查看、修改或遗忘从对话中记住的内容" action="none">
+            <template #append><button type="button" class="test-btn" @click="showPersonalChatMemory = true">管理聊天记忆</button></template>
+          </SettingsItem>
+          <ChatMemoryPanel v-if="showPersonalChatMemory" @close="showPersonalChatMemory = false" />
           <div class="lookback-row">
             <div class="lookback-head">
               <span class="lookback-label">原文回看深度</span>

@@ -3,6 +3,7 @@ import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import AchievementCollection from '@/components/organisms/AchievementCollection.vue'
 import TarotCollection from '@/components/tarot/TarotCollection.vue'
+import MobileSummaryButton from '@/components/molecules/MobileSummaryButton.vue'
 import { useAchievementsStore } from '@/stores/achievements'
 
 const route = useRoute()
@@ -24,6 +25,7 @@ watch(() => route.query.hall, hall => {
           <div class="gallery-heading">
             <span class="gallery-edition">MIRROR / COLLECTIONS</span>
             <h1><span class="gallery-title">展览馆</span><span class="gallery-wordmark" aria-hidden="true">GALLERY</span></h1>
+            <MobileSummaryButton class="gallery-summary-button" />
           </div>
           <nav class="gallery-halls" aria-label="展区">
             <RouterLink :to="{ name: 'gallery' }" :aria-current="!showingTarot ? 'page' : undefined">
@@ -55,6 +57,7 @@ watch(() => route.query.hall, hall => {
 :global(.presentation-mode-mobile .gallery-title) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 :global(.presentation-mode-mobile .gallery-heading) { display: flex; align-items: center; gap: 12px; }
 :global(.presentation-mode-mobile .gallery-heading h1) { margin-top: 0; }
+.gallery-summary-button { margin-inline-start: auto; }
 .gallery-halls { display: flex; justify-content: end; gap: 6px; padding: 3px 7px 3px 3px; }
 .gallery-halls a { --ticket: #70effb; position: relative; isolation: isolate; display: flex; align-items: center; gap: 8px; padding: 8px 16px 8px 13px; min-width: 0; min-height: 51px; color: #d8ebff; text-decoration: none; transition: transform .22s var(--motion-shift); }
 .gallery-halls a::before, .gallery-halls a::after { content: ''; position: absolute; z-index: -1; inset: 0; clip-path: polygon(10px 0,100% 6%,calc(100% - 8px) 100%,0 94%); }
@@ -75,7 +78,7 @@ watch(() => route.query.hall, hall => {
 @media (hover: hover) {
   .gallery-halls a:hover { transform: translateY(-3px) rotate(-2deg); }
 }
-@container (max-width: 560px) {
+@container (max-width: 600px) {
   .gallery-header { align-items: stretch; flex-direction: column; gap: 14px; padding: 12px 0 15px; }
   .gallery-halls { justify-content: stretch; padding-inline: 2px 6px; }
   .gallery-halls a { flex: 1; }

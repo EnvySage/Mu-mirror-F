@@ -3,7 +3,7 @@
 body { background: var(--night); }
 ::selection { background: var(--cyan); color: var(--night); }
 button:disabled { cursor: not-allowed; }
-.card { border: 1px solid #fff9; color: var(--text-hi); box-shadow: var(--shadow); }
+.card { border: 1px solid #ffffffc4; border-radius: var(--geo-shell-radius); color: var(--text-hi); box-shadow: var(--shadow); }
 .app .page { position: relative; }
 .app .page > .page-header { color: white; padding: 24px clamp(24px, 3.5vw, 56px) 4px; }
 .app .page > .page-header .page-title { font-family: var(--font); font-weight: 900; font-size: 28px; letter-spacing: -.04em; }
@@ -17,18 +17,14 @@ button:disabled { cursor: not-allowed; }
 .app .date-separator { color: #c4dcff; font: 600 16px var(--font-display); letter-spacing: .04em; }
 .app .date-separator::after { background: #87adff40; }
 .app .section-label { font-weight: 800; font-size: 15px; letter-spacing: .035em; color: var(--accent); }
-.app .mobile-header { color: white; background: #06123fbd; padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 10px; border-bottom: 1px solid #7aacf540; }
-.app .mobile-header .page-title-sm { font-family: var(--font); font-size: 20px; font-weight: 900; }
-.app .mobile-header .header-icon-btn { border-radius: 2px; background: #ffffff0d; border-color: #81a4dc50; }
-.app .mobile-header .header-icon-btn svg { stroke: #cce6ff; }
 .app .page .sidebar-fab { border-radius: 3px; border-color: var(--cyan); background: var(--night); }
 .app .page .sidebar-fab svg { stroke: var(--cyan); }
-.p3-button { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 44px; padding: 10px 24px; background: var(--cyan); color: var(--night); font-size: 13px; font-weight: 800; box-shadow: 4px 4px 0 #020d38; clip-path:polygon(8px 0,100% 3px,calc(100% - 8px) 100%,0 calc(100% - 3px)); transition: background .18s, transform .3s cubic-bezier(.34,1.56,.64,1); }
-.p3-button:hover { background: white; transform: translateY(-3px) rotate(-3deg); }
+.p3-button { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 44px; padding: 10px 24px; background: var(--cyan); color: var(--night); font-size: 13px; font-weight: 800; border-radius: var(--geo-pill-radius); box-shadow: 0 10px 22px -8px #020e3885, 4px 4px 0 #020d38, inset 0 1px 0 #ffffff99; transform: skewX(-4deg); transition: background .18s, box-shadow .22s, transform .3s cubic-bezier(.34,1.56,.64,1); }
+.p3-button:hover { background: white; transform: skewX(-4deg) translateY(-3px); box-shadow: 0 14px 28px -8px #50edfa66, 5px 6px 0 #020d38; }
 .p3-button:focus-visible{outline-offset:-4px;box-shadow:inset 0 0 0 3px #f458a1;text-decoration:underline;text-underline-offset:3px}
 .p3-button svg { width: 18px; height: 18px; stroke: currentColor; }
 .p3-button:disabled { opacity: .6; transform: none; }
-.p3-button.secondary { background: #fff1; color: white; border: 1px solid #fff6; box-shadow: none; }
-.p3-button.secondary:hover { background: #fff2; }
+.p3-button.secondary { background: #0a245cc4; color: white; border: 1px solid #82d9ff66; backdrop-filter: blur(10px); box-shadow: 0 8px 20px -8px #020b2ca8, inset 0 1px 0 #ffffff2b; }
+.p3-button.secondary:hover { background: #143b8ee0; border-color: #6ff1ff; box-shadow: 0 12px 24px -8px #1762ff70, 3px 3px 0 #50edfa66; }
 .p3-link { color: var(--cyan); font-size: 13px; font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
 @media (max-width: 899px) { .app .page .page-content { padding-left: 16px; padding-right: 16px; } }

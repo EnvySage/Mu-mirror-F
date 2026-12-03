@@ -5,7 +5,9 @@ import { useCalendarMotion } from '@/motion/useCalendarMotion'
 
 const props = defineProps({
   mode: { type: String, default: 'mini' }, // mini | full
+  compact: Boolean,
   modelValue: { type: Date, default: null },
+  todayKey: { type: String, default: '' },
   ledgerDays: { type: Array, default: () => [] },
   wishDays: { type: Array, default: () => [] },
 })
@@ -41,23 +43,26 @@ const calendarDays = computed(() => {
   const days = []
 
   for (let i = firstDay - 1; i >= 0; i--) {
-    days.push({ day: daysInPrevMonth - i, otherMonth: true })
+    const prevDate = new Date(year.value, month.value - 1, daysInPrevMonth - i)
+    days.push({ day: daysInPrevMonth - i, otherMonth: true, fullLabel: `${prevDate.getFullYear()}年${prevDate.getMonth() + 1}月${prevDate.getDate()}日` })
   }
 
   for (let day = 1; day <= daysInMonth; day++) {
-    const isToday = today.getFullYear() === year.value && today.getMonth() === month.value && today.getDate() === day
+    const key = year.value + '-' + String(month.value + 1).padStart(2, '0') + '-' + String(day).padStart(2, '0')
+    const isToday = props.todayKey ? key === props.todayKey
+      : today.getFullYear() === year.value && today.getMonth() === month.value && today.getDate() === day
     const hasRecord = recordDates.value.has(day)
     const isSelected = effectiveSelected.value &&
       effectiveSelected.value.getFullYear() === year.value &&
       effectiveSelected.value.getMonth() === month.value &&
       effectiveSelected.value.getDate() === day
-    const key = year.value + '-' + String(month.value + 1).padStart(2, '0') + '-' + String(day).padStart(2, '0')
     days.push({ day, isToday, hasRecord, isSelected, otherMonth: false, hasLedger: props.ledgerDays.includes(key), hasWish: props.wishDays.includes(key) })
   }
 
   // Six weeks keep the legend and the page below in one stable position.
   for (let day = 1; days.length < 42; day++) {
-    days.push({ day, otherMonth: true })
+    const nextDate = new Date(year.value, month.value + 1, day)
+    days.push({ day, otherMonth: true, fullLabel: `${nextDate.getFullYear()}年${nextDate.getMonth() + 1}月${nextDate.getDate()}日` })
   }
 
   return days
@@ -67,6 +72,10 @@ async function loadCalendarMarks() {
   await recordsStore.fetchCalendarMarks(year.value, month.value)
 }
 
+watch(() => props.modelValue, date => {
+  if (props.mode !== 'full' || !date || (date.getFullYear() === year.value && date.getMonth() === month.value)) return
+  calendarDate.value = displayedDate.value = new Date(date)
+})
 watch([year, month], loadCalendarMarks)
 onMounted(loadCalendarMarks)
 
@@ -100,12 +109,12 @@ function selectDay(dayObj) {
 </script>
 
 <template>
-  <div ref="calendarRoot" :class="['calendar-widget', mode]">
+  <div ref="calendarRoot" :class="['calendar-widget', mode, { 'calendar-widget-compact': compact }]">
     <div class="calendar-header">
       <button class="calendar-nav-btn" aria-label="上一个月" @click="changeMonth(-1)">
         <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
       </button>
-      <span ref="monthHeading" class="calendar-month" aria-live="polite"><template v-if="mode === 'full'"><small>{{ year }}</small><b>{{ String(month + 1).padStart(2,'0') }}</b><i>{{ ['JANUARY','FEBRUARY','MARCH','APRIL','MAY','JUNE','JULY','AUGUST','SEPTEMBER','OCTOBER','NOVEMBER','DECEMBER'][month] }}</i></template><template v-else>{{ monthText }}</template></span>
+      <span ref="monthHeading" class="calendar-month" aria-live="polite"><template v-if="compact"><span>{{ year }} 年</span><b>{{ month + 1 }}</b><span>月</span></template><template v-else-if="mode === 'full'"><small>{{ year }}</small><b>{{ String(month + 1).padStart(2,'0') }}</b><i>{{ ['JANUARY','FEBRUARY','MARCH','APRIL','MAY','JUNE','JULY','AUGUST','SEPTEMBER','OCTOBER','NOVEMBER','DECEMBER'][month] }}</i></template><template v-else>{{ monthText }}</template></span>
       <button class="calendar-nav-btn" aria-label="下一个月" @click="changeMonth(1)">
         <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
       </button>
@@ -119,17 +128,32 @@ function selectDay(dayObj) {
             v-for="(d, i) in calendarDays"
             :key="i"
             :class="['calendar-day', { 'other-month': d.otherMonth, today: d.isToday, 'has-record': d.hasRecord, selected: d.isSelected }]"
-            type="button" :disabled="d.otherMonth" :aria-pressed="!!d.isSelected"
-            :aria-label="`${year}年${month + 1}月${d.day}日${d.hasRecord ? '，有记录' : ''}${d.hasLedger ? '，有账目' : ''}${d.hasWish ? '，愿望达成' : ''}`"
+            type="button" :disabled="d.otherMonth" :aria-hidden="compact && d.otherMonth ? 'true' : undefined"
+            :aria-pressed="!!d.isSelected" :aria-current="compact && d.isToday ? 'date' : undefined"
+            :aria-label="compact && d.otherMonth ? undefined : d.otherMonth ? d.fullLabel : `${year}年${month + 1}月${d.day}日${d.hasRecord ? '，有记录' : ''}${d.hasLedger ? '，有账目' : ''}${d.hasWish ? '，愿望达成' : ''}`"
             @click="selectDay(d)"
-          ><span>{{ d.day }}</span><small v-if="mode === 'full' && d.isToday" class="calendar-today-label">TODAY</small><i v-if="d.hasLedger || d.hasWish" class="calendar-extra-mark" :class="{ wish: d.hasWish }" aria-hidden="true" /></button>
+          >
+            <span>{{ d.day }}</span>
+            <template v-if="compact">
+              <span v-if="d.hasRecord || d.hasLedger || d.hasWish" class="calendar-day-marks" aria-hidden="true">
+                <i v-if="d.hasRecord" class="calendar-record-mark" />
+                <i v-if="d.hasLedger" class="calendar-extra-key" />
+                <i v-if="d.hasWish" class="calendar-extra-key wish" />
+              </span>
+            </template>
+            <template v-else>
+              <small v-if="mode === 'full' && d.isToday" class="calendar-today-label">TODAY</small>
+              <i v-if="d.hasLedger || d.hasWish" class="calendar-extra-mark" :class="{ wish: d.hasWish }" aria-hidden="true" />
+            </template>
+          </button>
         </div>
       </div>
     <div class="calendar-legend">
-      <div class="calendar-legend-item"><div class="calendar-dot has-record" /><span>有记录</span></div>
-      <div class="calendar-legend-item"><div class="calendar-dot today" /><span>今天</span></div>
+      <div class="calendar-legend-item"><div class="calendar-dot has-record" /><span>{{ compact ? '有日记' : '有记录' }}</span></div>
+      <div v-if="!compact" class="calendar-legend-item"><div class="calendar-dot today" /><span>今天</span></div>
+      <div v-if="compact" class="calendar-legend-item"><i class="calendar-extra-key" />有账目</div>
       <div v-if="mode === 'full'" class="calendar-legend-item"><div class="calendar-dot selected" /><span>已选中</span></div>
-      <div v-if="ledgerDays.length" class="calendar-legend-item"><i class="calendar-extra-key" />账目</div>
+      <div v-if="!compact && ledgerDays.length" class="calendar-legend-item"><i class="calendar-extra-key" />账目</div>
       <div v-if="wishDays.length" class="calendar-legend-item"><i class="calendar-extra-key wish" />愿望达成</div>
     </div>
   </div>

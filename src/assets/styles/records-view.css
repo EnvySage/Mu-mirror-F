@@ -115,7 +115,6 @@
 .record-count { font-size:11px; color:#b7ccef; }
 .record-filter-toggle { display:inline-flex; align-items:center; min-height:36px; gap:5px; padding:5px 10px; border:1px solid #91c5f54d; background:#0b265bba; color:#d8e9ff; font-size:12px; }
 .record-filter-toggle svg { width:14px; height:14px; }
-.record-filter-toggle[aria-expanded="true"] svg { transform:rotate(180deg); }
 .record-filter-toggle:focus-visible { outline:2px solid var(--cyan); outline-offset:2px; }
 .records-error { color:white; background:#09215c; padding:24px; border:1px solid #ffabc4; }
 .records-error button { margin-top:16px; }

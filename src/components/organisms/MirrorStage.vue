@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { captureMirrorCut as captureMirrorFace, beginMirrorCut as beginMirrorShatter } from '@/composables/useMirrorCut'
 import { useMirrorCardMotion } from '@/motion/useMirrorCardMotion'
 import GrowthRadar from '@/components/charts/GrowthRadar.vue'
@@ -14,15 +14,35 @@ const props = defineProps({
   currentId: { type: [Number, String], default: null },
   busy: { type: Boolean, default: false },
   metrics: { type: Array, default: () => [] },
+  mobile: Boolean,
+  reading: Boolean,
+  loading: Boolean,
+  generating: Boolean,
 })
-const emit = defineEmits(['select', 'write'])
+const emit = defineEmits(['select', 'write', 'read'])
 const surface = ref(null)
 const deck = ref(null)
+const readButton = ref(null)
 const cardMotion = useMirrorCardMotion(deck, () => props.currentId, () => props.nodes.map(node => node.id).join(','))
 const shattering = ref(false)
 const growth = useGrowthStore()
 const { origin: growthOrigin, trigger: growthTrigger, panel: growthPanel, inner: growthInner, closeButton: growthClose, expanded: growthExpanded, mounted: growthMounted, flying: growthFlying, departed: starDeparted, geometryVisible, toggle: toggleGrowth } = useGrowthDock(() => !props.busy && !shattering.value && !growth.saving)
-const growthLabel = computed(() => growth.axes.length === 5 ? '查看五维成长：' + growth.axes.map(axis => axis.name + ' ' + Number(axis.total_points ?? axis.totalPoints ?? 0) + ' 分').join('，') : '查看五维成长')
+const growthLabel = computed(() => growth.configured === false ? '设置五维' : growth.configured === true && growth.axes.length === 5 ? '查看五维成长：' + growth.axes.map(axis => axis.name + ' ' + Number(axis.total_points ?? axis.totalPoints ?? 0) + ' 分').join('，') : '查看五维成长')
+const firstAxis = computed(() => growth.configured === true ? growth.axes[0] : null)
+const axisNames = computed(() => growth.configured === true ? growth.axes.map(axis => axis.name).join(' · ') : '')
+const growthCaption = computed(() => {
+  if (growth.loading && !growth.overview) return '正在读取…'
+  if (growth.configured === false) return '先设置五维'
+  if (!props.mobile) return '停留看分数 · 点击展开'
+  return growthExpanded.value ? '收起星图与成长记录' : '查看星图与成长记录'
+})
+
+let growthSetupOffered = false
+watch([() => growth.configured, () => props.busy, () => growth.loading, growthTrigger], () => {
+  if (growthSetupOffered || growth.configured !== false || props.busy || growth.loading || !growthTrigger.value) return
+  growthSetupOffered = true
+  if (!growthExpanded.value && !growthFlying.value) toggleGrowth()
+}, { flush: 'post', immediate: true })
 
 let revealEffect = null
 const mirrorArt = ref(null)
@@ -30,7 +50,7 @@ const inView = ref(false)
 let artTween, observer, motionPreference
 function onMotionPreference(event) { if (event.matches) resetArt() }
 function moveArt(event) {
-  if (!starDeparted.value || prefersReducedMotion() || event.pointerType !== 'mouse' || props.busy) return
+  if (props.mobile || !starDeparted.value || prefersReducedMotion() || event.pointerType !== 'mouse' || props.busy) return
   const bounds = surface.value.getBoundingClientRect()
   artTween?.kill()
   artTween = gsap.to(mirrorArt.value, { x: (event.clientX - bounds.x - bounds.width / 2) * .025, y: (event.clientY - bounds.y - bounds.height / 2) * .025, rotation: (event.clientX - bounds.x - bounds.width / 2) * .008, duration: .6, ease: 'power3.out' })
@@ -39,6 +59,12 @@ function resetArt() { artTween?.kill(); artTween = gsap.to(mirrorArt.value, { x:
 const activeNode = computed(() => props.nodes.find(n => n.id === props.currentId))
 const month = computed(() => (activeNode.value?.periodMonth || props.profile?.created_at || '').slice(5, 7))
 const summary = computed(() => props.profile?.overall_summary || '每一条认真留下的记录，都会让这一面更清晰。')
+const mobileDate = computed(() => {
+  const date = String(props.profile?.period_month || props.profile?.created_at || '')
+  if (!date) return ''
+  const monthLabel = `${date.slice(0, 4)} 年 ${Number(date.slice(5, 7))} 月`
+  return props.profile?.snapshot_type === 'monthly' ? monthLabel : `${monthLabel} ${Number(date.slice(8, 10))} 日`
+})
 
 function capture() { return captureMirrorFace(surface.value) }
 async function reveal(captured = null) {
@@ -68,14 +94,14 @@ onMounted(() => {
   observer = new IntersectionObserver(([entry]) => { inView.value = entry.isIntersecting }); observer.observe(surface.value)
   motionPreference = matchMedia('(prefers-reduced-motion: reduce)'); motionPreference.addEventListener('change', onMotionPreference)
 })
-defineExpose({ surface, capture, reveal })
+defineExpose({ surface, capture, reveal, readButton })
 </script>
 
 <template>
-  <section class="mirror-composition" aria-label="镜面与历史画像">
+  <section class="mirror-composition" :class="{ 'mirror-composition--mobile': mobile }" :aria-label="mobile ? '镜面与五维成长' : '镜面与历史画像'">
     <div ref="surface" class="mirror-surface has-growth" :class="{ 'is-shattering': shattering, 'in-view': inView }" @pointermove="moveArt" @pointerleave="resetArt">
       <div class="surface-art" aria-hidden="true" />
-      <span class="surface-watermark" aria-hidden="true">REFLECT<br>YOURSELF.</span>
+      <span v-if="!mobile" class="surface-watermark" aria-hidden="true">REFLECT<br>YOURSELF.</span>
       <div ref="mirrorArt" class="kinetic-mirror" :class="{ 'mirror-returned': geometryVisible }" aria-hidden="true">
         <svg class="mirror-facets" viewBox="0 0 380 420" fill="none">
           <path class="mirror-orbit" d="M42 240C-40 54 294-34 342 127S154 443 55 324" stroke="#6ddcff" stroke-dasharray="80 12 3 12"/>
@@ -96,13 +122,26 @@ defineExpose({ surface, capture, reveal })
         </svg>
         <span class="mirror-sticker">BE / YOU</span>
       </div>
-      <div ref="growthOrigin" class="growth-star-origin" :class="{ departed: starDeparted }">
-        <button ref="growthTrigger" type="button" class="growth-star-trigger" :aria-label="growthLabel" :aria-expanded="growthExpanded" aria-controls="mirror-growth-dock" :disabled="busy || shattering || growthFlying" @click="toggleGrowth">
-          <span class="growth-star-tilt"><GrowthRadar :axes="growth.axes" compact /></span>
-          <span class="growth-star-caption"><b>五维成长</b><small>{{ growth.loading && !growth.overview ? '正在读取…' : '停留看分数 · 点击展开' }}</small><i aria-hidden="true">↙</i></span>
+      <div id="mirror-desktop-growth" />
+      <div v-if="mobile" class="surface-copy surface-copy--mobile">
+        <div v-if="profile" class="surface-date">
+          <span>{{ mobileDate }}</span>
+          <span>{{ profile.snapshot_type === 'monthly' ? '月度画像' : '手动快照' }}</span>
+          <span v-if="profile.context_status === 'archive_only'" class="surface-archived">仅作归档</span>
+        </div>
+        <h2 v-if="profile">这一面，是此刻的你。</h2>
+        <h2 v-else-if="generating">正在生成画像快照</h2>
+        <h2 v-else-if="loading">正在读取镜子归档</h2>
+        <h2 v-else>从一条记录，看见自己。</h2>
+        <p v-if="profile" :key="currentId" class="surface-summary">{{ profile.overall_summary || '这份快照暂无总体总结。' }}</p>
+        <p v-else-if="generating || loading" class="surface-summary" role="status">{{ generating ? '正在整理你的经历、成长和近期状态。' : '正在查找可查阅的快照。' }}</p>
+        <p v-else class="surface-summary">还没有画像快照。</p>
+        <button v-if="profile" ref="readButton" type="button" class="surface-read" :aria-expanded="reading" aria-controls="mirror-mobile-profile" @click="emit('read', $event)">
+          {{ reading ? '收起完整画像' : '查看完整画像' }} <span aria-hidden="true">{{ reading ? '↑' : '↗' }}</span>
         </button>
+        <button v-else-if="!loading && !generating" type="button" class="surface-write" @click="emit('write')">留下第一条记录 <span aria-hidden="true">＋</span></button>
       </div>
-      <div class="surface-copy">
+      <div v-else class="surface-copy">
         <span class="surface-date">{{ activeNode?.label || '属于你的生活切面' }}<i />{{ activeNode?.type === 'monthly' ? '月度画像' : '我的镜子' }}</span>
         <h2 v-if="profile"><span>这一面，</span><br><em>是此刻的你。</em></h2>
         <h2 v-else>从一条记录，<br>看见自己。</h2>
@@ -110,13 +149,26 @@ defineExpose({ surface, capture, reveal })
         <button v-if="!profile" class="surface-write" @click="emit('write')">留下第一条记录 <span aria-hidden="true">＋</span></button>
         <div v-else class="surface-signature"><span />每个阶段，都有自己的光。</div>
       </div>
-      <div class="surface-edition" aria-hidden="true"><b>{{ month || 'M' }}</b><span>{{ activeNode?.type === 'monthly' ? '月的镜子' : '生活的切面' }}</span></div>
-      <div class="surface-metrics" aria-label="近 30 天统计">
+      <div v-if="!mobile" class="surface-edition" aria-hidden="true"><b>{{ month || 'M' }}</b><span>{{ activeNode?.type === 'monthly' ? '月的镜子' : '生活的切面' }}</span></div>
+      <div v-if="!mobile" class="surface-metrics" aria-label="近 30 天统计">
         <div v-for="metric in metrics" :key="metric.label"><b>{{ metric.value }}</b><span>{{ metric.label }}</span></div>
         <small>近 30 天</small>
       </div>
     </div>
 
+    <slot v-if="mobile" name="after-surface" />
+    <Teleport :disabled="mobile" to="#mirror-desktop-growth" defer>
+      <div ref="growthOrigin" class="growth-star-origin" :class="{ departed: starDeparted }">
+        <button ref="growthTrigger" type="button" class="growth-star-trigger" :aria-label="growthLabel" :aria-expanded="growthExpanded" aria-controls="mirror-growth-dock" :disabled="busy || shattering || growthFlying" @click="toggleGrowth">
+          <span class="growth-star-tilt" :aria-hidden="mobile || undefined">
+            <GrowthRadar v-if="growth.configured === true || mobile" :axes="growth.configured === true ? growth.axes : []" compact />
+            <span v-else aria-hidden="true" class="growth-setup-mark">✦</span>
+            <span v-if="mobile && firstAxis" class="growth-score-sticker">{{ firstAxis.name }} {{ firstAxis.total_points ?? firstAxis.totalPoints ?? 0 }}</span>
+          </span>
+          <span class="growth-star-caption"><b>五维成长</b><span v-if="mobile && axisNames" class="growth-axis-names">{{ axisNames }}</span><small>{{ growthCaption }}</small><i aria-hidden="true">{{ mobile ? '↗' : '↙' }}</i></span>
+        </button>
+      </div>
+    </Teleport>
     <div v-show="growthExpanded" id="mirror-growth-dock" ref="growthPanel" class="growth-dock" :aria-busy="growthFlying" :inert="growthFlying || !growthExpanded">
       <div ref="growthInner" class="growth-dock-inner">
         <GrowthPanel v-if="growthMounted" :active="growthExpanded && !growthFlying">
@@ -124,7 +176,7 @@ defineExpose({ surface, capture, reveal })
         </GrowthPanel>
       </div>
     </div>
-    <div v-if="nodes.length" class="deck-section">
+    <div v-if="!mobile && nodes.length" class="deck-section">
       <div class="deck-heading"><div><h3>挑选一个时刻</h3><p>翻开记录里的另一面自己</p></div><span>{{ nodes.length }} 份画像</span></div>
       <div ref="deck" class="memory-deck" role="tablist" aria-label="挑选历史画像">
         <div v-for="(node, index) in nodes" :key="node.id" class="memory-card-shell">
@@ -177,7 +229,7 @@ defineExpose({ surface, capture, reveal })
 .deck-heading > span { font-size:10px; color:#86a8c5; white-space:nowrap; }
 .memory-deck { display:flex; align-items:flex-end; justify-content:safe center; gap:16px; padding:42px 30px 26px; overflow-x:auto; overflow-y:hidden; perspective:1100px; scroll-snap-type:x proximity; scrollbar-width:thin; }
 .memory-card-shell { flex:0 0 176px; width:176px; height:232px; scroll-snap-align:center; }
-.memory-card { position:relative; width:100%; height:100%; display:flex; flex-direction:column; align-items:stretch; padding:17px 16px 13px; text-align:left; color:#b4d1e7; border:1px solid #6393b15c; background:#091d3b; transform-origin:50% 90%; transition:border-color .2s,box-shadow .2s; isolation:isolate; border-radius:3px; box-shadow:0 12px 20px #01081c80; }
+.memory-card { position:relative; width:100%; height:100%; display:flex; flex-direction:column; align-items:stretch; padding:17px 16px 13px; text-align:left; color:#b4d1e7; border:1px solid #6393b15c; background:#091d3b; transform-origin:50% 90%; transition:border-color .2s,box-shadow .2s; isolation:isolate; border-radius:12px 4px 12px 4px; box-shadow:0 14px 26px -8px #01081cb3; }
 .card-etching { position:absolute; inset:0; z-index:-1; opacity:.48; background:url('/art/mirror/card-back.svg') center/cover; border-radius:inherit; }
 .memory-card-shell:nth-child(3n + 2) .card-etching { filter:hue-rotate(17deg); }
 .memory-card-shell:nth-child(3n) .card-etching { filter:hue-rotate(-17deg); }
@@ -229,7 +281,7 @@ defineExpose({ surface, capture, reveal })
  .card-sheen { display:none; }
 }
 /* A live, faceted mirror rather than a flat illustration. */
-.mirror-composition{border-color:#6acbfa66;background:#05132c}
+.mirror-composition{border-color:#6acbfa66;background:#05132c;border-radius:20px 6px 20px 8px;overflow:hidden;box-shadow:0 24px 56px -14px #010924d9,6px 8px 0 #03113880}
 .mirror-surface{height:430px;background:#082653;container-type:inline-size}
 .surface-art{background:linear-gradient(118deg,#031733 8%,#0b397d 57%,#1355c2 100%)}
 .surface-art::after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(115deg,transparent 0 56px,#79c4ff16 57px 58px)}
@@ -259,22 +311,25 @@ defineExpose({ surface, capture, reveal })
 .mirror-composition{container-type:inline-size}
 .kinetic-mirror{opacity:0;transition:opacity .55s ease,filter .55s ease;filter:blur(6px)}
 .kinetic-mirror.mirror-returned{opacity:1;filter:blur(0)}
-.mirror-composition{margin-top:38px}
-.mirror-surface.has-growth{overflow:clip;overflow-clip-margin:55px}
+.mirror-composition{margin-top:10px}
+.mirror-surface.has-growth{height:452px;overflow:hidden}
 .surface-art,.surface-watermark{clip-path:inset(0)}
 .surface-watermark{right:0}
-.growth-star-origin{position:absolute;z-index:4;right:-100px;top:-112px;width:61%;height:540px;max-width:680px}
+.growth-star-origin{position:absolute;z-index:4;right:10px;top:12px;width:47%;height:368px;max-width:500px}
 .growth-star-origin.departed{visibility:hidden;pointer-events:none}
 .growth-star-trigger{display:block;position:relative;width:100%;height:100%;padding:0;border:0;background:transparent;cursor:pointer;touch-action:pan-y;color:#eafbff}
 .growth-star-trigger:disabled{cursor:wait}.growth-star-trigger:focus-visible{outline:3px solid #f98cbc;outline-offset:-4px}
-.growth-star-tilt{display:block;width:100%;height:100%;transform:rotate(-12deg);transform-origin:50% 50%}
-.growth-star-caption{position:absolute;bottom:92px;left:6%;display:flex;align-items:center;gap:10px;width:max-content;max-width:100%;padding:9px 16px;background:#e9f5ea;color:#112d4b;box-shadow:4px 4px 0 #ed4c8a;transform:translateX(-50%) rotate(-7deg)}
-.growth-star-caption b{font-size:13px;white-space:nowrap}.growth-star-caption small{font-size:10px;white-space:nowrap}.growth-star-caption i{font-style:normal;font-size:22px;color:#1955b2}
-.growth-star-trigger:hover .growth-star-caption{background:#e6ff9c}.surface-edition{right:47%}
+.growth-star-tilt{display:block;width:100%;height:100%;transform:rotate(-10deg);transform-origin:50% 50%}
+.growth-setup-mark{display:grid;place-items:center;width:100%;height:100%;color:#71ebf2;font-size:clamp(38px,10vw,88px)}
+.growth-star-caption{position:absolute;bottom:14px;left:-2%;display:flex;align-items:center;gap:10px;width:max-content;max-width:100%;padding:8px 15px;border-radius:11px 4px 11px 4px;background:#e9f5ea;color:#112d4b;box-shadow:0 10px 22px -6px #01092499,4px 4px 0 #ed4c8a;transform:translateX(-50%) rotate(-5deg)}
+.growth-star-caption b{font-size:13px;white-space:nowrap}.growth-star-caption small{font-size:10px;white-space:nowrap}.growth-star-caption i{font-style:normal;font-size:20px;color:#1955b2}
+.growth-star-trigger:hover .growth-star-caption{background:#e6ff9c}.surface-edition{right:42%;top:24px}
 .growth-dock{position:relative;background:#071b34;border-top:1px solid #6eaccd66;scroll-margin-top:16px}
 .growth-dock-inner{position:relative}.growth-dock-close{min-height:34px;padding:6px 11px;border:1px solid #8fb9ff70;background:transparent;color:#d3f7f4;font-size:12px;white-space:nowrap}.growth-dock-close span{margin-left:8px}.growth-dock-close:disabled{opacity:.5;cursor:wait}.growth-dock-close:focus-visible{outline:3px solid #f883b3;outline-offset:3px}
 .growth-dock :deep(.growth-panel){margin:0}
-@container(max-width:700px){.growth-star-origin{right:-72px;width:66%;top:-64px;height:460px}.growth-star-caption small{display:none}.growth-star-caption{padding:7px 13px}}
-@container(max-width:500px){.mirror-surface.has-growth{height:510px;overflow-clip-margin:16px}.surface-edition{right:15px}.surface-copy{width:95%;padding-top:24px}.surface-copy h2{font-size:29px;margin-top:25px}.surface-summary{max-width:34%;font-size:11px;-webkit-line-clamp:4;margin-top:22px}.surface-signature{max-width:44%;font-size:9px}.growth-star-origin{right:-50px;top:151px;width:350px;height:330px}.growth-star-caption{bottom:95px;left:20%}.growth-star-caption b{font-size:11px}.growth-star-caption i{font-size:18px}.kinetic-mirror{top:195px;height:230px;right:0;width:58%;opacity:0}.kinetic-mirror.mirror-returned{opacity:1}}
+@container(max-width:700px){.growth-star-origin{right:-16px;width:54%;top:8px;height:360px}.growth-star-caption small{display:none}.growth-star-caption{padding:7px 13px;left:24%}}
+@container(max-width:500px){.mirror-surface.has-growth{height:510px;overflow:clip;overflow-clip-margin:16px}.surface-edition{right:15px}.surface-copy{width:95%;padding-top:24px}.surface-copy h2{font-size:29px;margin-top:25px}.surface-summary{max-width:34%;font-size:11px;-webkit-line-clamp:4;margin-top:22px}.surface-signature{max-width:44%;font-size:9px}.growth-star-origin{right:-50px;top:151px;width:350px;height:330px}.growth-star-caption{bottom:95px;left:20%}.growth-star-caption b{font-size:11px}.growth-star-caption i{font-size:18px}.kinetic-mirror{top:195px;height:230px;right:0;width:58%;opacity:0}.kinetic-mirror.mirror-returned{opacity:1}}
 @media(prefers-reduced-motion:reduce){.kinetic-mirror,.growth-star-origin{transition:none}}
 </style>
+
+<style scoped src="@/assets/styles/mirror-stage-mobile.css"></style>

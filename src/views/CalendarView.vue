@@ -1,13 +1,19 @@
 <script setup>
 import { reportAchievementActivity } from '@/api/achievements'
-import { ref, computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, computed, onMounted, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+import DisciplineSheet from '@/components/organisms/DisciplineSheet.vue'
+import MobileSummaryButton from '@/components/molecules/MobileSummaryButton.vue'
+import { useDisciplineDay } from '@/composables/useDisciplineDay'
+import { disciplineDate } from '@/utils/discipline'
 import { useRecordsStore } from '@/stores/records'
 import { useUIStore } from '@/stores/ui'
 import { formatFullDate } from '@/utils/time'
 import { typeMap, moodMap } from '@/constants/tags'
 import { MOOD_COLOR } from '@/constants/moodColor'
 import CalendarWidget from '@/components/molecules/CalendarWidget.vue'
+import CalendarMobileAgenda from '@/components/organisms/CalendarMobileAgenda.vue'
 import RecordCard from '@/components/molecules/RecordCard.vue'
 import PageMasthead from '@/components/molecules/PageMasthead.vue'
 import DateTurnOverlay from '@/components/atoms/DateTurnOverlay.vue'
@@ -16,11 +22,23 @@ import { getLedgerBrief, getLedgerRecords, getWishEvents } from '@/api/ledger'
 import { currency, flowLabels, shanghaiToday } from '@/utils/ledger'
 
 const router = useRouter()
+const route = useRoute()
+const auth = useAuthStore()
 const recordsStore = useRecordsStore()
 const ui = useUIStore()
 
 const selectedDate = ref(null)
 const selectedByUser = ref(false)
+const selectedKey = computed(() => selectedDate.value ? dayKey(selectedDate.value) : null)
+const activeAgenda = ref('diary')
+const {
+  day: disciplineDay, today: disciplineToday, canAccess: canAccessDiscipline, canRead: canReadDiscipline,
+  editable: disciplineEditable, loading: disciplineLoading, error: disciplineError, reload: reloadDiscipline,
+} = useDisciplineDay(selectedKey)
+const disciplineOpen = ref(false)
+watch([selectedKey, () => auth.token, () => auth.user?.id], () => {
+  disciplineOpen.value = false
+}, { flush: 'sync' })
 const changedMonth = ref(null)
 const dateTurn = ref(null)
 let turnSerial = 0
@@ -64,6 +82,8 @@ const filteredRecords = computed(() => {
 
 /** 选中的日期与已加载数据是否同一天（切页回来 / 请求失败时避免显示上一天的数据） */
 const daySynced = computed(() => !!selectedDate.value && recordsStore.dayRecordsKey === dayKey(selectedDate.value))
+const diaryLoading = computed(() => recordsStore.dayRecordsLoading || !daySynced.value)
+const selectedDiscipline = computed(() => disciplineDay.value?.date === selectedKey.value ? disciplineDay.value : null)
 
 function dayKey(date) {
   const y = date.getFullYear()
@@ -105,7 +125,37 @@ function openRecord(id) {
   ui.openRecordWithActivity(id, activities)
 }
 
+function selectCalendarDate(value) {
+  const date = disciplineDate(value)
+  if (!date || date > shanghaiToday() || route.name !== 'calendar') return false
+  if (date !== selectedKey.value) {
+    const [year, month, day] = date.split('-').map(Number)
+    const selected = new Date(0)
+    selected.setFullYear(year, month - 1, day)
+    selected.setHours(0, 0, 0, 0)
+    onDateSelect(selected)
+    selectedByUser.value = false
+  }
+  return true
+}
+
+function selectDisciplineDate(value) {
+  if (!selectCalendarDate(value)) return false
+  disciplineOpen.value = canReadDiscipline.value
+  return true
+}
+
+function closeDiscipline() {
+  disciplineOpen.value = false
+  if (route.query.discipline) {
+    const { discipline, ...query } = route.query
+    router.replace({ name: 'calendar', query })
+  }
+}
+
+watch(() => route.query.discipline, selectDisciplineDate)
 onMounted(() => {
+  if (selectDisciplineDate(route.query.discipline)) return
   const [year, month, day] = shanghaiToday().split('-').map(Number)
   onDateSelect(new Date(year, month - 1, day))
 })
@@ -114,11 +164,31 @@ onMounted(() => {
 <template>
   <div class="page calendar-page">
     <div class="page-content">
-      <PageMasthead title="时间日历" english="CALENDAR" :description="filterInfo" />
-      <div class="calendar-layout">
+      <header v-if="ui.isMobile" class="calendar-mobile-header">
+        <div class="calendar-mobile-title"><h1>时间日历</h1><span aria-hidden="true">CALENDAR</span></div>
+        <div class="calendar-mobile-actions">
+          <button v-if="canAccessDiscipline" class="p3-button calendar-today-discipline" type="button"
+            aria-haspopup="dialog" @click="selectDisciplineDate(disciplineToday)">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 3h14v14H3zM6 10l3 3 5-6" /></svg>
+            今日自律
+            <strong v-if="selectedKey === disciplineToday && selectedDiscipline?.total">{{ selectedDiscipline.completed }}/{{ selectedDiscipline.total }}</strong>
+          </button>
+          <MobileSummaryButton />
+        </div>
+      </header>
+      <PageMasthead v-else title="时间日历" english="CALENDAR" :description="filterInfo">
+        <button v-if="canAccessDiscipline" class="p3-button calendar-today-discipline" type="button"
+          aria-haspopup="dialog" @click="selectDisciplineDate(disciplineToday)">
+          今日自律
+          <span v-if="selectedKey === disciplineToday && disciplineDay?.total">{{ disciplineDay.completed }}/{{ disciplineDay.total }}</span>
+        </button>
+      </PageMasthead>
+      <div class="calendar-layout" :class="{ 'calendar-layout-mobile': ui.isMobile }">
         <div class="calendar-full">
           <CalendarWidget
             mode="full"
+            :compact="ui.isMobile"
+            :today-key="ui.isMobile ? disciplineToday : ''"
             :model-value="selectedDate"
             :ledger-days="ledgerDays"
             :wish-days="wishDays"
@@ -129,7 +199,22 @@ onMounted(() => {
         </div>
 
         <div v-if="selectedDate" class="calendar-records">
-          <header class="agenda-heading"><span>DAILY LOG / {{ selectedDate.getFullYear() }}</span><div><strong>{{ String(selectedDate.getMonth()+1).padStart(2,'0') }}<i>/</i>{{ String(selectedDate.getDate()).padStart(2,'0') }}</strong><b>{{ ['SUN','MON','TUE','WED','THU','FRI','SAT'][selectedDate.getDay()] }}<small>{{ ['周日','周一','周二','周三','周四','周五','周六'][selectedDate.getDay()] }}</small></b></div><p>把普通的一天，留在这里。</p></header>
+          <CalendarMobileAgenda v-if="ui.isMobile" v-model:section="activeAgenda"
+            :date="selectedDate" :date-key="selectedKey" :today="disciplineToday"
+            :records="filteredRecords" :diary-loading="diaryLoading" :diary-error="recordsStore.dayRecordsError"
+            :discipline="canReadDiscipline ? { day: selectedDiscipline, editable: disciplineEditable, loading: disciplineLoading, error: disciplineError } : null"
+            :ledger-count="ledgerLoading || ledgerError ? null : dayLedger.length"
+            @select-today="selectCalendarDate(disciplineToday)" @open-record="openRecord"
+            @reload-records="recordsStore.fetchDayRecords(selectedKey)" @reload-discipline="reloadDiscipline" />
+          <template v-else>
+          <header class="agenda-heading"><span>DAILY LOG / {{ selectedDate.getFullYear() }}</span><div><strong>{{ String(selectedDate.getMonth()+1).padStart(2,'0') }}<i>/</i>{{ String(selectedDate.getDate()).padStart(2,'0') }}</strong><b>{{ ['SUN','MON','TUE','WED','THU','FRI','SAT'][selectedDate.getDay()] }}<small>{{ ['周日','周一','周二','周三','周四','周五','周六'][selectedDate.getDay()] }}</small></b></div><p>把普通的一天，留在这里。</p>
+            <button v-if="canReadDiscipline && selectedKey < disciplineToday && disciplineDay?.total"
+              class="agenda-discipline" type="button" aria-haspopup="dialog" @click="disciplineOpen = true">
+              自律 {{ disciplineDay.completed }}/{{ disciplineDay.total }}
+            </button>
+            <button v-else-if="canReadDiscipline && selectedKey < disciplineToday && disciplineError" type="button" class="agenda-discipline"
+              @click="reloadDiscipline">重试自律清单</button>
+          </header>
           <div v-if="recordsStore.dayRecordsLoading || !daySynced" class="empty-state" style="padding:34px 0">
             <div class="empty-title">加载中…</div>
           </div>
@@ -154,7 +239,8 @@ onMounted(() => {
               @open="openRecord(r.id)"
             />
           </template>
-          <section class="calendar-ledger" aria-label="当天账目与愿望">
+          </template>
+          <section v-if="!ui.isMobile || activeAgenda === 'ledger'" class="calendar-ledger" aria-label="当天账目与愿望">
             <header><h3>账目与愿望</h3><RouterLink :to="{ name: 'ledger', query: { date: dayKey(selectedDate) } }">查看这天账本</RouterLink></header>
             <p v-if="ledgerLoading" role="status">正在读取当天收支…</p>
             <p v-if="ledgerError" role="alert">{{ ledgerError }} <button type="button" @click="loadLedgerAgenda(selectedDate)">重试</button></p>
@@ -171,6 +257,9 @@ onMounted(() => {
         <aside v-else class="calendar-invitation"><span aria-hidden="true">DAY BY DAY</span><div><h2>选个日子，<br>重逢那天的你。</h2><p>点亮的日期里，藏着你留下的生活。<br>选择一天，看看当时发生了什么。</p></div></aside>
       </div>
     </div>
+    <DisciplineSheet :open="disciplineOpen && canReadDiscipline" :date="selectedKey" :today="disciplineToday"
+      :day="disciplineDay" :editable="disciplineEditable" :loading="disciplineLoading" :error="disciplineError"
+      @close="closeDiscipline" @reload="reloadDiscipline" />
     <Teleport to="body"><DateTurnOverlay v-if="dateTurn" :key="dateTurn.serial" :from="dateTurn.from" :to="dateTurn.to" @done="dateTurn = null" /></Teleport>
   </div>
 </template>
@@ -178,6 +267,8 @@ onMounted(() => {
 <style scoped src="@/assets/styles/persona-calendar.css"></style>
 
 <style scoped>
+.calendar-today-discipline { padding-inline: 16px; white-space: nowrap; }
+.agenda-discipline { margin-top: 8px; padding: 6px 12px; min-height: 38px; border: 1px solid #69abca; background: #15396a; color: #e8faff; font-size: 13px; font-weight: 700; }
 .calendar-ledger{margin-top:17px;padding:12px 14px;background:#0d2962;border-top:3px solid var(--cyan);color:#ecf5ff}
 .calendar-ledger header,.calendar-ledger-row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 .calendar-ledger h3,.calendar-ledger p{margin:0}.calendar-ledger h3{font-size:17px}.calendar-ledger p{margin-top:6px;font-size:12px;color:#c7deff}

@@ -2,7 +2,6 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useGrowthStore } from '@/stores/growth'
 import { useUIStore } from '@/stores/ui'
-import { useAuthStore } from '@/stores/auth'
 import GrowthRadar from '@/components/charts/GrowthRadar.vue'
 import GrowthEntryDialog from '@/components/organisms/GrowthEntryDialog.vue'
 import { createPrepareKey } from '@/api/actions'
@@ -11,7 +10,6 @@ import { useDialogFocus } from '@/composables/useDialogFocus'
 const props = defineProps({ active: { type: Boolean, default: true } })
 const growth = useGrowthStore()
 const ui = useUIStore()
-const auth = useAuthStore()
 const axesEditing = ref(false)
 const axesDraft = ref([])
 const manualDimensionId = ref('')
@@ -23,6 +21,7 @@ const manualReason = ref('')
 const requestId = ref(makeRequestId())
 const ledgerOpen = ref(false)
 const onboardingOpen = ref(false)
+const onboardingDismissed = ref(false)
 const ledgerDialog = ref(null)
 const onboardingDialog = ref(null)
 const receipt = ref(null)
@@ -82,7 +81,7 @@ function stageProgress(axis) {
   return next ? Math.min(100, Math.max(0, (score - previous) / (next - previous) * 100)) : 100
 }
 function selectAxis(axis, event) {
-  if (growth.saving) return
+  if (growth.saving || growth.configured !== true) return
   previewDimensionId.value = ''
   if (manualDimensionId.value === axis.id) {
     entryAnchor.value = event.currentTarget
@@ -99,7 +98,7 @@ function selectAxis(axis, event) {
 }
 const entries = computed(() => growth.entries || [])
 const ready = computed(() => !!growth.overview && !!growth.config && Array.isArray(growth.axes) && growth.axes.length === 5)
-const canAddManual = computed(() => growth.axes.some(axis => axis.id === manualDimensionId.value)
+const canAddManual = computed(() => growth.configured === true && growth.axes.some(axis => axis.id === manualDimensionId.value)
   && manualPoints.value !== ''
   && Number.isInteger(Number(manualPoints.value))
   && Number(manualPoints.value) >= manualMin.value && Number(manualPoints.value) <= manualMax.value
@@ -142,24 +141,22 @@ function openLedger() {
   ledgerOpen.value = true
   growth.fetchEntries().catch(() => {})
 }
-function onboardingKey() {
-  return `mirror_growth_onboarded_${auth.user?.id || 'guest'}`
-}
-function finishOnboarding() {
-  localStorage.setItem(onboardingKey(), '1')
-  onboardingOpen.value = false
-}
 async function choosePreset(preset) {
   if (growth.saving) return
-  const saved = await growth.saveAxes(preset.axes)
-  if (saved) finishOnboarding()
+  if (await growth.saveAxes(preset.axes)) onboardingOpen.value = false
 }
 function startCustomAxes() {
-  finishOnboarding()
+  onboardingOpen.value = false
   startAxisEdit()
 }
 function dismissOnboarding() {
-  finishOnboarding()
+  if (growth.saving) return
+  onboardingDismissed.value = true
+  onboardingOpen.value = false
+}
+function cancelAxisEdit() {
+  axesEditing.value = false
+  offerOnboarding()
 }
 function sourceRecordId(entry) { return entry.source_record_id ?? entry.sourceRecordId ?? null }
 function sourceLabel(entry) {
@@ -192,23 +189,29 @@ function openSource(entry) {
 
 function offerOnboarding() {
   if (!manualDimensionId.value) manualDimensionId.value = growth.axes[0]?.id || ''
-  if (props.active && ready.value && !axesLocked.value && localStorage.getItem(onboardingKey()) !== '1') onboardingOpen.value = true
+  if (growth.configured === true) {
+    onboardingOpen.value = false
+  } else if (props.active && ready.value && growth.configured === false && !axesEditing.value && !onboardingDismissed.value) {
+    onboardingOpen.value = true
+  }
 }
-watch(() => props.active, active => { if (active) offerOnboarding() })
-onMounted(() => { growth.refresh().then(offerOnboarding) })
+watch([() => props.active, ready, () => growth.configured], offerOnboarding)
+onMounted(() => {
+  if (!growth.overview || !growth.axesDefinition) growth.refresh()
+  offerOnboarding()
+})
 </script>
 
 <template>
   <section class="growth-panel" aria-labelledby="growth-panel-title">
     <header class="growth-heading">
       <div>
-        <span class="growth-kicker" aria-hidden="true">BUILD YOURSELF / 05</span>
         <h2 id="growth-panel-title">五维成长</h2>
         <p>只记录你确认过的进展；不因停更扣分。</p>
       </div>
       <div class="growth-heading-actions">
-        <button v-if="ready" type="button" class="growth-secondary" @click="openLedger">成长账本</button>
-        <button v-if="ready && !axesLocked && !axesEditing" type="button" class="growth-secondary" @click="startAxisEdit">编辑五维</button>
+        <button v-if="ready && growth.configured === true" type="button" class="growth-secondary" @click="openLedger">成长账本</button>
+        <button v-if="ready && growth.configured === true && !axesLocked && !axesEditing" type="button" class="growth-secondary" @click="startAxisEdit">编辑五维</button>
         <slot name="actions" />
       </div>
     </header>
@@ -219,13 +222,21 @@ onMounted(() => { growth.refresh().then(offerOnboarding) })
       <button type="button" class="growth-secondary" @click="growth.refresh">重新加载</button>
     </div>
     <div v-else-if="!ready" class="growth-status" role="status">成长分值配置暂不可用；当前不会展示或提交分数。<button type="button" class="growth-secondary" @click="growth.refresh">重新加载</button></div>
-    <template v-else-if="ready">
-      <div class="growth-overview">
-        <GrowthRadar :axes="growth.axes" :selected-id="manualDimensionId" @preview-axis="previewDimensionId = $event" />
+    <template v-else>
+      <div v-if="growth.configured === false && !axesEditing" class="growth-status">
+        <p>先选择或自定义五维。设置完成后，日记才会提供成长建议。</p>
+        <button type="button" class="growth-primary" @click="onboardingOpen = true">设置五维</button>
+      </div>
+      <div v-else-if="growth.configured === null" class="growth-status" role="status">
+        暂时无法确认五维是否已设置。
+        <button type="button" class="growth-secondary" @click="growth.refresh">重新加载</button>
+      </div>
+      <div v-if="growth.configured === true" class="growth-overview">
+        <GrowthRadar class="growth-overview-radar" :axes="growth.axes" :selected-id="manualDimensionId" @preview-axis="previewDimensionId = $event" />
         <div class="growth-axis-list" aria-label="各维度累计分数">
           <p class="growth-select-hint">选中维度，再点一次记一笔 <span aria-hidden="true">＋</span></p>
-          <button v-for="(axis, index) in growth.axes" :key="axis.id" type="button" class="growth-axis-row" :style="{ '--axis': index }" :class="{ 'is-selected': (previewDimensionId || manualDimensionId) === axis.id }" :aria-pressed="manualDimensionId === axis.id" aria-haspopup="dialog" :aria-expanded="entryOpen && manualDimensionId === axis.id" :disabled="growth.saving" @click="selectAxis(axis, $event)">
-            <span class="growth-axis-index" aria-hidden="true">0{{ index + 1 }}</span>
+          <button v-for="axis in growth.axes" :key="axis.id" type="button" class="growth-axis-row" :class="{ 'is-selected': (previewDimensionId || manualDimensionId) === axis.id }" :aria-pressed="manualDimensionId === axis.id" aria-haspopup="dialog" :aria-expanded="entryOpen && manualDimensionId === axis.id" :disabled="growth.saving" @click="selectAxis(axis, $event)">
+            <span class="growth-axis-mark" aria-hidden="true" />
             <div class="growth-axis-name"><strong>{{ axis.name }}</strong><small>{{ manualDimensionId === axis.id ? '再点一次，记一笔 ↗' : axis.description }}</small></div>
             <div class="growth-axis-score"><b :key="axisPoints(axis)">{{ axisPoints(axis) }}</b><span>PT</span><small>阶段 {{ axis.stage_index ?? axis.stageIndex ?? '—' }}</small></div>
             <span class="growth-axis-track" aria-hidden="true"><i :style="{ width: `${stageProgress(axis)}%` }" /></span>
@@ -241,10 +252,11 @@ onMounted(() => { growth.refresh().then(offerOnboarding) })
           <label>名称<input :value="axis.name" maxlength="24" required @input="updateAxis(index, 'name', $event.target.value)"></label>
           <label>说明<input :value="axis.description" maxlength="160" required @input="updateAxis(index, 'description', $event.target.value)"></label>
         </div>
-        <div class="growth-actions"><button type="button" class="growth-secondary" @click="axesEditing=false">取消</button><button type="button" class="growth-primary" :disabled="growth.saving || axesDraft.some(axis => !axis.name?.trim() || !axis.description?.trim())" @click="saveAxes">{{ growth.saving ? '正在保存…' : '保存五维' }}</button></div>
+        <p v-if="growth.error" class="growth-inline-error" role="alert">{{ growth.error }}</p>
+        <div class="growth-actions"><button type="button" class="growth-secondary" @click="cancelAxisEdit">取消</button><button type="button" class="growth-primary" :disabled="growth.saving || axesDraft.some(axis => !axis.name?.trim() || !axis.description?.trim())" @click="saveAxes">{{ growth.saving ? '正在保存…' : '保存五维' }}</button></div>
       </div>
 
-      <GrowthEntryDialog :open="entryOpen" :busy="growth.saving" :anchor="entryAnchor" :title="`给「${selectedAxis?.name || '成长'}」记一笔`" :subtitle="`累计 ${selectedAxis ? axisPoints(selectedAxis) : 0} 分 · 本次可记 ${manualMin}–${manualMax} 分`" @close="entryOpen = false">
+      <GrowthEntryDialog v-if="growth.configured === true" :open="entryOpen" :busy="growth.saving" :anchor="entryAnchor" :title="`给「${selectedAxis?.name || '成长'}」记一笔`" :subtitle="`累计 ${selectedAxis ? axisPoints(selectedAxis) : 0} 分 · 本次可记 ${manualMin}–${manualMax} 分`" @close="entryOpen = false">
       <form class="growth-manual-form growth-entry-form" @submit.prevent="addManualContribution">
         <fieldset class="growth-point-picker" :disabled="growth.saving"><legend>选择分值</legend><div class="growth-point-options"><button v-for="points in pointChoices" :key="points" type="button" :class="{ active: Number(manualPoints) === points && manualPoints !== '' }" :aria-pressed="Number(manualPoints) === points && manualPoints !== ''" :aria-label="`增加 ${points} 分`" @click="manualPoints = points">+{{ points }}</button></div></fieldset>
         <label v-if="manualMax - manualMin >= 8" class="growth-custom-points">自定义分值<input v-model="manualPoints" type="number" :min="manualMin" :max="manualMax" step="1" required :disabled="growth.saving"><span>{{ manualMin }}–{{ manualMax }} 分</span></label>
@@ -269,9 +281,17 @@ onMounted(() => { growth.refresh().then(offerOnboarding) })
               <p v-else-if="!entries.length" class="growth-empty">还没有成长贡献。确认记录整理结果或手动记下一笔后，会从这里开始累计。</p>
               <ol v-else class="growth-entry-list">
                 <li v-for="entry in entries" :key="entry.id" class="growth-entry">
-                  <div class="growth-entry-points"><b>+{{ Number(entry.points || 0) }}</b><span>{{ entryDimension(entry) }}</span></div>
-                  <div class="growth-entry-body"><p>{{ entry.reason || '未填写原因' }}</p><small>{{ sourceLabel(entry) }} · {{ formatDate(entry.created_at ?? entry.createdAt ?? entry.confirmed_at ?? entry.confirmedAt) }} · 定义版本 {{ entry.definition_version ?? entry.definitionVersion ?? '—' }}</small>
-                    <button v-if="sourceRecordId(entry)" type="button" class="growth-source-link" @click="openSource(entry)">查看来源记录</button>
+                  <div class="growth-entry-points"><b>+{{ Number(entry.points || 0) }}</b></div>
+                  <div class="growth-entry-body">
+                    <div class="growth-entry-meta">
+                      <strong>{{ entryDimension(entry) }}</strong>
+                      <small>{{ sourceLabel(entry) }} · {{ formatDate(entry.created_at ?? entry.createdAt ?? entry.confirmed_at ?? entry.confirmedAt) }}</small>
+                    </div>
+                    <details class="growth-entry-detail">
+                      <summary><span>{{ entry.reason || '未填写原因' }}</span></summary>
+                      <small>定义版本 {{ entry.definition_version ?? entry.definitionVersion ?? '—' }}</small>
+                    </details>
+                    <button v-if="sourceRecordId(entry)" type="button" class="growth-source-link" @click="openSource(entry)">查看来源记录 ↗</button>
                   </div>
                 </li>
               </ol>
@@ -296,8 +316,9 @@ onMounted(() => { growth.refresh().then(offerOnboarding) })
               <small>{{ preset.axes.map(axis => axis.name).join(' · ') }}</small>
             </button>
           </div>
+          <p v-if="growth.error" class="growth-inline-error" role="alert">{{ growth.error }}</p>
           <footer>
-            <button type="button" class="growth-secondary" @click="dismissOnboarding">以后再说</button>
+            <button type="button" class="growth-secondary" :disabled="growth.saving" @click="dismissOnboarding">以后再说</button>
             <button type="button" class="growth-primary" :disabled="growth.saving" @click="startCustomAxes">自定义五维</button>
           </footer>
         </section>
@@ -332,12 +353,12 @@ onMounted(() => { growth.refresh().then(offerOnboarding) })
 /* Ability menu: a quiet field, sharp selection, and a single confirmation beat. */
 .growth-panel{position:relative;isolation:isolate;overflow:hidden;margin-top:24px;padding:28px clamp(16px,3vw,32px) 10px;background:#06142e;border:1px solid #6ca1db66;border-top:4px solid #68f2ff}
 .growth-panel::before{content:'GROWTH';position:absolute;right:-8px;top:90px;z-index:-1;color:#10284c;font:italic 900 clamp(90px,12vw,170px)/1 var(--font-display);letter-spacing:-.04em;transform:rotate(-90deg);transform-origin:70% 80%;pointer-events:none}
-.growth-kicker{color:#70edff;font:700 12px var(--font-display);letter-spacing:.16em}.growth-heading{align-items:flex-end;flex-wrap:wrap;gap:12px}.growth-heading h2{font-size:30px;font-weight:900;letter-spacing:-.05em;margin-top:5px}.growth-heading p{font-size:11px}.growth-heading-actions{margin-bottom:4px}.growth-secondary{border-radius:0;min-height:40px}.growth-overview{grid-template-columns:minmax(220px,1fr) minmax(230px,1fr);gap:28px;padding:30px 0}
+.growth-heading{align-items:flex-end;flex-wrap:wrap;gap:12px}.growth-heading h2{font-size:30px;font-weight:900;letter-spacing:-.05em;margin-top:5px}.growth-heading p{font-size:11px}.growth-heading-actions{margin-bottom:4px}.growth-secondary{border-radius:0;min-height:40px}.growth-overview{grid-template-columns:minmax(220px,1fr) minmax(230px,1fr);gap:28px;padding:30px 0}
 .growth-select-hint{display:flex;justify-content:space-between;gap:8px;margin:0 0 13px;font-size:11px;color:#cae1f4}.growth-select-hint span{font:600 10px var(--font-display);letter-spacing:.06em;color:#8dabd0}
 .growth-axis-list{min-width:0;gap:7px}.growth-axis-row{position:relative;isolation:isolate;width:100%;min-height:65px;padding:10px 15px 12px 12px;gap:12px;border:0;background:transparent;color:#dfebff;text-align:left;cursor:pointer;transition:transform .24s cubic-bezier(.2,.9,.2,1),color .15s}
 .growth-axis-row::before{content:'';position:absolute;inset:0;z-index:-1;background:#11294e;clip-path:polygon(3% 0,100% 0,97% 100%,0 100%);transition:background .16s}
 .growth-axis-row.is-selected{transform:translateX(-7px);color:#04182d}.growth-axis-row.is-selected::before{background:#78efff}.growth-axis-row:not(.is-selected):hover{transform:translateX(-4px)}.growth-axis-row:not(.is-selected):hover::before{background:#1b3f6b}
-.growth-axis-index{font:italic 800 20px var(--font-display);color:#81a0c5}.is-selected .growth-axis-index{color:#156783}.growth-axis-name{flex:1;min-width:0}.growth-axis-name strong{font-size:16px;font-weight:850;overflow-wrap:anywhere}.growth-axis-name small{font-size:10px;overflow-wrap:anywhere}.is-selected .growth-axis-name small,.is-selected .growth-axis-score small,.is-selected .growth-axis-score span{color:#154a67}
+.growth-axis-name{flex:1;min-width:0}.growth-axis-name strong{font-size:16px;font-weight:850;overflow-wrap:anywhere}.growth-axis-name small{font-size:10px;overflow-wrap:anywhere}.is-selected .growth-axis-name small,.is-selected .growth-axis-score small,.is-selected .growth-axis-score span{color:#154a67}
 .growth-axis-score b{font:italic 800 32px/.95 var(--font-display);animation:score-arrive .45s cubic-bezier(.16,1,.3,1)}.is-selected .growth-axis-score b{color:#031a36}.growth-axis-score span{font:600 10px var(--font-display)}.growth-axis-score small{font-size:9px;margin-top:3px}.growth-axis-track{position:absolute;bottom:0;height:2px;left:14px;right:15px;background:#6a96cb30}.growth-axis-track i{display:block;height:100%;background:#5de7ff;transition:width .65s cubic-bezier(.16,1,.3,1)}.is-selected .growth-axis-track i{background:#ef4187}.growth-stage{margin:7px 0 0;text-align:right;font-size:10px}
 .growth-manual-form{grid-template-columns:1fr;gap:16px;border-top:1px solid #5588c866;padding:24px 0 0}.growth-form-title{justify-content:space-between;align-items:center;gap:12px}.growth-form-title h3{font-size:17px;margin-top:3px}.growth-form-kicker{font:italic 800 23px var(--font-display)!important;color:#76edff!important}.growth-form-title>span{font-size:10px;text-align:right}.growth-point-picker{border:0;margin:0;padding:0;min-width:0}.growth-point-picker legend{font-size:11px;color:#bcd4f0;margin-bottom:9px}.growth-point-options{display:flex;gap:8px;flex-wrap:wrap}.growth-point-options button{min-width:48px;min-height:44px;padding:5px 12px;background:#132c50;border:1px solid #4c709d;color:#dbecff;font:italic 700 24px var(--font-display);cursor:pointer;transition:transform .17s,background .17s}.growth-point-options button:hover{transform:translateY(-3px);border-color:#75efff}.growth-point-options button.active{transform:rotate(-4deg) translateY(-3px);background:#f04489;border-color:#ffa6c9;color:white;box-shadow:3px 4px 0 #021023}.growth-panel textarea,.growth-panel input{border-radius:0;background:#0c2140}.growth-panel textarea{min-height:65px}.growth-actions{flex-wrap:wrap}.growth-confirm-note{margin-right:auto;font-size:10px;color:#adc8e9}.growth-primary{min-height:44px;border-radius:0;box-shadow:4px 4px 0 #020a1b;padding:10px 18px}.growth-primary>span{margin-left:18px}.growth-primary:disabled{cursor:not-allowed}.growth-primary:not(:disabled):hover{background:#b2f7ff;transform:translateY(-2px)}
 .growth-receipt-slot{min-height:62px;grid-column:1/-1}.growth-receipt{display:flex;align-items:center;gap:12px;min-height:58px;background:#64e9ff;color:#03172e;padding:8px 15px;animation:receipt-arrive .6s cubic-bezier(.16,1,.3,1)}.growth-receipt>b{font:italic 900 39px/1 var(--font-display)}.growth-receipt strong,.growth-receipt small{display:block}.growth-receipt strong{font-size:12px}.growth-receipt small{font-size:10px;margin-top:4px}.growth-receipt i{margin-left:auto;font:italic 800 23px var(--font-display);transform:rotate(-5deg);color:#0b4364}
@@ -352,9 +373,9 @@ onMounted(() => { growth.refresh().then(offerOnboarding) })
 .growth-panel{border:0;border-top:0;background:transparent;padding-top:38px;overflow:hidden}
 .growth-panel::after{content:'';position:absolute;inset:8px 0 0;z-index:-2;background:linear-gradient(145deg,#102e56,#071425 60%);clip-path:polygon(0 2%,95% 0,100% 8%,100% 98%,4% 100%,0 94%)}
 .growth-panel::before{content:'ABILITY /';top:120px;right:-12px;font-size:130px;color:#3079c214;transform:rotate(-16deg);z-index:-1}
-.growth-heading{padding:0 10px 15px;border-bottom:1px solid #62badc33;transform:rotate(-1.5deg)}.growth-heading h2{display:inline-block;padding:5px 18px 7px 5px;background:#eff8e9;color:#10243e;clip-path:polygon(3% 0,100% 5%,93% 100%,0 92%);font-size:33px;text-shadow:2px 2px #71dcec}.growth-kicker{display:block;font-style:italic;color:#eaff9c;letter-spacing:.1em}.growth-heading p{margin-top:10px}
+.growth-heading{padding:0 10px 15px;border-bottom:1px solid #62badc33;transform:rotate(-1.5deg)}.growth-heading h2{display:inline-block;padding:5px 18px 7px 5px;background:#eff8e9;color:#10243e;clip-path:polygon(3% 0,100% 5%,93% 100%,0 92%);font-size:33px;text-shadow:2px 2px #71dcec}.growth-heading p{margin-top:10px}
 .growth-overview{gap:25px;padding-top:27px}.growth-select-hint span{color:#d7e9a8}
-.growth-axis-row{transform:translateX(calc(var(--axis)*-3px)) rotate(-2deg);min-height:69px;padding-inline:22px 18px;transition:transform .4s cubic-bezier(.34,1.56,.64,1),color .2s}.growth-axis-row::before{background:#203853;clip-path:polygon(6% 3%,100% 0,94% 93%,0 100%)}.growth-axis-row.is-selected{transform:translateX(-14px) rotate(-4deg) scale(1.025);color:#10243a}.growth-axis-row.is-selected::before{background:#e7ff9f}.growth-axis-row:not(.is-selected):hover{transform:translateX(-10px) rotate(1deg)}.growth-axis-row.is-selected .growth-axis-index{color:#456e52}.growth-axis-row.is-selected .growth-axis-name small,.growth-axis-row.is-selected .growth-axis-score small{color:#3a5d48}.growth-axis-row.is-selected .growth-axis-track i{background:#f34885}.growth-axis-index{font-size:25px}.growth-axis-track{left:26px;right:27px;bottom:5px}
+.growth-axis-row.is-selected .growth-axis-name small,.growth-axis-row.is-selected .growth-axis-score small{color:#3a5d48}.growth-axis-row.is-selected .growth-axis-track i{background:#f34885}.growth-axis-track{left:26px;right:27px;bottom:5px}
 .growth-point-options button{border:0;clip-path:polygon(8% 0,100% 8%,89% 100%,0 92%);transform:rotate(-4deg);transition:transform .3s cubic-bezier(.34,1.56,.64,1),background .2s}.growth-point-options button:nth-child(2n){transform:rotate(3deg)}.growth-point-options button:hover{transform:translateY(-6px) rotate(8deg)}.growth-point-options button.active{background:#eaff9c;color:#172c49;transform:translateY(-5px) rotate(-11deg) scale(1.12)}
 .growth-primary{clip-path:polygon(5% 0,100% 5%,94% 100%,0 94%);padding-inline:24px;background:#ddfc98;transform:rotate(-2deg);transition:transform .25s}.growth-primary:not(:disabled):hover{transform:rotate(3deg) translateY(-4px);background:#6ff0ff}.growth-form-kicker{display:inline-block;transform:rotate(-4deg);font-size:29px!important}.growth-receipt{position:relative;isolation:isolate;background:transparent;color:#06162e;min-height:78px;padding:14px 25px;transform:rotate(-2deg);animation:point-up .85s cubic-bezier(.16,1,.3,1)}.growth-receipt::before{content:'';position:absolute;inset:0;z-index:-1;background:#eafd9b;clip-path:polygon(0 35%,20px 12%,45px 0,60px 10%,calc(100% - 25px) 0,calc(100% - 45px) 19%,100% 81%,calc(100% - 60px) 89%,calc(100% - 70px) 100%,12px 94%,20px 72%)}.growth-receipt i{font-size:35px;color:#e83479;transform:rotate(-8deg);text-shadow:2px 2px #fff}.growth-receipt>b{font-size:48px}.growth-receipt-slot{min-height:90px}
 @keyframes point-up{0%{transform:translateX(-90px) rotate(-12deg) scale(.55);opacity:0}50%{transform:translateX(12px) rotate(4deg) scale(1.08);opacity:1}75%{transform:translateX(-4px) rotate(-4deg) scale(.98)}100%{transform:rotate(-2deg)}}
@@ -374,4 +395,48 @@ onMounted(() => { growth.refresh().then(offerOnboarding) })
 .growth-entry-form .growth-receipt{min-height:46px;padding:10px 15px}.growth-entry-form .growth-receipt>b{font-size:32px}
 .growth-heading-actions{align-items:center}.growth-overview{padding-bottom:12px}
 @media(prefers-reduced-motion:reduce){.growth-entry-form *{animation:none!important;transition:none!important}}
+.growth-panel { padding-top: 20px; }
+.growth-heading { padding-bottom: 10px; transform: none; }
+.growth-heading h2 { padding: 0; color: #ecf5ff; background: transparent; clip-path: none; text-shadow: none; }
+.growth-heading p { margin-top: 4px; }
+.growth-heading-actions > .growth-secondary, .growth-heading-actions :deep(.growth-dock-close) { min-height: 40px; padding-inline: 6px; border: 0; border-bottom: 1px solid #77bed3; }
+.growth-overview { gap: 14px 25px; padding-top: 12px; }
+.growth-select-hint { margin-bottom: 2px; }
+.growth-axis-list { gap: 0; }
+.growth-axis-row { min-height: 52px; gap: 9px; padding: 7px 12px 9px; border-bottom: 1px solid #84b7df30; }
+.growth-axis-row::before { background: transparent; clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%); }
+.growth-axis-row:not(.is-selected):hover::before { background: #1b3f6b; }
+.growth-axis-row.is-selected { color: #10243a; transform: translateX(-5px); }
+.growth-axis-row.is-selected::before { background: #e7ff9f; }
+.growth-axis-mark { width: 9px; height: 9px; flex: 0 0 auto; background: #82cae5; transform: rotate(45deg); }
+.is-selected .growth-axis-mark { background: #206577; }
+.growth-axis-name { gap: 2px; }
+.growth-axis-name strong { font-size: 14px; }
+.growth-axis-score b { font-size: 24px; }
+.growth-axis-track { left: 30px; right: 12px; bottom: 1px; }
+.ledger-head { position: relative; isolation: isolate; align-items: center; padding: 13px 18px; background: #102a49; border: 0; }
+.ledger-head::before { position: absolute; z-index: -1; inset: 0; background: #20476c; clip-path: polygon(0 0, 72% 0, 61% 100%, 0 100%); content: ''; }
+.ledger-head h3 { font-size: 20px; }
+.ledger-close { width: 44px; height: 44px; border: 0; background: transparent; font-size: 25px; }
+.ledger-body { padding: 9px 17px 24px; }
+.growth-entry { position: relative; display: grid; grid-template-columns: 46px minmax(0, 1fr); align-items: start; gap: 10px; padding: 9px 0; border: 0; }
+.growth-entry:not(:last-child)::before { position: absolute; inset: 20px auto -20px 22px; width: 1px; background: #7198c063; content: ''; }
+.growth-entry-points { position: relative; isolation: isolate; display: grid; place-items: center; width: 46px; min-width: 0; min-height: 31px; }
+.growth-entry-points::before { content: ''; position: absolute; z-index: -1; inset: 0; background: #193c5b; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.growth-entry-points b { font: italic 800 17px var(--font-display, sans-serif); }
+.growth-entry-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.growth-entry-meta strong { font-size: 13px; }
+.growth-entry-detail summary { position: relative; display: flex; gap: 6px; align-items: baseline; min-height: 30px; padding-block: 5px; font-size: 13px; cursor: pointer; }
+.growth-entry-detail summary::after { flex-shrink: 0; content: '＋'; color: #89deef; }
+.growth-entry-detail[open] summary::after { content: '−'; }
+.growth-entry-detail summary span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.growth-entry-detail[open] summary span { white-space: normal; overflow-wrap: anywhere; }
+.growth-source-link { width: fit-content; min-height: 32px; margin: 0; padding: 3px 0; border: 0; color: #91e9ec; text-decoration: underline; text-underline-offset: 3px; }
+.ledger-drawer :is(button, summary):focus-visible { outline: 2px solid #ffa7cb; outline-offset: 2px; }
+@media (max-width: 800px) {
+  .growth-panel { padding-top: 17px; }
+  .growth-overview-radar { max-width: clamp(240px, 68vw, 330px); }
+  .growth-axis-list { padding-inline-start: 0; }
+  .growth-axis-row.is-selected { transform: translateX(-3px); }
+}
 </style>

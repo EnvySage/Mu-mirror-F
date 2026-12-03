@@ -1,10 +1,12 @@
 .achievement-shelf { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:18px 0 10px; }
 .achievement-shelf > div > span { color:#9cf1fa; font:italic 800 10px var(--font-display); letter-spacing:.13em; }
 .achievement-shelf h2 { font-size:24px; line-height:1.2; margin-top:3px; }
-.edition-switch { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 0 15px; color:#def49c; font-size:13px; }
-.edition-switch p { line-height:1.6; }
-.edition-switch small { display:block; font-size:11px; color:#b1c8e0; max-width:65ch; }
-.edition-switch button { flex-shrink:0; min-height:44px; padding:7px 11px; border:1px solid #90c8ec; color:#c8e9ff; font-size:12px; }
+.edition-switch { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:12px 0 15px; color:#eefc9f; font-size:13px; }
+.edition-switch p { line-height:1.6; padding:5px 12px; border-radius:9px 3px 9px 3px; background:#061a4ad6; backdrop-filter:blur(8px); border-left:3px solid #e1f691; box-shadow:0 8px 20px -8px #010824a8; text-shadow:0 1px 4px #041030; }
+.edition-switch small { display:block; font-size:11px; color:#c8e0f6; max-width:65ch; }
+.edition-switch button { flex-shrink:0; min-height:44px; padding:8px 17px; background:#07205ae8; border:1.5px solid #6fe7ff; border-radius:11px 4px 11px 4px; color:#f4fbff; font-size:12px; font-weight:800; box-shadow:0 10px 22px -8px #010a26a6,4px 4px 0 #1762ff,inset 0 1px 0 #ffffff30; transform:skew(-5deg); transition:background .18s,color .18s,transform .18s,box-shadow .18s; }
+.edition-switch button:hover { background:#123b8f; transform:skew(-5deg) translateY(-2px); box-shadow:0 14px 28px -8px #1762ff7a,5px 5px 0 #50edfa88; }
+.edition-switch button[aria-pressed="true"] { background:#e1f691; color:#091d46; border-color:#f8ffcf; box-shadow:0 10px 22px -8px #e1f69166,4px 4px 0 #ee246a; }
 .feature-play { position:relative; isolation:isolate; display:inline-flex; align-items:center; gap:7px; min-height:44px; padding:7px 11px; color:#14213d; font-size:12px; font-weight:850; }
 .feature-play::before { content:''; position:absolute; z-index:-1; inset:3px 0; background:#90e8f1; clip-path:polygon(7px 0,100% 5%,calc(100% - 7px) 100%,0 95%); }
 .feature-play > span { font-size:10px; }
@@ -43,10 +45,10 @@
 .medal-category { min-width:0; }
 .medal-category > summary { position:relative; isolation:isolate; display:flex; align-items:center; gap:10px; min-height:54px; padding:7px 15px 7px 9px; cursor:pointer; list-style:none; }
 .medal-category > summary::-webkit-details-marker { display:none; }
-.medal-category > summary::before { content:''; position:absolute; z-index:-1; inset:0; background:linear-gradient(112deg,color-mix(in srgb,var(--room-ink) 16%,#0c2c55),#0a2043eb 76%); clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,10px 100%,0 calc(100% - 10px)); }
+.medal-category > summary::before { content:''; position:absolute; z-index:-1; inset:0; border-radius:14px 4px 14px 4px; background:linear-gradient(112deg,color-mix(in srgb,var(--room-ink) 16%,#0c2c55eb),#0a2043ef 76%); box-shadow:0 12px 24px -10px #010924a8,inset 0 1px 0 #ffffff24; }
 .category-chevron { color:var(--room-ink); font:700 23px/1 var(--font-display); transition:transform .2s; }
 .medal-category[open] .category-chevron { transform:rotate(90deg); }
-.category-code { display:grid; place-items:center; min-width:36px; height:32px; background:color-mix(in srgb,var(--room-ink) 14%,#102b4b); border-bottom:1px solid var(--room-ink); font:italic 800 15px var(--font-display); color:var(--room-ink); clip-path:polygon(6px 0,100% 0,100% calc(100% - 6px),calc(100% - 6px) 100%,0 100%,0 6px); }
+.category-code { display:grid; place-items:center; min-width:36px; height:32px; background:color-mix(in srgb,var(--room-ink) 14%,#102b4b); border-bottom:1px solid var(--room-ink); font:italic 800 15px var(--font-display); color:var(--room-ink); border-radius:9px 3px 9px 3px; }
 .medal-category h3 { display:flex; align-items:baseline; flex-wrap:wrap; gap:8px; font-size:14px; line-height:1.2; }
 .medal-category h3 small { font:700 11px var(--font-display); color:#bad1e5; }
 .category-description { margin-left:auto; max-width:47%; color:#a8c4de; font-size:11px; text-align:right; }

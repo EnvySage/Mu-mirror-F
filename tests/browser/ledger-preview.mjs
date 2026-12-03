@@ -27,8 +27,8 @@ async function assertCentered(dialog) {
 
 try {
   await page.goto(origin + '/records')
-  await page.getByRole('button', { name: '新建记录或账目' }).click()
-  await page.getByRole('dialog', { name: '写下此刻' }).getByRole('button', { name: /^记一笔/ }).click()
+  await page.getByRole('button', { name: '探索', exact: true }).click()
+  await page.getByRole('dialog', { name: '探索', exact: true }).getByRole('button', { name: '记一笔', exact: true }).click()
   const editor = page.getByRole('dialog', { name: '记一笔', exact: true })
   await editor.waitFor()
   await assertCentered(editor)
@@ -71,6 +71,7 @@ try {
   await page.screenshot({ path: out + '/ledger-mobile.png' })
 
   await page.getByRole('navigation', { name: '主导航', exact: true }).getByRole('button', { name: '日历', exact: true }).click()
+  await page.getByRole('group', { name: '所选日期内容' }).getByRole('button', { name: /^账目/ }).click()
   await page.getByRole('link', { name: /浏览器晚餐/ }).click()
   await page.getByRole('dialog', { name: '浏览器晚餐' }).waitFor()
 

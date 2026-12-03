@@ -56,8 +56,7 @@ button:active { transform: scale(.97); }
 @media (pointer: coarse) {
   .back-latest-btn, .compare-toggle, .test-btn, .chip,
   .ghost-btn, .ghost-select, .snapshot-chip, .lookback-select,
-  .glossary-add-btn, .glossary-cancel, .glossary-submit,
-  .glossary-group-toggle, .term-btn, .todo-circle-btn {
+  .term-btn, .todo-circle-btn {
     min-height: 36px;
   }
   /* 圆形关闭键需同时给宽，否则 min-height 只拉高会变椭圆 */

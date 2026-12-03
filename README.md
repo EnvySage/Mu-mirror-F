@@ -31,7 +31,7 @@ Node 要求：`^22.18.0 || >=24.12.0`
 | 路由 | 页面 | 说明 |
 |---|---|---|
 | `/records/:date?` | 记录 | 落地页，按日期分组瀑布流 + 侧栏 |
-| `/calendar` | 日历 | 月历、每日情绪标记，点日期跳当天记录 |
+| `/calendar` | 日历 | 月历、选中日的记录与账目、今日自律 |
 | `/mirror` | 镜子 | 画像快照、历史轨迹、快照对比、漂移增量、4 张图表 |
 | `/chat` | 对话 | RAG 对话：SSE 流式、思考面板、工具轨迹、来源引用、文件卡 |
 | `/vault` | 我的资产 | 文件资产管理，5 态消化徽标、确认门禁、删除三重保护 |
@@ -62,15 +62,16 @@ src/
 ```bash
 npm install      # 安装依赖
 npm run dev      # 开发（默认 5173）
+npm test         # 前端 Node 测试
 npm run build    # 生产构建
 npm run preview  # 预览构建产物
 ```
 
-`package.json` 只有这三个脚本——**没有 lint、没有测试、没有类型检查**。
-
 ### 后端地址
 
-开发代理目标读取 `VITE_API_TARGET`，默认 `http://127.0.0.1:9050`。每台机器复制示例并修改：
+开发代理目标读取 `VITE_API_TARGET`，默认 `http://127.0.0.1:9050`。代理到本机 HTTP 后端时保留浏览器访问的主机名，`localhost` 和 `127.0.0.1` 都可通过前端访问 `/api`。
+
+每台机器复制示例后按本机端口修改。
 
 ```bash
 cp .env.example .env.local
@@ -78,6 +79,8 @@ cp .env.example .env.local
 ```
 
 `.env.local` 已被 gitignore，不要改 `vite.config.js` 里的默认值。生产构建走同源 `/api`。完整双机开发约定见 [LOCAL-ENV](../Mu-mirror-B/docs/LOCAL-ENV.md)。
+
+开发环境可在 `.env.local` 设置 `VITE_DIARY_RECALL_DIAGNOSTICS=true`，显示对话回复的回忆诊断入口。后端诊断开关见 [参考文档](../Mu-mirror-B/docs/REFERENCE.md#日记回忆开发诊断)。
 
 ### Android 内测 APK
 

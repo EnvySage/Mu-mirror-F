@@ -13,6 +13,7 @@ import DetailSheet from './DetailSheet.vue'
 import ActionPreview from './ActionPreview.vue'
 import { typeMap } from '@/constants/tags'
 import { getActionLabel } from '@/utils/actionLabel'
+import { refreshDiscipline } from '@/composables/useDisciplineDay'
 import RecordWorkflowCard from '@/components/molecules/RecordWorkflowCard.vue'
 import { useUIStore } from '@/stores/ui'
 
@@ -24,6 +25,7 @@ const records = useRecordsStore()
 const ui = useUIStore()
 const isRecordCandidate = computed(() => ['record.create', 'record.organize'].includes(props.proposal.kind))
 const isLedger = computed(() => props.proposal.kind === 'ledger.create')
+const isDiscipline = computed(() => props.proposal.kind === 'discipline.set_completion')
 const ledgerFlows = computed(() => isLedger.value ? props.proposal.payload?.flows || props.proposal.preview?.flows || [] : [])
 const ledgerId = computed(() => props.proposal.result?.ledgerRecordId ?? props.proposal.result?.ledger_record_id)
 function openRecordWorkspace() {
@@ -54,7 +56,7 @@ function closeDetails() {
 watch(() => props.proposal.state, state => { if (state !== 'PENDING') editing.value = false })
 const error = ref('')
 const busy = computed(() => !!actions.busy[props.proposal.id])
-const title = computed(() => recordDraft.value?.segments?.find(segment => segment.title?.trim())?.title || props.proposal.payload?.title || props.proposal.payload?.content?.slice(0, 72) || props.proposal.payload?.memoryDraft?.content?.slice(0, 72) || props.proposal.preview?.memoryDraft?.content?.slice(0, 72) || props.proposal.payload?.recordDraft?.rawContent?.slice(0, 72) || props.proposal.preview?.recordDraft?.rawContent?.slice(0, 72) || props.proposal.preview?.dimension_name || props.proposal.preview?.dimensionName || props.proposal.preview?.after?.title || props.proposal.preview?.before?.title || (props.proposal.kind === 'record.memory.disable' ? '永久移除记忆' : props.proposal.kind?.startsWith('growth.') ? '成长贡献' : props.proposal.kind?.startsWith('memory.') ? '记忆候选' : '待办操作'))
+const title = computed(() => props.proposal.kind === 'discipline.set_completion' ? props.proposal.preview?.title || '自律任务' : recordDraft.value?.segments?.find(segment => segment.title?.trim())?.title || props.proposal.payload?.title || props.proposal.payload?.content?.slice(0, 72) || props.proposal.payload?.memoryDraft?.content?.slice(0, 72) || props.proposal.preview?.memoryDraft?.content?.slice(0, 72) || props.proposal.payload?.recordDraft?.rawContent?.slice(0, 72) || props.proposal.preview?.recordDraft?.rawContent?.slice(0, 72) || props.proposal.preview?.dimension_name || props.proposal.preview?.dimensionName || props.proposal.preview?.after?.title || props.proposal.preview?.before?.title || (props.proposal.kind === 'record.memory.disable' ? '永久移除记忆' : props.proposal.kind?.startsWith('growth.') ? '成长贡献' : props.proposal.kind?.startsWith('memory.') ? '记忆候选' : '待办操作'))
 const stateLabel = computed(() => ({ PENDING:'等待你确认', EXECUTING:'正在执行', SUCCEEDED:'已完成', FAILED:'执行失败', CANCELLED:'已取消', STALE:'目标已变化' }[props.proposal.state] || props.proposal.state || '状态未知'))
 const canEdit = computed(() => actions.canEdit(props.proposal))
 const hasGrowthSuggestions = computed(() => {
@@ -73,7 +75,7 @@ const canCancel = computed(() => actions.canCancel(props.proposal))
 const canConfirmAction = computed(() => actions.canConfirm(props.proposal) && !candidateNeedsRecheck.value)
 const preparationStatus = computed(() => String(props.proposal.preparation_status || props.proposal.preparationStatus || props.proposal.payload?.recordDraft?.preparationStatus || '').toUpperCase())
 const isPreparingRecord = computed(() => props.proposal.state === 'PENDING' && props.proposal.kind?.startsWith('record.') && preparationStatus.value === 'RUNNING')
-const canEditAction = computed(() => canEdit.value && !candidateNeedsRecheck.value && !['todo.delete', 'record.delete'].includes(props.proposal.kind) && props.proposal.payload?.recordDraft?.preparationStatus !== 'RUNNING' && props.proposal.preview?.recordDraft?.preparationStatus !== 'RUNNING')
+const canEditAction = computed(() => canEdit.value && !candidateNeedsRecheck.value && !['todo.delete', 'record.delete', 'discipline.set_completion'].includes(props.proposal.kind) && props.proposal.payload?.recordDraft?.preparationStatus !== 'RUNNING' && props.proposal.preview?.recordDraft?.preparationStatus !== 'RUNNING')
 const actionLabel = computed(() => getActionLabel(props.proposal.kind))
 const recordDraft = computed(() => props.proposal.payload?.recordDraft || props.proposal.preview?.recordDraft)
 const recheckingGrowth = ref(false)
@@ -92,6 +94,8 @@ const description = computed(() => recordFallback.value
 const resultMessage = computed(() => {
   const result = props.proposal.result || {}
   if (result.outcome === 'SAVED_ONLY_FALLBACK' || result.outcome === 'SAVE_ONLY_FALLBACK') return '已仅保存，未加入记忆。'
+  if (isDiscipline.value && props.proposal.state === 'SUCCEEDED') return result.completed ? '已勾选完成。' : '已取消勾选。'
+  if (isDiscipline.value && props.proposal.state === 'CANCELLED') return '已取消，清单状态保持原样。'
   if (props.proposal.state === 'SUCCEEDED') return result.message || (isLedger.value ? '账目已确认，已纳入镜子。' : '服务端已确认完成。')
   if (props.proposal.state === 'CANCELLED') return isLedger.value ? '已取消，账目没有入账。' : props.proposal.kind?.startsWith('record.') ? '这条记录没有创建或整理。' : props.proposal.kind?.startsWith('memory.') ? '已放弃此候选，没有启用记忆。' : '没有创建或修改待办。'
   if (props.proposal.state === 'STALE') return '目标数据已变化，请重新发起操作。'
@@ -157,6 +161,7 @@ async function confirm() {
     await refreshTodosIfSucceeded(card)
     await refreshGrowthIfSucceeded(card)
     await refreshRecordsIfSucceeded(card)
+    if (isDiscipline.value && card?.state === 'SUCCEEDED') refreshDiscipline()
     emit('updated', card)
   } catch (e) {
     error.value = e?.message || '确认结果未知，已尝试查询最新状态。'
@@ -166,6 +171,7 @@ async function confirm() {
     try { await refreshTodosIfSucceeded(actions.byId[props.proposal.id]) } catch { /* preserve confirm status and error */ }
     try { await refreshGrowthIfSucceeded(actions.byId[props.proposal.id]) } catch { /* preserve confirm status and error */ }
     try { await refreshRecordsIfSucceeded(actions.byId[props.proposal.id]) } catch { /* preserve confirm status and error */ }
+    if (isDiscipline.value && actions.byId[props.proposal.id]?.state === 'SUCCEEDED') refreshDiscipline()
   }
 }
 async function cancel() {
@@ -191,7 +197,8 @@ async function refreshStatus() {
   <section v-else class="action-card" :class="{ 'action-danger': (proposal.preview?.afterMemoryState ?? proposal.preview?.after_memory_state) === 'DISABLED' || proposal.kind?.endsWith('.delete') || proposal.kind === 'memory.forget' }" :data-action-id="proposal.id" :data-action-version="proposal.version" aria-label="操作确认卡" :aria-busy="busy">
     <header class="action-card-header"><span class="action-kind"><i aria-hidden="true">✦</i>{{ actionLabel }}</span><span class="action-state" :class="'state-' + String(proposal.state || '').toLowerCase()">{{ candidateNeedsRecheck ? '需要核对' : isPreparingRecord ? '整理中…' : stateLabel }}</span></header>
     <strong class="action-title">{{ title }}</strong>
-    <p v-if="excerpt && excerpt !== title" class="action-excerpt">{{ excerpt }}</p>
+    <p v-if="isDiscipline" class="action-excerpt">{{ description }}</p>
+    <p v-else-if="excerpt && excerpt !== title" class="action-excerpt">{{ excerpt }}</p>
     <p v-if="isLedger && ledgerFlows.length" class="action-excerpt">{{ ledgerFlows.slice(0, 3).map(flow => flowLabels[flow.kind] + ' ' + currency(flow.amount)).join(' · ') }}<template v-if="ledgerFlows.length > 3"> · 等 {{ ledgerFlows.length }} 笔</template></p>
     <div v-if="categories.length" class="action-tags"><span v-for="category in categories.slice(0, 3)" :key="category">{{ category }}</span><span v-if="recordDraft?.segments?.length > 1">{{ recordDraft.segments.length }} 个片段</span></div>
     <p v-if="deleteImpact" class="action-notice action-warning" role="alert">{{ deleteImpact }}</p>

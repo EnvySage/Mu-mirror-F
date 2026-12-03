@@ -66,7 +66,7 @@ export const useAuthStore = defineStore('auth', () => {
     loading.value = true
     try {
       const res = await apiLogin({ username, password })
-      const { token: newToken, user: userData, expiresIn } = res.data
+      const { token: newToken, user: userData, expires_in: expiresIn } = res.data
 
       token.value = newToken
       user.value = userData

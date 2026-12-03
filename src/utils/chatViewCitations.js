@@ -30,5 +30,15 @@ export function findSource(sources, n) {
 }
 
 export function citeTitle(s) {
-  return `${s.date} · ${s.quote.slice(0, 24)}…`
+  return [citationDate(s.date), s.quote].filter(Boolean).join(' · ')
+}
+
+const diaryDate = new Intl.DateTimeFormat('zh-CN', {
+  timeZone: 'Asia/Shanghai', year: 'numeric', month: 'long', day: 'numeric',
+})
+
+function citationDate(value) {
+  if (!value) return ''
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '' : diaryDate.format(date)
 }

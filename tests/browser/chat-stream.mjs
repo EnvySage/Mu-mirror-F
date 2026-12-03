@@ -68,12 +68,25 @@ try {
     else if (path === '/api/mirror/sessions/' + earlier.id) {
       if (method === 'DELETE') deleteCount += 1
       else data = { id: earlier.id, actions: [], messages: [
-        { role: 'assistant', content: '历史内容' },
+        { role: 'assistant', content: '历史内容', runId: 'failed-run' },
         { id: 18, role: 'user', content: '历史提问' },
         { id: 19, role: 'assistant', content: '历史回复' },
       ] }
     } else if (path === '/api/settings') data = {}
-    else if (path === '/api/records') data = { records: [], total: 0 }
+    else if (path === '/api/records') data = []
+    else if (path === '/api/records/8') data = { id: 8, status: 'done', content: '示例证据', chunks: [{ id: 31, segment: '示例证据', metadata: { title: '示例日记' } }] }
+    else if (path === '/api/mirror/runs/first-run/diary-recall-diagnostics') data = {
+      status: 'completed',
+      diary_recall: {
+        problem_type: 'detail', date_from: '2026-11-01', date_to: '2026-11-30',
+        candidate_record_ids: [8, 9], reads: [{ record_id: 8, offset: 0, chunk_ids: [31], status: 'full' }],
+        coverage: 'full', stop_reason: 'done', cited_record_ids: [8],
+      },
+    }
+    else if (path === '/api/mirror/runs/second-run/diary-recall-diagnostics') data = { status: 'completed', diary_recall: null }
+    else if (path === '/api/mirror/runs/second-run') data = { status: 'completed', outcome: 'clarification', stop_reason: 'clarification' }
+    else if (path === '/api/mirror/runs/failed-run/diary-recall-diagnostics') return route.fulfill({ status: 404, json: { code: 404 } })
+    else if (path === '/api/mirror/runs/failed-run') data = { status: 'failed', outcome: 'action_failed', stop_reason: 'write_failed', error_code: 'ACTION_PREPARE_FAILED' }
     await route.fulfill({ json: { code: 200, data } })
   })
 
@@ -107,10 +120,34 @@ try {
   await retry.waitFor()
   assert.equal(await composer.inputValue(), '下一条未发送的草稿')
   await retry.click()
-  await reply.locator('button.cite-chip').waitFor()
+  const citation = reply.getByRole('button', { name: '打开引用 1' })
+  await citation.waitFor()
+  assert.equal(await citation.textContent(), '[1]')
+  assert.ok(await citation.evaluate(button => {
+    const style = getComputedStyle(button)
+    return style.borderTopStyle === 'solid' && style.borderTopColor === style.color
+      && style.backgroundColor !== 'rgba(0, 0, 0, 0)'
+  }), 'the inline Markdown citation has a visible colored border and background')
   await retry.waitFor({ state: 'hidden' })
   await page.locator('.chat-send:not([disabled])').waitFor()
   assert.equal(await reply.locator('code').textContent(), '[1]')
+  const hasDiagnostics = Boolean(await reply.locator('.chat-diary-diagnostics').count())
+  if (process.env.MIRROR_CHAT_DIAGNOSTICS === 'true') assert.ok(hasDiagnostics, 'Enable chat diagnostics on the dev server')
+  if (hasDiagnostics) {
+    const diagnostic = reply.locator('.chat-diary-diagnostics')
+    await diagnostic.getByText('回忆诊断', { exact: true }).click()
+    await diagnostic.getByText('打开的日记已读完可用正文 · 正常结束', { exact: true }).waitFor()
+    assert.match(await diagnostic.innerText(), /日记 #8.*本篇已读完/)
+    assert.match(await diagnostic.innerText(), /引用的日记编号\s+8/)
+    await diagnostic.getByText('回忆诊断', { exact: true }).click()
+  }
+  const recordResponse = page.waitForResponse(response => new URL(response.url()).pathname === '/api/records/8' && response.ok())
+  await citation.click()
+  await recordResponse
+  const diary = page.getByRole('dialog', { name: '记录详情' })
+  await diary.waitFor()
+  await diary.getByRole('button', { name: '返回', exact: true }).click()
+  await diary.waitFor({ state: 'hidden' })
   assert.equal(await reply.getByRole('button', { name: /展开完整回复/ }).count(), 0)
   assert.equal(await composer.inputValue(), '下一条未发送的草稿')
   const posts = await page.evaluate(() => window.chatPosts)
@@ -127,14 +164,27 @@ try {
   await page.locator('.mobile-chat-toolbar button[aria-label="返回今日对话"]:enabled').waitFor()
   await assertMessages(turns)
   assert.equal(resolveCount, 1)
+  async function assertClarificationDiagnostic() {
+    const diagnostic = page.locator('.chat-msg-ai').last().locator('.chat-diary-diagnostics')
+    await diagnostic.getByText('回忆诊断', { exact: true }).click()
+    await diagnostic.getByText('等待补充信息', { exact: true }).waitFor({ timeout: 3000 })
+    assert.match(await diagnostic.innerText(), /运行编号\s+second-run/)
+    assert.match(await diagnostic.innerText(), /运行状态\s+已完成/)
+    await page.screenshot({ path: out + '/04-diagnostic-clarification.png' })
+    await diagnostic.getByText('回忆诊断', { exact: true }).click()
+  }
+  if (hasDiagnostics) await assertClarificationDiagnostic()
   await page.screenshot({ path: out + '/02-streamed.png' })
 
   const sameTime = '2026-11-20T12:00:00+08:00'
   const persisted = turns.map(([role, content], index) => ({ id: index + 4, role, content, createdAt: sameTime }))
+  persisted[1].runId = 'first-run'
+  persisted[3].runId = 'second-run'
   savedMessages = [persisted[0], persisted[2], persisted[1], persisted[3]]
   await page.reload()
   await page.getByText('第二轮回复。', { exact: true }).waitFor()
   await assertMessages(turns)
+  if (hasDiagnostics) await assertClarificationDiagnostic()
   await page.screenshot({ path: out + '/03-reloaded.png' })
 
   const openHistory = page.getByRole('button', { name: '历史会话', exact: true })
@@ -145,6 +195,15 @@ try {
   await page.keyboard.press('Enter')
   await page.getByText('历史内容', { exact: true }).waitFor()
   await assertMessages([['assistant', '历史内容'], ['user', '历史提问'], ['assistant', '历史回复']])
+  if (hasDiagnostics) {
+    const diagnostic = page.locator('.chat-msg-ai').first().locator('.chat-diary-diagnostics')
+    await diagnostic.getByText('回忆诊断', { exact: true }).click()
+    await diagnostic.getByText('ACTION_PREPARE_FAILED', { exact: true }).waitFor()
+    assert.match(await diagnostic.innerText(), /运行状态\s+处理失败/)
+    assert.match(await diagnostic.innerText(), /处理结果\s+操作准备或执行失败/)
+    await diagnostic.getByText('日记检索轨迹暂时无法读取。', { exact: true }).waitFor()
+    await page.screenshot({ path: out + '/05-diagnostic-failure.png' })
+  }
 
   await openHistory.click()
   const removeEarlier = history.getByRole('button', { name: /^删除会话.*之前的会话/ })
@@ -156,7 +215,7 @@ try {
   await removeEarlier.waitFor({ state: 'hidden' })
   assert.equal(deleteCount, 1)
   assert.deepEqual(errors, [])
-  console.log('PASS chat stream: empty day, two ordered turns, CRLF/split UTF-8, same-request retry, draft, citations, out-of-order history reload, legacy history and confirmed deletion')
+  console.log('PASS chat stream: empty day, ordered turns, CRLF/split UTF-8, same-request retry, draft, citations, diagnostics on live and reloaded replies, legacy history and confirmed deletion')
 } finally {
   await browser.close()
 }

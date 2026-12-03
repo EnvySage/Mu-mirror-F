@@ -41,3 +41,7 @@ __screenshots__/
 
 # 本地验证脚本与截图（不入库）
 .verify/
+
+# Android release signing (never commit)
+android/keystore.properties
+*.jks

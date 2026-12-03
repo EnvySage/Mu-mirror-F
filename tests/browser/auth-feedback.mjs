@@ -12,14 +12,21 @@ try {
   for (const [width, reducedMotion] of [[1280, 'no-preference'], [390, 'reduce']]) {
     const page = await browser.newPage({ viewport: { width, height: 844 }, reducedMotion })
     page.setDefaultTimeout(5000)
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem('stale-session-fixture')) return
+      sessionStorage.setItem('stale-session-fixture', '1')
+      localStorage.setItem('mirror_token', 'stale-login-token')
+    })
     const errors = []
     page.on('pageerror', error => errors.push(error.message))
     let attempts = 0
     let expireSession = false
+    const loginHeaders = []
 
     await page.route(url => url.pathname.startsWith('/api/'), async route => {
       const path = new URL(route.request().url()).pathname
       if (path === '/api/auth/login') {
+        loginHeaders.push(route.request().headers().authorization)
         attempts += 1
         if (attempts <= 2) {
           return route.fulfill({ status: attempts === 1 ? 401 : 200, json: { code: 4013, message: '密码错误' } })
@@ -78,6 +85,9 @@ try {
     await page.waitForURL('**/chat')
     await page.getByRole('textbox', { name: '对话内容' }).waitFor()
     assert.equal(attempts, 3)
+    assert.deepEqual(loginHeaders, [undefined, undefined, undefined])
+    const expiry = await page.evaluate(() => Number(localStorage.getItem('mirror_token_expires')))
+    assert.ok(expiry > Date.now() + 3_500_000 && expiry <= Date.now() + 3_600_000)
 
     expireSession = true
     await page.reload()

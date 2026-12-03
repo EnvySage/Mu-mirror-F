@@ -340,7 +340,10 @@ async function organizeSavedRecord() {
     close()
     toast.info('已交给 AI 整理，可以在列表查看进度')
   } catch (err) {
-    actionError.value = err.message || '准备整理候选失败'
+    if (generation === requestGeneration) {
+      actionError.value = '暂时无法提交整理。该记录仍在列表，请稍后重试。'
+      toast.show(actionError.value, 'error', 5500)
+    }
   } finally {
     if (generation === requestGeneration) confirming.value = false
   }

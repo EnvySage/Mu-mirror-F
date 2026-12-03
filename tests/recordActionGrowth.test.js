@@ -10,13 +10,17 @@ const compiled = compileScript(descriptor, { id: 'record-growth-regression' }).c
   .replace(/from (['"])vue\1/g, `from ${JSON.stringify(import.meta.resolve('vue'))}`)
   .replace(/from '@\/constants\/tags'/g, `from ${JSON.stringify(new URL('../src/constants/tags.js', import.meta.url).href)}`)
   .replace(/from '@\/utils\/recordIndexing'/g, `from ${JSON.stringify(new URL('../src/utils/recordIndexing.js', import.meta.url).href)}`)
+  .replace("from '@/utils/diaryText'", `from ${JSON.stringify(new URL('../src/utils/diaryText.js', import.meta.url).href)}`)
   .replace("import { useGrowthStore } from '@/stores/growth'", 'const useGrowthStore = () => globalThis.__recordGrowthTestStore')
+  .replace(/from '@\/utils\/recordWorkflow'/g, "from " + JSON.stringify(new URL('../src/utils/recordWorkflow.js', import.meta.url).href))
+  .replace("import { useToastStore } from '@/stores/toast'", 'const useToastStore = () => ({ warning() {} })')
+  .replace("import GrowthReviewFields from './GrowthReviewFields.vue'", 'const GrowthReviewFields = {}')
   .replace("import RecordTodoLinks from './RecordTodoLinks.vue'", 'const RecordTodoLinks = {}')
 const { default: Form } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`)
 
-function form({ mode = 'ONLY_SAVE', version = 0, suggestions = [] } = {}) {
+function form({ mode = 'ONLY_SAVE', version = 0, suggestions = [], configured = true } = {}) {
   const axes = ['knowledge', 'action', 'care', 'courage', 'expression'].map(id => ({ id, name: id }))
-  globalThis.__recordGrowthTestStore = reactive({ axesDefinition: { version: 5, axes }, config: {}, fetchAxes: async () => {} })
+  globalThis.__recordGrowthTestStore = reactive({ configured, axesDefinition: { version: 5, axes }, config: {}, fetchAxes: async () => {} })
   const events = []
   const proposal = { id: 'card-1', payload: { recordDraft: {
     mode, axesVersion: version, growthSuggestions: suggestions,
@@ -120,4 +124,14 @@ test('a new manually entered AI score binds the definitions used for that new sc
   state.updateGrowthSuggestion('knowledge', 'points', 2)
   assert.equal(state.draft.value.axesVersion, 5)
   assert.equal(state.growthDefinitionChanged.value, false)
+})
+
+
+test('an unset growth profile never submits suggestions from a previously prepared draft', () => {
+  const { state, events } = form({ mode: 'AI_ASSISTED', version: 5, configured: false,
+    suggestions: [{ dimensionId: 'knowledge', points: 4, reason: '不应入账' }] })
+  assert.equal(state.supportsGrowthReview.value, false)
+  state.submit()
+  assert.equal(events[0][1].recordDraft.axesVersion, 0)
+  assert.deepEqual(events[0][1].recordDraft.growthSuggestions, [])
 })

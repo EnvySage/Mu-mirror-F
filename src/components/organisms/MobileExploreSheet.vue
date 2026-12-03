@@ -17,6 +17,7 @@ const featured = [
 ]
 const destinations = [
   { page: 'ledger', label: '记账与愿望', icon: 'M5 3h14v18l-3-2-4 2-4-2-3 2zM8 8h8M8 12h8M8 16h5' },
+  { page: 'ledger', query: { compose: '1' }, label: '记一笔', icon: 'M5 3h14v18l-3-2-4 2-4-2-3 2zM8 11h8m-4-4v8' },
   { page: 'chat', label: '对话', icon: 'M20 15a2 2 0 0 1-2 2H8l-4 3V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2ZM8 9h8M8 13h5' },
   { page: 'vault', label: '记忆资产', icon: 'M3 4h18v5H3ZM5 9v11h14V9M9 13h6' },
   { action: 'summary', label: '每日总结', icon: 'M14 3H6v18h14V9ZM14 3v6h6M8 13h8M8 17h5' },
@@ -51,10 +52,11 @@ function trapTab(event) {
 function choose(item) {
   if (item.page) {
     if (!ui.confirmNavigationDrafts()) return
-    ui.approveNavigation(router.resolve({ name: item.page }).fullPath)
+    const target = { name: item.page, query: item.query }
+    ui.approveNavigation(router.resolve(target).fullPath)
     ui.switchPage(item.page, true)
     close()
-    router.push({ name: item.page })
+    router.push(target)
   } else {
     // Close the native top-layer dialog before handing focus to the summary overlay.
     tween?.kill(); dialog.value?.close(); close()
@@ -81,8 +83,8 @@ onBeforeUnmount(() => { tween?.kill(); dialog.value?.close() })
             <span class="explore-feature-arrow" aria-hidden="true">↗</span>
           </button>
         </div>
-        <button v-for="item in destinations" :key="item.page || item.action" type="button" class="explore-destination"
-          :aria-current="route.name === item.page ? 'page' : undefined" @click="choose(item)">
+        <button v-for="item in destinations" :key="item.label" type="button" class="explore-destination"
+          :aria-current="!item.query && route.name === item.page ? 'page' : undefined" @click="choose(item)">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path :d="item.icon" /></svg>
           <span>{{ item.label }}</span>
           <small v-if="item.page === 'settings' && glossary.pendingCount" class="explore-count">{{ glossary.pendingCount }}</small>
