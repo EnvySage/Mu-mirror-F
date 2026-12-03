@@ -268,4 +268,9 @@ curl -sS https://xianshen-drive.duckdns.org/download/latest.json
 返回 200 且带 `access-control-allow-origin: *`。首次发布 1.0.9（versionCode 10）
 已于 2026-12-03 完成。
 
+2026-12-03 真机验证（MuMu 模拟器，Android 14）：安装 1.0.9 后启动不提示；
+把 `latest.json` 的 `versionCode` 临时改为 99 后启动弹出「发现新版本 1.0.9」；
+点「稍后」后回前台不再提示；点「下载更新」跳系统浏览器并弹出 APK 下载，
+大小 43.65 MiB。验证后清单已还原。
+
 
