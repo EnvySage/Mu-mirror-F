@@ -53,8 +53,9 @@ try {
     assert.ok(await filterSheet.evaluate(element => {
       const bounds = element.getBoundingClientRect()
       return bounds.left >= 0 && bounds.right <= innerWidth + 1 &&
-        bounds.top >= 0 && Math.abs(bounds.bottom - innerHeight) <= 1
-    }), 'Filter sheet fits the viewport and sits against the bottom edge')
+        bounds.top >= 0 && bounds.bottom <= innerHeight + 1 &&
+        bounds.height <= innerHeight * 0.48
+    }), 'Filter HUD popover fits the viewport compactly without blocking the screen')
     assert.deepEqual(await recordListPosition(), originalPosition, 'Opening filters leaves the record list in place')
     assert.equal(await tag.getByRole('button', { name: '全部标签', pressed: true }).count(), 1)
     if (process.env.RECORD_FILTER_SCREENSHOTS) {

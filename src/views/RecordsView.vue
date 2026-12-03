@@ -60,6 +60,51 @@ const selectedMood = ref('')
 const selectedType = ref('')
 const filtersOpen = ref(false)
 const filterDialog = ref(null)
+const filterToggleEl = ref(null)
+const filterPopoverStyle = ref({})
+const filterAnchoredAbove = ref(false)
+function updateFilterPopoverPosition() {
+  if (!isMobile.value || !filtersOpen.value || !filterToggleEl.value) return
+  const rect = filterToggleEl.value.getBoundingClientRect()
+  const vw = window.innerWidth
+  const vh = window.innerHeight
+  const rightOffset = Math.max(10, Math.round(vw - rect.right))
+  const width = Math.min(vw - rightOffset - 10, 392)
+  const panelRightEdge = vw - rightOffset
+  const triggerCenter = rect.left + rect.width / 2
+  const arrowOffset = Math.max(18, Math.min(width - 26, Math.round(panelRightEdge - triggerCenter)))
+  const spaceBelow = vh - rect.bottom - 14
+  const above = spaceBelow < 210 && rect.top > 220
+  filterAnchoredAbove.value = above
+  if (above) {
+    const bottomOffset = Math.max(12, Math.round(vh - rect.top + 8))
+    const maxHeight = Math.max(175, Math.round(rect.top - 20))
+    filterPopoverStyle.value = {
+      '--filter-top': 'auto',
+      '--filter-bottom': `${bottomOffset}px`,
+      '--filter-right': `${rightOffset}px`,
+      '--filter-width': `${width}px`,
+      '--filter-max-h': `${maxHeight}px`,
+      '--filter-arrow-right': `${arrowOffset}px`,
+    }
+    return
+  }
+  const top = Math.max(12, Math.min(Math.round(rect.bottom + 8), vh - 215))
+  const maxHeight = Math.max(180, Math.round(vh - top - 14))
+  filterPopoverStyle.value = {
+    '--filter-top': `${top}px`,
+    '--filter-bottom': 'auto',
+    '--filter-right': `${rightOffset}px`,
+    '--filter-width': `${width}px`,
+    '--filter-max-h': `${maxHeight}px`,
+    '--filter-arrow-right': `${arrowOffset}px`,
+  }
+}
+function openFilters() {
+  if (filtersOpen.value) { closeFilters(); return }
+  filtersOpen.value = true
+  updateFilterPopoverPosition()
+}
 function closeFilters() { filtersOpen.value = false }
 useDialogFocus(() => isMobile.value && filtersOpen.value, filterDialog, '#record-filter-title', closeFilters)
 watch(isMobile, mobile => { if (!mobile) closeFilters() })
@@ -257,6 +302,7 @@ onMounted(async () => {
   summariesStore.fetchList({ limit: 7 })
   statsStore.fetchStats()
   wideMql.addEventListener('change', onWideChange)
+  window.addEventListener('resize', updateFilterPopoverPosition)
   await request
   if (!recordsStore.error && localStorage.getItem('mirror.home-page') === 'records') reportAchievementActivity('home.opened', 'records')
 })
@@ -303,6 +349,7 @@ onBeforeUnmount(() => {
   clearTimeout(highlightTimer)
   stopListPolling()
   wideMql.removeEventListener('change', onWideChange)
+  window.removeEventListener('resize', updateFilterPopoverPosition)
 })
 
 function openRecord(id, event) {
@@ -422,8 +469,8 @@ function onRetryRecord(record) {
             {{ filter.label }}<span v-if="filter.key === 'reviewing' && pendingCount">{{ pendingCount }}</span>
           </button>
         </div>
-        <button v-if="isMobile" type="button" class="record-filter-toggle"
-          :aria-expanded="filtersOpen" aria-controls="record-filter-dialog" aria-haspopup="dialog" @click="filtersOpen = true">
+        <button v-if="isMobile" ref="filterToggleEl" type="button" class="record-filter-toggle"
+          :aria-expanded="filtersOpen" aria-controls="record-filter-dialog" aria-haspopup="dialog" @click="openFilters">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
             <path d="M2 5h4m3 0h5M6 3v4m-4 4h8m3 0h1m-4-2v4" />
           </svg>
@@ -520,15 +567,26 @@ function onRetryRecord(record) {
     <!-- 侧栏抽屉（Teleport to body：脱离页面滚动容器；点遮罩/关闭收起） -->
     <Teleport to="body">
       <div v-if="isMobile && filtersOpen" class="record-filter-backdrop" @click.self="closeFilters">
-        <section id="record-filter-dialog" ref="filterDialog" class="record-filter-sheet" role="dialog"
-          aria-modal="true" aria-labelledby="record-filter-title">
+        <section id="record-filter-dialog" ref="filterDialog" class="record-filter-sheet"
+          :class="{ 'is-above': filterAnchoredAbove }" :style="filterPopoverStyle"
+          role="dialog" aria-modal="true" aria-labelledby="record-filter-title">
           <header class="record-filter-sheet-head">
-            <h2 id="record-filter-title" tabindex="-1">筛选记录</h2>
+            <div class="record-filter-head-title">
+              <h2 id="record-filter-title" tabindex="-1">筛选记录</h2>
+              <span v-if="filterCount" class="record-filter-active-badge">{{ filterCount }} 项</span>
+            </div>
+            <div class="record-filter-head-actions">
+              <button type="button" class="record-filter-reset" :disabled="!filterCount" @click="clearRecordFilters">重置</button>
+              <button type="button" class="record-filter-done" @click="closeFilters">完成</button>
+            </div>
           </header>
           <div class="record-filter-sheet-body">
             <section v-for="field in filterFields" :key="field.label" class="record-filter-group"
-              role="group" :aria-label="field.label">
-              <h3>{{ field.label }}</h3>
+              :class="{ 'is-inline-group': field.options.length <= 1 }" role="group" :aria-label="field.label">
+              <div class="record-filter-group-bar">
+                <h3>{{ field.label }}</h3>
+                <span v-if="field.options.length > 4" class="record-filter-swipe-hint" aria-hidden="true">左右滑动</span>
+              </div>
               <div class="record-filter-options">
                 <button v-for="option in field.options" :key="option.value" type="button"
                   :aria-pressed="field.model.value === option.value" @click="field.model.value = option.value">
@@ -537,10 +595,6 @@ function onRetryRecord(record) {
               </div>
             </section>
           </div>
-          <footer class="record-filter-sheet-actions">
-            <button type="button" :disabled="!filterCount" @click="clearRecordFilters">重置</button>
-            <button type="button" class="record-filter-done" @click="closeFilters">完成</button>
-          </footer>
         </section>
       </div>
       <Transition :css="false" v-bind="drawerMotion.backdropHooks">
