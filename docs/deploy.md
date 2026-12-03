@@ -214,9 +214,58 @@ curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:10000/
 APK 与版本清单托管在 AWS Lightsail 的云盘目录，由 Caddy 公开为
 `https://xianshen-drive.duckdns.org/download/`。
 
-版本号唯一来源是 `android/app/build.gradle` 的 `versionCode` / `versionName`。
-Vite 构建时通过 `build/appVersion.js` 把两者注入为 `__APP_VERSION_CODE__` /
-`__APP_VERSION_NAME__`，应用用它们与 `latest.json` 比较。
+### 版本与签名
 
-发布细节（签名、脚本、服务器路径、回滚）见下一节，实施后补全。
+- 版本号唯一来源是 `android/app/build.gradle` 的 `versionCode` / `versionName`。
+- Vite 构建时通过 `build/appVersion.js` 注入 `__APP_VERSION_CODE__` /
+  `__APP_VERSION_NAME__`，应用用它们与远端 `latest.json` 比较。
+- release 签名配置读取 `android/keystore.properties`（不入库），keystore 在
+  `E:/project/mirror/secrets/mirror-release.jks`（不入库）。
+- **keystore 与密码必须异地备份**；丢失后已安装用户无法升级，只能卸载重装。
+- 从 1.0.8 的 debug APK 升级到 1.0.9 的 release APK 签名不同，必须先卸载旧版。
+
+### 发布
+
+```bash
+# 1. 修改 android/app/build.gradle 的 versionCode 和 versionName
+# 2. 发布并上传（参数是更新说明，可传多条）
+node scripts/release-android.mjs "日记回顾工作区" "移动端筛选改版"
+```
+
+脚本依次执行：`npm run build:android` → `gradle assembleRelease` → 生成
+`mirror-<versionName>-<6位hex>.apk` → scp 到 `/tmp` → `sudo install` 到服务器 →
+原子替换 `latest.json` → 只保留最近 3 个 APK。
+
+API 地址来自本机 `.env.android.local` 的 `VITE_API_BASE_URL`（不入库）。
+
+### 服务器
+
+- 目录：`/srv/filebrowser/files/mirror-apk/`，属主 `filebrowser:filebrowser`，
+  FileBrowser 界面可管理。
+- Caddy：`/etc/caddy/conf.d/duckdns.caddy` 中
+  `xianshen-drive.duckdns.org` 站点内的 `handle_path /download/*`；
+  caddy 用户已加入 `filebrowser` 组。
+- 清单：`/download/latest.json`，`Cache-Control: no-store`；
+  APK 为长缓存，文件名每次发布变化。
+- 修改 Caddy 后：
+
+```bash
+sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+sudo systemctl reload caddy
+```
+
+### 回滚
+
+把旧 APK 放回目录，并把 `latest.json` 的 `versionCode` / `versionName` / `url`
+改回旧版本即可。客户端只认 `versionCode` 更大才提示。
+
+### 验证
+
+```bash
+curl -sS https://xianshen-drive.duckdns.org/download/latest.json
+```
+
+返回 200 且带 `access-control-allow-origin: *`。首次发布 1.0.9（versionCode 10）
+已于 2026-12-03 完成。
+
 
