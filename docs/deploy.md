@@ -206,3 +206,17 @@ curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:10000/
 目标目录、发布后动作（nginx reload 或 systemd restart）。
 
 改造时前端这部分逻辑不用动，只需要把现有两个脚本包一层即可。
+
+---
+
+## 八、Android APK 发布（Lightsail）
+
+APK 与版本清单托管在 AWS Lightsail 的云盘目录，由 Caddy 公开为
+`https://xianshen-drive.duckdns.org/download/`。
+
+版本号唯一来源是 `android/app/build.gradle` 的 `versionCode` / `versionName`。
+Vite 构建时通过 `build/appVersion.js` 把两者注入为 `__APP_VERSION_CODE__` /
+`__APP_VERSION_NAME__`，应用用它们与 `latest.json` 比较。
+
+发布细节（签名、脚本、服务器路径、回滚）见下一节，实施后补全。
+
