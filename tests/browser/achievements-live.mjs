@@ -122,8 +122,9 @@ try {
       // New showcase awards must not interrupt the reading flow.
       await api('/achievements/acknowledge', auth, 'POST', { notifications: (await api('/achievements/pending', auth)).map(({code,kind}) => ({code,kind})) })
       await page.goto(`${base}/records`)
-      const filterSheet = page.getByRole('dialog', { name: '筛选记录', exact: true })
-      if (width === 390) await page.getByRole('button', { name: '筛选', exact: true }).click()
+      const filterSheet = page.getByRole('region', { name: '筛选记录', exact: true })
+      const filterToggle = page.locator('.record-filter-toggle')
+      if (width === 390) await filterToggle.click()
       async function chooseFilter(name, value, label) {
         if (width === 1440) {
           await page.getByRole('combobox', { name: `按${name}筛选`, exact: true }).selectOption(value)
@@ -139,7 +140,7 @@ try {
       await chooseFilter('情绪', '', '全部情绪')
       await chooseFilter('内容类型', '', '全部类型')
       if (width === 390) {
-        await filterSheet.getByRole('button', { name: '完成', exact: true }).click()
+        await filterToggle.click()
         await filterSheet.waitFor({ state: 'hidden' })
       }
       await page.locator('.records-page').getByRole('button', { name: '每日总结', exact: true }).click()

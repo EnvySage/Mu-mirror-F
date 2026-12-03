@@ -120,8 +120,9 @@ async function verify(browser, origin, scenario) {
     assert.equal(await savedRow.count(), 0, 'the server has not published the new record to this list yet')
     const contentType = page.getByRole('combobox', { name: '按内容类型筛选' })
     if (filter) {
-      const filterSheet = page.getByRole('dialog', { name: '筛选记录', exact: true })
-      if (width < 900) await page.getByRole('button', { name: '筛选', exact: true }).click()
+      const filterSheet = page.getByRole('region', { name: '筛选记录', exact: true })
+      const filterToggle = page.locator('.record-filter-toggle')
+      if (width < 900) await filterToggle.click()
       await Promise.all([
         page.waitForResponse(response => {
           const { pathname, searchParams } = new URL(response.url())
@@ -132,7 +133,7 @@ async function verify(browser, origin, scenario) {
           : contentType.selectOption('learning'),
       ])
       if (width < 900) {
-        await filterSheet.getByRole('button', { name: '完成', exact: true }).click()
+        await filterToggle.click()
         await filterSheet.waitFor({ state: 'hidden' })
       }
     } else if (trigger === 'review') {

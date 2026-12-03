@@ -34,11 +34,9 @@ try {
       await drawer.waitFor({ state: 'hidden' })
     }
     const filters = page.getByRole('button', { name: '筛选', exact: true })
-    const filterSheet = page.getByRole('dialog', { name: '筛选记录', exact: true })
-    const tag = filterSheet.getByRole('group', { name: '自由标签', exact: true })
+    const filterSheet = page.getByRole('region', { name: '筛选记录', exact: true })
     const mood = filterSheet.getByRole('group', { name: '情绪', exact: true })
     const type = filterSheet.getByRole('group', { name: '内容类型', exact: true })
-    const finish = filterSheet.getByRole('button', { name: '完成', exact: true })
     const recordList = page.locator('.records-main')
     const recordListPosition = () => recordList.evaluate(element => {
       const { top, left, width } = element.getBoundingClientRect()
@@ -49,15 +47,15 @@ try {
     const originalPosition = await recordListPosition()
     assert.equal(await filterSheet.isVisible(), false)
     await filters.click()
-    await finish.scrollIntoViewIfNeeded()
+    await filterSheet.waitFor()
     assert.ok(await filterSheet.evaluate(element => {
       const bounds = element.getBoundingClientRect()
       return bounds.left >= 0 && bounds.right <= innerWidth + 1 &&
-        bounds.top >= 0 && bounds.bottom <= innerHeight + 1 &&
-        bounds.height <= innerHeight * 0.48
-    }), 'Filter HUD popover fits the viewport compactly without blocking the screen')
-    assert.deepEqual(await recordListPosition(), originalPosition, 'Opening filters leaves the record list in place')
-    assert.equal(await tag.getByRole('button', { name: '全部标签', pressed: true }).count(), 1)
+        bounds.top >= 0 && bounds.height <= 140
+    }), 'Inline filter shelf expands compactly within the viewport')
+    assert.ok((await recordListPosition())[0] > originalPosition[0], 'Inline filter shelf pushes cards down cleanly without overlapping them')
+    assert.equal(await mood.getByRole('button', { name: '全部情绪', pressed: true }).count(), 1)
+    assert.equal(await type.getByRole('button', { name: '全部类型', pressed: true }).count(), 1)
     if (process.env.RECORD_FILTER_SCREENSHOTS) {
       await mkdir(process.env.RECORD_FILTER_SCREENSHOTS, { recursive: true })
       await page.screenshot({ path: join(process.env.RECORD_FILTER_SCREENSHOTS, `filter-sheet-${width}.png`), animations: 'disabled' })
@@ -66,27 +64,19 @@ try {
     await type.getByRole('button', { name: '工作', exact: true }).click()
     assert.equal(await mood.getByRole('button', { name: '开心', pressed: true }).count(), 1)
     assert.equal(await type.getByRole('button', { name: '工作', pressed: true }).count(), 1)
-    assert.deepEqual(await recordListPosition(), originalPosition, 'Selecting filters does not displace the list on this fixture')
-    await finish.click()
-    await filterSheet.waitFor({ state: 'hidden' })
     const active = page.getByRole('button', { name: /筛选.*2/ })
-    assert.ok(await active.evaluate(element => element === document.activeElement), 'Closing filters returns focus to the trigger')
-    assert.deepEqual(await recordListPosition(), originalPosition, 'Closing filters leaves the record list in place')
     await active.click()
+    await filterSheet.waitFor({ state: 'hidden' })
+    assert.deepEqual(await recordListPosition(), originalPosition, 'Closing inline filters restores the original list position')
+    await active.click()
+    await filterSheet.waitFor()
     assert.equal(await mood.getByRole('button', { name: '开心', pressed: true }).count(), 1)
-    await filterSheet.getByRole('button', { name: '重置', exact: true }).click()
+    await filterSheet.getByRole('button', { name: '清空筛选', exact: true }).click()
     assert.equal(await mood.getByRole('button', { name: '全部情绪', pressed: true }).count(), 1)
     assert.equal(await type.getByRole('button', { name: '全部类型', pressed: true }).count(), 1)
     await page.keyboard.press('Escape')
     await filterSheet.waitFor({ state: 'hidden' })
-    assert.ok(await filters.evaluate(element => element === document.activeElement), 'Escape restores focus after a reset')
-    if (width === 390) {
-      await filters.click()
-      await filterSheet.waitFor()
-      await page.mouse.click(2, 2)
-      await filterSheet.waitFor({ state: 'hidden' })
-      assert.deepEqual(await recordListPosition(), originalPosition, 'Backdrop dismissal leaves the record list in place')
-    }
+    assert.ok(await filters.evaluate(element => element === document.activeElement), 'Escape restores focus after clearing filters')
     assert.equal(await nav.getByRole('button').count(), 5, 'the navigation bar stays at five controls')
     assert.deepEqual(await nav.locator('.nav-label').allTextContents(), ['记录', '日历', '镜子', '探索'])
     await explore.click()
