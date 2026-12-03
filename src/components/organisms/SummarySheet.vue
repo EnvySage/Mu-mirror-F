@@ -50,7 +50,7 @@ usePaperEntrance(bodyEl, () => summaries.list.map(item => item.summary_date).joi
 const dialogEl = ref(null)
 const focusOpen = ref(false)
 const dialogFocus = useDialogFocus(() => focusOpen.value, dialogEl, '.sheet-close', () => emit('close'))
-const overlay = useOverlayMotion(() => ({ xPercent: -50, yPercent: window.matchMedia('(min-width: 900px)').matches ? -50 : 0, distance: 36 }))
+const overlay = useOverlayMotion(() => ({ xPercent: 0, yPercent: window.matchMedia('(min-width: 900px)').matches ? -50 : 0, distance: 36 }))
 let pendingHandoff = null
 let cancelFocusHandoff = null
 onBeforeUnmount(() => cancelFocusHandoff?.())
@@ -187,6 +187,8 @@ const monthGroups = computed(() => {
   return groups
 })
 
+const isCompactSheet = computed(() => summaries.loading || !!summaries.error || !monthGroups.value.length)
+
 /** 生成时间 HH:mm（created_at "yyyy-MM-dd HH:mm:ss"） */
 function genTime(dateStr) {
   return dateStr ? dateStr.slice(11, 16) : ''
@@ -200,7 +202,7 @@ function genTime(dateStr) {
       <div v-if="show" class="modal-overlay" @click="emit('close')" />
     </Transition>
     <Transition :css="false" v-bind="overlay.panelHooks" @after-enter="dialogFocus.focusInitial" @after-leave="afterSheetLeave">
-      <section v-if="show" ref="dialogEl" class="sheet" role="dialog" aria-modal="true" aria-labelledby="summary-title" tabindex="-1">
+      <section v-if="show" ref="dialogEl" class="sheet" :class="{ 'sheet--compact': isCompactSheet }" role="dialog" aria-modal="true" aria-labelledby="summary-title" tabindex="-1">
         <header class="sheet-header">
           <div><span class="summary-edition">DAILY REFLECTION</span><h2 id="summary-title">每日总结</h2></div>
           <button class="sheet-close" @click="emit('close')">关闭 <span aria-hidden="true">×</span></button>
@@ -305,7 +307,20 @@ function genTime(dateStr) {
           </template>
 
           <div v-if="!summaries.loading && !summaries.error && !monthGroups.length" class="summary-empty summary-state">
-            <span class="state-mark" aria-hidden="true">↗</span><h3>你的日常，还在写下第一页。</h3><p>先留下今天的记录，Mirror 会在次日凌晨整理成总结。</p><button class="state-action" @click="startWriting">写下今天 <span aria-hidden="true">↗</span></button>
+            <div class="summary-waiting-card">
+              <div class="summary-waiting-meta">
+                <span class="summary-waiting-issue">ISSUE #00</span>
+                <span class="summary-waiting-badge">次日 01:00 自动整理</span>
+              </div>
+              <h3>你的日常，还在写下第一页。</h3>
+              <p>先留下今天的记录，Mirror 会在次日凌晨整理成总结。</p>
+              <ul class="summary-waiting-preview" aria-label="每日总结将为你整理的内容">
+                <li><span>01</span>今日瞬间提炼</li>
+                <li><span>02</span>原文出处溯源</li>
+                <li><span>03</span>当天自律小结</li>
+              </ul>
+              <button class="state-action" @click="startWriting">写下今天 <span aria-hidden="true">↗</span></button>
+            </div>
           </div>
         </div>
       </section>

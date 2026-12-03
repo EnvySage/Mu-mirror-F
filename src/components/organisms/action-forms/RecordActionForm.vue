@@ -84,6 +84,11 @@ const growthDefinitionChanged = computed(() => {
   return candidateVersion < 0 || currentVersion < 0 || candidateVersion !== currentVersion
 })
 
+function hasDetailValue(key) {
+  if (!segment.value) return false
+  if (key === 'moods') return Array.isArray(segment.value.moods) && segment.value.moods.length > 0
+  return Boolean(String(segment.value[key] || '').trim())
+}
 function clone(value) { return JSON.parse(JSON.stringify(value ?? {})) }
 // 只在换卡或准备状态变化时重建本地草稿：准备轮询会用同一张卡的新对象刷新 proposal，
 // 若按对象深度监听，会把用户刚勾选的记忆开关/改过的字段重置回服务端值。
@@ -290,10 +295,14 @@ defineExpose({ submit })
             <p v-else>已手动编辑这个片段。</p>
           </div>
         </details>
-        <label v-if="isAssisted" class="record-todo-consent record-recall-consent">
+        <label v-if="isAssisted" class="record-todo-consent record-recall-consent" :class="{ 'is-approved': segment.memoryEnabled === true }">
           <input type="checkbox" :checked="segment.memoryEnabled === true" :disabled="running"
             @change="updateSegment(index, 'memoryEnabled', $event.target.checked)">
-          <span><b>允许 AI 回看这段</b><small v-if="segment.memoryEnabled !== true">未授权 · 不可供 AI 查询</small></span>
+          <span>
+            <b>允许 AI 回看这段</b>
+            <small v-if="segment.memoryEnabled === true" class="record-recall-ok">已授权 · 日后对话可按需调取</small>
+            <small v-else>未授权 · 不可供 AI 查询</small>
+          </span>
         </label>
         <details :key="segment.draftId || index" class="record-extra record-segment-settings">
           <summary class="disclosure-chevron">分类、标签与联想检索</summary>
@@ -336,9 +345,9 @@ defineExpose({ submit })
         <label v-if="segment.contentType === 'todo' && draft.mode === 'AI_ASSISTED'" class="record-todo-consent"><input type="checkbox" :checked="!!segment.todoEnabled" :disabled="running" @change="updateSegment(index, 'todoEnabled', $event.target.checked)"><span><b>保存后加入侧栏待办</b><small>取消勾选则只保留记录，不登记为待办。</small></span></label>
         <div v-if="expanded" class="record-details">
           <div class="record-detail-tools" role="group" aria-label="片段细节">
-            <button v-for="item in detailFields" :key="item.key" type="button" :aria-expanded="activeDetail === item.key"
+            <button v-for="item in detailFields" :key="item.key" type="button" :class="{ 'is-filled': hasDetailValue(item.key) }" :aria-expanded="activeDetail === item.key"
               :aria-controls="`${fieldId}-detail-editor`" @click="activeDetail = activeDetail === item.key ? '' : item.key">
-              <span class="record-detail-mark" aria-hidden="true">{{ item.mark }}</span>{{ item.label }}<small v-if="item.key === 'moods' && segment.moods?.length">{{ segment.moods.length }}</small>
+              <span class="record-detail-mark" aria-hidden="true">{{ item.mark }}</span>{{ item.label }}<small v-if="item.key === 'moods' && segment.moods?.length">{{ segment.moods.length }}</small><i v-else-if="hasDetailValue(item.key)" class="record-detail-dot" aria-hidden="true" />
             </button>
           </div>
           <div v-show="activeDetail" :id="`${fieldId}-detail-editor`" class="record-detail-editor">

@@ -81,8 +81,6 @@ function mobileHistoryDate(node) {
   <span class="period-caption">近 30 天</span>
   <button class="p3-button" :disabled="mirrorBusy || mirror.loading" @click="onGenerate">{{ preparingGeneration || mirror.generating ? '正在显影…' : '生成新快照' }}<span aria-hidden="true">↗</span></button>
   </PageMasthead>
-  <TarotEntry v-if="!ui.isMobile" />
-  <LedgerMirrorDigest v-if="!ui.isMobile" />
   <MirrorStage
   ref="mirrorStage" :profile="mirror.profile" :nodes="timeline" :current-id="mirror.currentSnapshotId"
   :busy="mirrorBusy || mirror.loading"
@@ -112,7 +110,13 @@ function mobileHistoryDate(node) {
   <div><span>经常关注</span><strong>{{ statsUnavailable ? '暂不可用' : statsStore.keyword_top[0]?.keyword || '从下一条记录开始' }}</strong></div>
   <div><span>仍在推进</span><strong>{{ statsUnavailable ? '—' : openTodoCount }} <small>件待办</small></strong></div>
   </div>
-  <DisciplineSummary v-if="!ui.isMobile" />
+  <div v-if="!ui.isMobile" class="mirror-companion-grid">
+    <div class="mirror-companion-left">
+      <TarotEntry />
+      <DisciplineSummary />
+    </div>
+    <LedgerMirrorDigest />
+  </div>
   <div v-if="!ui.isMobile && statsStore.error" class="stats-error" role="alert"><span>近期统计暂时无法加载</span><button class="p3-link" @click="statsStore.fetchStats(30, true)">重试</button></div>
   <div v-if="mirror.error && !mirror.profile" class="mirror-error" role="alert"><p>{{ mirror.error }}</p><button class="p3-button secondary" @click="reloadMirror">重新加载快照</button></div>
 
@@ -128,24 +132,35 @@ function mobileHistoryDate(node) {
   <div class="processing-desc">检查是否有可查阅的历史快照</div>
   </div>
 
-  <div v-else-if="!ui.isMobile && mirror.isEmpty && mirror.error" class="empty-state" style="padding:70px 20px">
+  <div v-else-if="!ui.isMobile && mirror.isEmpty && mirror.error" class="empty-state mirror-empty-card">
+  <div class="mirror-empty-copy">
+  <div class="empty-icon">
+  <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l2.5 2.5"/></svg>
+  </div>
+  <div>
   <div class="empty-title">暂时无法打开镜子归档</div>
   <div class="empty-desc">{{ mirror.error }}</div>
-  <button class="mirror-generate" style="max-width:260px;margin:20px auto 0" @click="mirror.fetchSnapshots">
-  重试读取归档
+  </div>
+  </div>
+  <button class="p3-button" @click="mirror.fetchSnapshots">
+  重试读取归档 <span aria-hidden="true">↗</span>
   </button>
   </div>
 
 
-  <div v-else-if="!ui.isMobile && mirror.isEmpty" class="empty-state" style="padding:70px 20px">
+  <div v-else-if="!ui.isMobile && mirror.isEmpty" class="empty-state mirror-empty-card">
+  <div class="mirror-empty-copy">
   <div class="empty-icon">
   <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l2.5 2.5"/></svg>
   </div>
+  <div>
+  <span class="mirror-empty-kicker">FIRST SNAPSHOT</span>
   <div class="empty-title">还没有画像快照</div>
   <div class="empty-desc">写满几条记录后，让 AI 为你生成第一份画像</div>
-  <button class="mirror-generate" style="max-width:260px;margin:20px auto 0" @click="onGenerate">
-  <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"><path d="M12 5v14M5 12h14"/></svg>
-  生成画像快照
+  </div>
+  </div>
+  <button class="p3-button" @click="onGenerate">
+  生成画像快照 <span aria-hidden="true">↗</span>
   </button>
   </div>
 
