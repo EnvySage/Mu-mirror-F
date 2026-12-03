@@ -12,6 +12,7 @@ import SelectMenu from '@/components/atoms/SelectMenu.vue'
 import { usePresentationMode } from '@/composables/usePresentationMode'
 import { prefersReducedMotion } from '@/motion/core'
 import { usePaperEntrance } from '@/motion/usePaperEntrance'
+import { uiSfxEnabled, setUiSfxEnabled } from '@/utils/uiSfx'
 
 export function useSettingsView() {
 const router = useRouter()
@@ -132,5 +133,5 @@ function handleLogout() {
   }
 }
 
-return { reportAchievementActivity, vReadEnd, PageMasthead, ref, SettingsItem, SelectMenu, router, settingsStore, auth, presentation, homePage, scrollArea, activeSection, sections, trackSection, jumpSection, setHomePage, halfLifeDraft, halfLifeEditing, halfLifeValue, effectiveHalfLife, lookbackSelectOptions, lookbackSaving, lookbackValue, onLookbackChange, setDefaultRecordMode, saveHalfLife, halfLifePreview, exportingKind, handleExport, handleLogout }
+return { reportAchievementActivity, vReadEnd, PageMasthead, ref, SettingsItem, SelectMenu, router, settingsStore, auth, presentation, uiSfxEnabled, setUiSfxEnabled, homePage, scrollArea, activeSection, sections, trackSection, jumpSection, setHomePage, halfLifeDraft, halfLifeEditing, halfLifeValue, effectiveHalfLife, lookbackSelectOptions, lookbackSaving, lookbackValue, onLookbackChange, setDefaultRecordMode, saveHalfLife, halfLifePreview, exportingKind, handleExport, handleLogout }
 }

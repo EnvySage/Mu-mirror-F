@@ -3,7 +3,7 @@ import { useSettingsView } from '@/composables/useSettingsView'
 import MusicLibrarySettings from '@/components/organisms/MusicLibrarySettings.vue'
 import GlossaryLibrary from '@/components/organisms/GlossaryLibrary.vue'
 import ChatMemoryPanel from '@/components/organisms/ChatMemoryPanel.vue'
-const { reportAchievementActivity, vReadEnd, PageMasthead, ref, SettingsItem, SelectMenu, router, settingsStore, auth, presentation, homePage, scrollArea, activeSection, sections, trackSection, jumpSection, setHomePage, halfLifeDraft, halfLifeEditing, halfLifeValue, effectiveHalfLife, lookbackSelectOptions, lookbackSaving, lookbackValue, onLookbackChange, setDefaultRecordMode, saveHalfLife, halfLifePreview, exportingKind, handleExport, handleLogout } = useSettingsView()
+const { reportAchievementActivity, vReadEnd, PageMasthead, ref, SettingsItem, SelectMenu, router, settingsStore, auth, presentation, uiSfxEnabled, setUiSfxEnabled, homePage, scrollArea, activeSection, sections, trackSection, jumpSection, setHomePage, halfLifeDraft, halfLifeEditing, halfLifeValue, effectiveHalfLife, lookbackSelectOptions, lookbackSaving, lookbackValue, onLookbackChange, setDefaultRecordMode, saveHalfLife, halfLifePreview, exportingKind, handleExport, handleLogout } = useSettingsView()
 const showPersonalChatMemory = ref(false)
 </script>
 
@@ -23,6 +23,7 @@ const showPersonalChatMemory = ref(false)
         <div class="settings-group-title">页面呈现</div>
         <div class="settings-card card presentation-settings">
           <div class="presentation-setting"><div><strong>当前布局</strong><small>切换不会中断正在进行的对话</small></div><div class="presentation-buttons"><button :aria-pressed="presentation.override.value === 'auto'" @click="presentation.requestMode('auto')">自动</button><button :aria-pressed="presentation.mode.value === 'mobile' && presentation.override.value !== 'auto'" @click="presentation.requestMode('mobile')">手机</button><button :aria-pressed="presentation.mode.value === 'desktop' && presentation.override.value !== 'auto'" @click="presentation.requestMode('desktop')">桌面</button></div></div>
+          <div class="presentation-setting"><div><strong>界面音效</strong><small>为菜单切换、卡片翻页和确认操作添加轻量玻璃触感反馈</small></div><div class="presentation-buttons"><button type="button" :aria-pressed="uiSfxEnabled" @click="setUiSfxEnabled(true)">开启</button><button type="button" :aria-pressed="!uiSfxEnabled" @click="setUiSfxEnabled(false)">静音</button></div></div>
           <label class="presentation-setting"><span><strong>默认首页</strong><small>自动进入记录；也可以固定进入对话</small></span><select aria-label="默认首页" :value="homePage" @change="setHomePage($event.target.value)"><option value="auto">自动</option><option value="chat">对话</option><option value="records">记录</option></select></label>
         </div>
       </div>

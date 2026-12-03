@@ -77,8 +77,8 @@ async function load(event) {
     <p v-if="loading" role="status">正在查询</p>
     <template v-else-if="tried">
       <p v-if="!diagnostics && !run" role="alert">这一轮的诊断暂时无法读取。</p>
-      <dl>
-        <dt>运行编号</dt><dd>{{ runId }}</dd>
+      <dl class="diag-grid">
+        <dt>运行编号</dt><dd class="diag-uuid" :title="runId">{{ runId }}</dd>
         <template v-if="runStatus">
           <dt>运行状态</dt><dd>{{ runStatusLabels.get(runStatus) || runStatus }}</dd>
         </template>
@@ -110,9 +110,13 @@ async function load(event) {
 </template>
 
 <style scoped>
-.chat-diary-diagnostics { margin-top: .5rem; overflow-wrap: anywhere; font-size: .83rem; }
-summary { cursor: pointer; }
-dl { margin: .5rem 0; }
-dt { font-weight: 600; }
-dd { margin: 0 0 .4rem; }
+.chat-diary-diagnostics { margin-top: .55rem; padding-top: .45rem; border-top: 1px dashed #6c8aaf44; overflow-wrap: anywhere; font-size: .78rem; color: #365173; }
+summary { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; background: #e3edf9; border: 1px solid #96b3d8; color: #1d4375; font-size: 11px; font-weight: 700; cursor: pointer; list-style: none; }
+summary::before { content: '▸'; font-size: 10px; color: #124bd8; transition: transform .15s; }
+.chat-diary-diagnostics[open] summary::before { transform: rotate(90deg); }
+summary::-webkit-details-marker { display: none; }
+.diag-grid { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 12px; margin: .5rem 0 0; padding: 8px 10px; background: #ebf3fc; border-left: 3px solid #124bd8; }
+dt { font-weight: 700; color: #24416d; white-space: nowrap; }
+dd { margin: 0; color: #3a567b; }
+.diag-uuid { font-family: var(--font-mono); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>

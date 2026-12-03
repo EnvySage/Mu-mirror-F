@@ -2,11 +2,12 @@
 import { computed } from 'vue'
 import { useActionsStore } from '@/stores/actions'
 import { recordDraftOf, recordWorkflowState } from '@/utils/recordWorkflow'
-const props = defineProps({ proposal: { type: Object, required: true }, compact: Boolean, mobileRow: Boolean, rowTime: String })
+const props = defineProps({ proposal: { type: Object, required: true }, compact: Boolean, mobileRow: Boolean, rowTime: String, queueNumber: { type: Number, default: null } })
 defineEmits(['open'])
 const actions = useActionsStore()
 const draft = computed(() => recordDraftOf(props.proposal))
 const state = computed(() => recordWorkflowState(props.proposal, actions.submittingRecords[props.proposal.id], actions.recordErrors[props.proposal.id]))
+const displayNumber = computed(() => String(props.queueNumber ?? (state.value.step + 1)).padStart(2, '0'))
 const title = computed(() => draft.value.segments?.find(s => s.title?.trim())?.title || draft.value.rawContent?.slice(0, 48) || '这一次，值得留下')
 </script>
 <template>
@@ -20,8 +21,8 @@ const title = computed(() => draft.value.segments?.find(s => s.title?.trim())?.t
     <span class="mobile-row-arrow" aria-hidden="true" />
   </button>
   <button v-else type="button" :class="['record-flight', `flight-${state.key}`, { compact }]" :data-workflow-id="proposal.id" :data-phase="state.key" @click="$emit('open')">
-    <span class="flight-number" aria-hidden="true">{{ String(state.step + 1).padStart(2, '0') }}<i>✦</i></span>
-    <span class="flight-content"><span class="flight-status" role="status"><i :class="{ moving: state.moving }" />{{ state.label }}<small v-if="state.key === 'review' || state.key === 'preparing'">尚未保存</small></span><strong :key="title">{{ title }}</strong><span class="flight-hint">{{ state.hint }}</span><span class="flight-track" aria-hidden="true"><i v-for="n in 4" :key="n" :class="{ passed: n <= state.step, current: n === state.step + 1 }" /></span></span>
+    <span class="flight-number" aria-hidden="true">{{ displayNumber }}<i>✦</i></span>
+    <span class="flight-content"><span class="flight-status" role="status"><i :class="{ moving: state.moving }" />{{ state.label }}<small v-if="state.key === 'review' || state.key === 'preparing'">第 {{ state.step + 1 }}/4 步 · 尚未保存</small></span><strong :key="title">{{ title }}</strong><span class="flight-hint">{{ state.hint }}</span><span class="flight-track" aria-hidden="true"><i v-for="n in 4" :key="n" :class="{ passed: n <= state.step, current: n === state.step + 1 }" /></span></span>
     <span class="flight-open">{{ state.key === 'review' ? '打开，改成你的版本' : state.key === 'done' ? '查看已保存记录' : state.key === 'failed' ? '查看并处理' : '查看进度' }}<b aria-hidden="true">↗</b></span>
   </button>
 </template>

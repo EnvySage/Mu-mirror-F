@@ -168,7 +168,8 @@ onBeforeUnmount(() => { clearInterval(clock); requestSerial++; detailSerial++; d
     <div class="page-content">
       <header class="ledger-masthead">
         <div>
-          <div class="ledger-title-line"><h1>账本</h1><time :datetime="today">{{ today.slice(5).replace('-', '.') }}</time></div>
+          <span class="ledger-edition" aria-hidden="true">MIRROR / CASHFLOW</span>
+          <div class="ledger-title-line"><h1>账本</h1><span class="ledger-wordmark" aria-hidden="true">LEDGER</span><time :datetime="today">{{ today.slice(5).replace('-', '.') }}</time></div>
           <p>今天的每一笔，都有来处。</p>
         </div>
         <div class="ledger-masthead-actions">
@@ -209,7 +210,7 @@ onBeforeUnmount(() => { clearInterval(clock); requestSerial++; detailSerial++; d
       <section v-else class="ledger-history" aria-labelledby="ledger-entries">
         <div class="ledger-history-title"><h2 id="ledger-entries">账目流水</h2><span>{{ entries.length }} 组账目</span></div>
         <details class="ledger-filter-panel">
-        <summary><span>筛选与导出</span><time>{{ from.slice(5).replace('-', '.') }} — {{ to.slice(5).replace('-', '.') }}</time></summary>
+        <summary><span class="ledger-filter-trigger"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M5 10h10M8 15h4" /></svg>筛选与导出</span><time>{{ from.slice(5).replace('-', '.') }} — {{ to.slice(5).replace('-', '.') }}</time></summary>
         <form class="ledger-filter" @submit.prevent="load">
           <label>从<input v-model="from" type="date" :max="today" /></label>
           <label>至<input v-model="to" type="date" :max="today" /></label>

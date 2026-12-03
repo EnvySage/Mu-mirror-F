@@ -67,7 +67,7 @@ const filterCount = computed(() => [selectedTag, selectedMood, selectedType].fil
 const moodFilterOptions = Object.entries(moodMap).map(([value, label]) => ({ value, label }))
 const typeFilterOptions = computed(() => Object.entries(typeMap).map(([value, label]) => ({
   value,
-  label: isMobile.value && value === 'plan' ? '待办（旧记录）' : label,
+  label: value === 'plan' ? '待办（旧记录）' : label,
 })))
 function filterParams() {
   return { ...(selectedTag.value ? { tags: selectedTag.value } : {}), ...(selectedMood.value ? { mood: selectedMood.value } : {}), ...(selectedType.value ? { contentType: selectedType.value } : {}) }
@@ -168,11 +168,20 @@ function mobileDateLabel(key) {
   return `${year === disciplineToday.value.slice(0, 4) ? '' : `${year} 年 `}${Number(month)} 月 ${Number(day)} 日`
 }
 
+const pendingDraftCount = computed(() => workflowCards.value.filter(card => recordWorkflowState(card).key !== 'done').length)
+
 const countText = computed(() => {
   const n = recordsStore.totalCount
-  if (!n) return ''
+  const pending = pendingDraftCount.value
+  if (!n && !pending) return ''
   const todayCount = recordsStore.records.filter(r => dateKey(r.created_at) === dateKey(new Date().toISOString())).length
+  if (pending > 0) return `${n} 条已保存（今天 ${todayCount} 条） · ${pending} 条待整理/确认`
   return `${n} 条记录 · 今天 ${todayCount} 条`
+})
+
+const mastheadDescription = computed(() => {
+  if (filterDate.value) return formatFullDate(new Date(filterDate.value + 'T00:00:00'))
+  return '把此刻的念头，写进记忆的时间轴'
 })
 
 const subtitle = computed(() => {
@@ -372,7 +381,7 @@ function onRetryRecord(record) {
           </button>
         </div>
       </header>
-      <PageMasthead v-else title="日常记录" english="DAILY RECORDS" :description="subtitle">
+      <PageMasthead v-else title="日常记录" english="DAILY RECORDS" :description="mastheadDescription">
         <button type="button" class="p3-button secondary" aria-haspopup="dialog" @click="openSummarySheet">每日总结</button>
       </PageMasthead>
       <ActionCard v-if="deleteProposal" :proposal="deleteProposal" @updated="onDeleteActionUpdated" />
@@ -460,6 +469,7 @@ function onRetryRecord(record) {
                 <div class="records-day-flow">
                   <template v-for="(record, recordIndex) in group.items" :key="record.id">
                   <RecordWorkflowCard v-if="record._action" :proposal="record._action"
+                    :queue-number="group.items.slice(0, recordIndex + 1).filter(item => item._action).length"
                     :mobile-row="isMobile" :row-time="isMobile ? mobileRecordTime(record.created_at) : ''"
                     @open="ui.openRecordReview(record._action.id)" />
                   <RecordCard

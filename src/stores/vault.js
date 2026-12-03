@@ -93,6 +93,7 @@ export const useVaultStore = defineStore('vault', () => {
   /** 已用配额展示行（`已用 15.4MB / 500MB`） */
   const quotaLabel = computed(() => {
     const f = (n) => {
+      if (n <= 0) return '0KB'
       if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))}KB`
       return `${(n / 1024 / 1024).toFixed(n < 10 * 1024 * 1024 ? 1 : 0)}MB`
     }

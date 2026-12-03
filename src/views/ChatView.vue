@@ -51,7 +51,7 @@ const {
       <button type="button" class="chat-more-item" @click="openModels"><span>模型设置<small>选择模型与服务配置</small></span><b aria-hidden="true">↗</b></button>
       <button type="button" class="chat-more-item" role="switch" :aria-checked="receiptEnabled" @click="toggleReceipt"><span>识别支付截图<small>发现账单时询问是否生成记账卡</small></span><b>{{ receiptEnabled ? '已开启' : '已关闭' }}</b></button>
     </dialog></Teleport>
-    <div v-if="!isMobile" class="chat-masthead-wrap"><PageMasthead title="与我对话" english="DIALOGUE" description="循着记录，听见自己的回响"><button class="p3-button secondary new-chat-btn" @click="onNewSession">今日对话</button><button class="p3-button secondary history-btn" @click="showSessions = !showSessions">历史会话</button><button class="p3-button secondary" @click="showMemoryPanel = true">聊天记忆</button><button class="p3-button secondary" role="switch" :aria-checked="receiptEnabled" @click="toggleReceipt">{{ receiptEnabled ? '已开启账单识别' : '识别支付截图' }}</button></PageMasthead></div>
+    <div v-if="!isMobile" class="chat-masthead-wrap"><PageMasthead title="与我对话" english="DIALOGUE" description="循着记录，听见自己的回响"><button type="button" class="p3-button secondary new-chat-btn" @click="onNewSession">今日对话</button><button type="button" class="p3-button secondary history-btn" @click="showSessions = !showSessions">历史会话</button><button type="button" class="p3-button secondary memory-btn" @click="showMemoryPanel = true">聊天记忆</button><button type="button" class="p3-button secondary receipt-switch" role="switch" :aria-checked="receiptEnabled" aria-label="识别支付截图" @click="toggleReceipt"><i class="switch-dot" aria-hidden="true" /><span>识别支付截图</span><em class="switch-state" aria-hidden="true">{{ receiptEnabled ? 'ON' : 'OFF' }}</em></button></PageMasthead></div>
     <ChatMemoryPanel v-if="showMemoryPanel" @close="showMemoryPanel = false" />
 
     <!-- 会话列表抽屉，由对话页的「历史会话」打开。 -->
@@ -114,9 +114,9 @@ const {
               v-message-enter="{ id: msg.id, animate: chat.sending && !chat.historyLoading }"
               :class="['chat-msg', msg.role === 'user' ? 'chat-msg-user' : 'chat-msg-ai']"
             >
-              <span class="message-avatar" aria-hidden="true">{{ msg.role === 'user' ? 'YOU' : 'M' }}<i>✦</i></span>
+              <span class="message-avatar" aria-hidden="true">{{ msg.role === 'user' ? 'ME' : 'M' }}<i>✦</i></span>
               <div class="chat-msg-bubble">
-                <span class="message-sender">{{ msg.role === 'user' ? '我 / YOU' : 'MIRROR / 另一个我' }}</span>
+                <span class="message-sender">{{ msg.role === 'user' ? 'MYSELF / 我' : 'MIRROR / 另一个我' }}</span>
                 <ToolTrail v-if="msg.role === 'ai'" :tools="msg.toolsUsed" />
                 <span v-if="msg.typing" class="typing-dots"><i /><i /><i /></span>
                 <template v-else-if="!msg.typing">

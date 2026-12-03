@@ -31,6 +31,7 @@ import DesktopPet from '@/components/pet/DesktopPet.vue'
 import { useDesktopPetGate } from '@/composables/useDesktopPetGate'
 import MusicWidget from '@/components/molecules/MusicWidget.vue'
 import { musicPlayerKey, useMusicPlayer } from '@/composables/useMusicPlayer'
+import { installUiSfxDelegate, playUiSfx } from '@/utils/uiSfx'
 
 const router = useRouter()
 const route = useRoute()
@@ -60,20 +61,33 @@ function updateChatViewport() {
   chatViewportHeight.value = window.visualViewport?.height || window.innerHeight
   chatViewportTop.value = window.visualViewport?.offsetTop || 0
 }
+let cleanupUiSfx = null
 onMounted(() => {
   updateChatViewport()
   presentation.updateWidth()
+  cleanupUiSfx = installUiSfxDelegate(document.body)
   window.visualViewport?.addEventListener('resize', updateChatViewport)
   window.visualViewport?.addEventListener('scroll', updateChatViewport)
   window.addEventListener('resize', updateChatViewport)
   window.addEventListener('resize', presentation.updateWidth)
 })
 onBeforeUnmount(() => {
+  cleanupUiSfx?.()
   window.visualViewport?.removeEventListener('resize', updateChatViewport)
   window.visualViewport?.removeEventListener('scroll', updateChatViewport)
   window.removeEventListener('resize', updateChatViewport)
   window.removeEventListener('resize', presentation.updateWidth)
 })
+watch(
+  () => [ui.showWriteModal, ui.showSummarySheet, ui.showDetail, Boolean(ui.reviewProposalId), mobileExploreOpen.value, mobileCaptureOpen.value],
+  (next, prev) => {
+    if (!prev) return
+    const opened = next.some((v, i) => v && !prev[i])
+    const closed = !opened && prev.some((v, i) => v && !next[i])
+    if (opened) playUiSfx('open')
+    else if (closed) playUiSfx('close')
+  },
+)
 useRecordWorkflows()
 watch([() => route.fullPath, () => presentation.mode.value], () => {
   mobileExploreOpen.value = false

@@ -50,10 +50,10 @@ export function useRouteMotion(wipe) {
     gsap.set(label, { opacity: 0, x: 0 })
     gsap.set(element, { pointerEvents: 'none' })
     current.timeline
-      .to(back, { xPercent: 0, duration: duration(420), ease: 'power2.inOut' }, 0)
-      .to(front, { xPercent: 0, duration: duration(420), ease: 'power2.inOut' }, .055)
-      .to(label, { opacity: 1, duration: duration(220), ease: 'power2.out' }, .22)
-      .to({}, { duration: duration(75) })
+      .to(back, { xPercent: 0, duration: duration(260), ease: 'power2.inOut' }, 0)
+      .to(front, { xPercent: 0, duration: duration(260), ease: 'power2.inOut' }, .04)
+      .to(label, { opacity: 1, duration: duration(160), ease: 'power2.out' }, .14)
+      .to({}, { duration: duration(30) })
       .call(() => {
         if (operation !== current) return
         current.timeline.pause()
@@ -77,9 +77,9 @@ export function useRouteMotion(wipe) {
     const back = wipe.value.querySelector('.wipe-band-back'), front = wipe.value.querySelector('.wipe-band-front'), label = wipe.value.querySelector('span')
     current.timeline
       .set(element, { opacity: 1 }, position)
-      .to(label, { opacity: 0, duration: duration(220), ease: 'power2.inOut' }, position)
-      .to(front, { x: 0, xPercent: 120, duration: duration(460), ease: 'power2.inOut' }, position + .04)
-      .to(back, { x: 0, xPercent: 120, duration: duration(460), ease: 'power2.inOut' }, position + .095)
+      .to(label, { opacity: 0, duration: duration(160), ease: 'power2.inOut' }, position)
+      .to(front, { x: 0, xPercent: 120, duration: duration(290), ease: 'power2.inOut' }, position + .03)
+      .to(back, { x: 0, xPercent: 120, duration: duration(290), ease: 'power2.inOut' }, position + .07)
     current.timeline.call(() => finish(current)).play(position)
   }
   function cancelEnter(element) {

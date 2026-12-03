@@ -43,7 +43,8 @@ const calendarDays = computed(() => {
   const days = []
 
   for (let i = firstDay - 1; i >= 0; i--) {
-    days.push({ day: daysInPrevMonth - i, otherMonth: true })
+    const prevDate = new Date(year.value, month.value - 1, daysInPrevMonth - i)
+    days.push({ day: daysInPrevMonth - i, otherMonth: true, fullLabel: `${prevDate.getFullYear()}年${prevDate.getMonth() + 1}月${prevDate.getDate()}日` })
   }
 
   for (let day = 1; day <= daysInMonth; day++) {
@@ -60,7 +61,8 @@ const calendarDays = computed(() => {
 
   // Six weeks keep the legend and the page below in one stable position.
   for (let day = 1; days.length < 42; day++) {
-    days.push({ day, otherMonth: true })
+    const nextDate = new Date(year.value, month.value + 1, day)
+    days.push({ day, otherMonth: true, fullLabel: `${nextDate.getFullYear()}年${nextDate.getMonth() + 1}月${nextDate.getDate()}日` })
   }
 
   return days
@@ -128,7 +130,7 @@ function selectDay(dayObj) {
             :class="['calendar-day', { 'other-month': d.otherMonth, today: d.isToday, 'has-record': d.hasRecord, selected: d.isSelected }]"
             type="button" :disabled="d.otherMonth" :aria-hidden="compact && d.otherMonth ? 'true' : undefined"
             :aria-pressed="!!d.isSelected" :aria-current="compact && d.isToday ? 'date' : undefined"
-            :aria-label="compact && d.otherMonth ? undefined : `${year}年${month + 1}月${d.day}日${d.hasRecord ? '，有记录' : ''}${d.hasLedger ? '，有账目' : ''}${d.hasWish ? '，愿望达成' : ''}`"
+            :aria-label="compact && d.otherMonth ? undefined : d.otherMonth ? d.fullLabel : `${year}年${month + 1}月${d.day}日${d.hasRecord ? '，有记录' : ''}${d.hasLedger ? '，有账目' : ''}${d.hasWish ? '，愿望达成' : ''}`"
             @click="selectDay(d)"
           >
             <span>{{ d.day }}</span>
