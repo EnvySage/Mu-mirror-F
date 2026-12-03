@@ -1,5 +1,5 @@
 .settings-page .settings-identity{position:relative;isolation:isolate;overflow:hidden;max-width:1260px;margin:8px auto 36px;padding:32px 5%;min-height:210px;display:flex;gap:26px;align-items:center;border:0;background:none;transform:rotate(-1deg)}
-.settings-identity::before{content:"";position:absolute;inset:8px 0;z-index:-1;background:#23dce7;clip-path:polygon(3% 0,100% 7%,97% 90%,0 100%)}
+.settings-identity::before{content:"";position:absolute;inset:8px 0;z-index:-1;background:linear-gradient(130deg,#30eaf3,#15cfd9);border-radius:22px 6px 24px 8px;box-shadow:0 20px 42px -12px #020c35a8,6px 7px 0 #072060a6,inset 0 2px 0 #ffffff99}
 .settings-page .settings-emblem{font:italic 900 clamp(76px,10vw,138px)/1 var(--font-display);background:none;color:#082459;transform:rotate(-12deg);width:auto;height:auto;flex-shrink:0}
 .settings-page .settings-identity h2{position:relative;color:#092450;font:900 clamp(24px,3vw,38px)/1.15 var(--font);letter-spacing:-.04em;margin:8px 0}
 .settings-page .settings-identity p{color:#123970;margin:10px 0 0;font-size:13px;font-weight:700}
@@ -9,19 +9,19 @@
 .settings-page .settings-index{position:sticky;top:24px;display:flex;flex-direction:column;gap:12px;margin:0;padding:0;min-width:0}
 .settings-index-caption{color:#8aeaff;font:italic 800 13px var(--font-display);letter-spacing:.1em;margin-bottom:8px}
 .settings-page .settings-index a{position:relative;isolation:isolate;display:flex;align-items:center;gap:10px;min-height:62px;padding:8px 12px;color:#e0f4ff;border:0;background:none;transform:rotate(-3deg);transition:transform .25s,color .25s}
-.settings-index a::before{content:"";position:absolute;z-index:-1;inset:0;background:#0a215ba6;border-left:3px solid #4ae3ff;clip-path:polygon(2% 0,100% 0,94% 100%,0 91%);transition:background .25s}
+.settings-index a::before{content:"";position:absolute;z-index:-1;inset:0;background:#0a215bd6;backdrop-filter:blur(10px);border-left:3.5px solid #4ae3ff;border-radius:12px 4px 12px 4px;box-shadow:0 10px 22px -8px #010924a6;transition:background .25s,box-shadow .25s}
 .settings-page .settings-index a:nth-of-type(even){transform:rotate(1deg);margin-left:9px}
 .settings-page .settings-index a:hover,.settings-page .settings-index a[aria-current]{color:#071c4e;transform:translateX(8px) rotate(-4deg)}
 .settings-index a:hover::before{background:#baf8ff}.settings-index a[aria-current]::before{background:#dfff4e;border-left-color:#ff398b}
 .settings-index a small{font:italic 800 26px var(--font-display);opacity:.65}.settings-index a span{min-width:0;flex:1}.settings-index a b{display:block;font:italic 900 15px/1.1 var(--font-display)}.settings-index a em{display:block;font-style:normal;font-size:12px;margin-top:5px;font-weight:750}.settings-index a i{font-size:23px;font-style:normal}
 .settings-page .settings-wrap{width:100%;max-width:none;min-width:0;counter-reset:system-group}
 .settings-page .settings-wrap>.settings-group{position:relative;counter-increment:system-group;margin:0 0 42px;scroll-margin-top:28px;min-width:0}
-.settings-page .settings-group-title{display:inline-flex;align-items:center;gap:12px;position:relative;z-index:1;margin:0 0 -2px -5px;padding:9px 24px 9px 14px;background:#defd54;color:#0a2458;transform:rotate(-2deg);font:900 19px var(--font);letter-spacing:0;clip-path:polygon(4% 0,100% 0,94% 100%,0 90%)}
+.settings-page .settings-group-title{display:inline-flex;align-items:center;gap:12px;position:relative;z-index:1;margin:0 0 -2px -5px;padding:9px 24px 9px 14px;background:#defd54;color:#0a2458;border-radius:10px 3px 10px 3px;transform:rotate(-1.8deg);font:900 19px var(--font);letter-spacing:0;box-shadow:0 8px 18px -6px #01092475}
 .settings-page .settings-group-title::before{content:"0" counter(system-group);font:italic 900 30px/.9 var(--font-display);width:auto;height:auto;background:none;transform:none;flex-shrink:0}
 .settings-page .settings-group:nth-child(3n+2) .settings-group-title{background:#ff68a0}.settings-page .settings-group:nth-child(3n) .settings-group-title{background:#3ee3ee}
 .settings-page .settings-card{position:relative;isolation:isolate;padding:16px 14px 20px;background:none;border:0;border-radius:0;overflow:visible;box-shadow:none}
-.settings-card::before{content:"";position:absolute;inset:0;z-index:-1;background:#f4f7ef;clip-path:polygon(0 0,96% 0,100% 17px,99% calc(100% - 15px),96% 100%,1% calc(100% - 8px));box-shadow:inset 6px 0 #36e3ee}
-.settings-group:nth-child(even) .settings-card::before{clip-path:polygon(2% 0,100% 10px,98% 100%,0 calc(100% - 14px),0 22px)}
+.settings-card::before{content:"";position:absolute;inset:0;z-index:-1;background:#f4f7ef;border-radius:18px 5px 18px 6px;box-shadow:0 16px 34px -12px #010a29a6,inset 6px 0 #36e3ee,inset 0 1px 0 #ffffff}
+.settings-group:nth-child(even) .settings-card::before{border-radius:5px 18px 6px 18px}
 .settings-page :deep(.settings-item){padding:15px 16px;border-bottom:1px dashed #a9bdd3;min-height:70px;transition:background .2s,transform .2s}
 .settings-page :deep(.settings-item[role="button"]:hover){background:#d4f5f0;transform:translateX(3px)}
 .settings-page :deep(.settings-item-icon){transform:rotate(-8deg);border-radius:0}
@@ -31,7 +31,7 @@
 .settings-page .settings-card .settings-note{color:#536580}
 .settings-page .presentation-setting,.settings-page .record-mode-setting{gap:14px;flex-wrap:wrap;padding:16px}
 .settings-page .presentation-setting select{border:2px solid #12346b;border-radius:0;max-width:100%;background:#e6f1ff}
-.settings-page .presentation-buttons button,.settings-page .protocol-chips .chip,.settings-page .test-btn{border-radius:0;border:0;min-height:40px;padding:9px 15px;background:#dce8fa;color:#12356e;box-shadow:3px 3px 0 #b4c5df;transform:skew(-5deg);font-weight:800;transition:transform .2s,background .2s}
+.settings-page .presentation-buttons button,.settings-page .protocol-chips .chip,.settings-page .test-btn{border-radius:9px 3px 9px 3px;border:0;min-height:40px;padding:9px 15px;background:#dce8fa;color:#12356e;box-shadow:0 6px 14px -6px #12356e40,3px 3px 0 #b4c5df;transform:skew(-4deg);font-weight:800;transition:transform .2s,background .2s,box-shadow .2s}
 .settings-page .presentation-buttons button[aria-pressed="true"],.settings-page .protocol-chips .chip.selected{background:#124cfa;color:#fff;box-shadow:4px 4px 0 #ff5794}
 .settings-page .test-btn:hover{background:#cfff54;transform:translateY(-2px) skew(-5deg)}
 .settings-page .protocol-chips{flex-wrap:wrap;gap:10px}.settings-page .test-row{padding:10px 16px}

@@ -7,8 +7,10 @@
  --success:#14785c; --success-bg:#ddf5eb; --warn:#90600a; --warn-bg:#fff0cf;
  --danger:#c32156; --danger-bg:#ffe2ed; --processing:#3155d9; --processing-bg:#e4eaff; --error:#c32156;
  --violet:#7042d1; --violet-bg:#eee7ff;
- --radius:3px; --radius-sm:3px; --radius-full:9999px;
- --shadow:4px 5px 0 #020c3420; --shadow-hover:5px 7px 0 #020c3430; --shadow-float:0 20px 70px #020c3460;
+ --radius:12px; --radius-sm:8px; --radius-full:9999px;
+ --geo-shell-radius:18px 5px 18px 6px; --geo-pill-radius:11px 3px 11px 3px;
+ --shadow:0 12px 26px -10px #020b2d80,4px 5px 0 #020c3424; --shadow-hover:0 20px 38px -12px #010929a6,6px 8px 0 #020c3434; --shadow-float:0 26px 76px -14px #010824bf;
+ --depth-dark-card:0 16px 34px -12px #010824c7,0 0 0 1px rgba(122,200,255,.24),inset 0 1px 0 rgba(255,255,255,.22);
  --font:"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
  --font-display:"Barlow Condensed","Arial Narrow","Microsoft YaHei",sans-serif;
  --font-mono:"Barlow Condensed","Arial Narrow","Microsoft YaHei",sans-serif;

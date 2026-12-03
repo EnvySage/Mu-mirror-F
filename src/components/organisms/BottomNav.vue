@@ -71,14 +71,15 @@ function handleNav(item) {
   width: min(100%, 720px); height: calc(var(--nav-height) + var(--safe-bottom));
   transform: translateX(-50%);
   padding: 8px 12px calc(8px + var(--safe-bottom));
-  background: #05113f; border-top: 1px solid #70c7ed4d;
+  background: #061447eb; border-top: 1px solid #70c7ed59; backdrop-filter: blur(14px);
+  box-shadow: 0 -10px 30px -10px #010924bf;
   color: #a9c5f4;
 }
 .nav-items { position: relative; width: 100%; height: 100%; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: start; }
 .nav-selection {
   position: absolute; top: 0; left: 0;
-  width: 44px; height: 30px; opacity: 0;
-  background: var(--cyan); pointer-events: none;
+  width: 44px; height: 30px; opacity: 0; border-radius: 10px 4px 10px 4px;
+  background: var(--cyan); box-shadow: 0 8px 18px -6px #50edfa80; pointer-events: none;
 }
 .nav-item {
   position: relative; grid-row: 1; min-width: 0; min-height: 54px;
@@ -98,9 +99,10 @@ function handleNav(item) {
   position: relative; grid-column: 3; grid-row: 1; justify-self: center;
   width: 56px; height: 56px; margin-top: -1px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
-  background: var(--cyan); color: #06123f;
-  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
-  transition: background .18s ease, transform .18s ease;
+  background: linear-gradient(145deg, #6af6ff, #3bdbe9); color: #06123f;
+  border-radius: 14px 5px 14px 5px;
+  box-shadow: 0 10px 22px -6px #50edfa80, inset 0 1px 0 #ffffffa6;
+  transition: background .18s ease, transform .18s ease, box-shadow .18s ease;
 }
 .nav-create svg { width: 23px; height: 23px; }
 .nav-create span { font-size: 10px; line-height: 15px; font-weight: 800; white-space: nowrap; }

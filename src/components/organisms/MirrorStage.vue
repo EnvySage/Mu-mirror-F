@@ -229,7 +229,7 @@ defineExpose({ surface, capture, reveal, readButton })
 .deck-heading > span { font-size:10px; color:#86a8c5; white-space:nowrap; }
 .memory-deck { display:flex; align-items:flex-end; justify-content:safe center; gap:16px; padding:42px 30px 26px; overflow-x:auto; overflow-y:hidden; perspective:1100px; scroll-snap-type:x proximity; scrollbar-width:thin; }
 .memory-card-shell { flex:0 0 176px; width:176px; height:232px; scroll-snap-align:center; }
-.memory-card { position:relative; width:100%; height:100%; display:flex; flex-direction:column; align-items:stretch; padding:17px 16px 13px; text-align:left; color:#b4d1e7; border:1px solid #6393b15c; background:#091d3b; transform-origin:50% 90%; transition:border-color .2s,box-shadow .2s; isolation:isolate; border-radius:3px; box-shadow:0 12px 20px #01081c80; }
+.memory-card { position:relative; width:100%; height:100%; display:flex; flex-direction:column; align-items:stretch; padding:17px 16px 13px; text-align:left; color:#b4d1e7; border:1px solid #6393b15c; background:#091d3b; transform-origin:50% 90%; transition:border-color .2s,box-shadow .2s; isolation:isolate; border-radius:12px 4px 12px 4px; box-shadow:0 14px 26px -8px #01081cb3; }
 .card-etching { position:absolute; inset:0; z-index:-1; opacity:.48; background:url('/art/mirror/card-back.svg') center/cover; border-radius:inherit; }
 .memory-card-shell:nth-child(3n + 2) .card-etching { filter:hue-rotate(17deg); }
 .memory-card-shell:nth-child(3n) .card-etching { filter:hue-rotate(-17deg); }
@@ -281,7 +281,7 @@ defineExpose({ surface, capture, reveal, readButton })
  .card-sheen { display:none; }
 }
 /* A live, faceted mirror rather than a flat illustration. */
-.mirror-composition{border-color:#6acbfa66;background:#05132c}
+.mirror-composition{border-color:#6acbfa66;background:#05132c;border-radius:20px 6px 20px 8px;overflow:hidden;box-shadow:0 24px 56px -14px #010924d9,6px 8px 0 #03113880}
 .mirror-surface{height:430px;background:#082653;container-type:inline-size}
 .surface-art{background:linear-gradient(118deg,#031733 8%,#0b397d 57%,#1355c2 100%)}
 .surface-art::after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(115deg,transparent 0 56px,#79c4ff16 57px 58px)}
@@ -321,7 +321,7 @@ defineExpose({ surface, capture, reveal, readButton })
 .growth-star-trigger:disabled{cursor:wait}.growth-star-trigger:focus-visible{outline:3px solid #f98cbc;outline-offset:-4px}
 .growth-star-tilt{display:block;width:100%;height:100%;transform:rotate(-10deg);transform-origin:50% 50%}
 .growth-setup-mark{display:grid;place-items:center;width:100%;height:100%;color:#71ebf2;font-size:clamp(38px,10vw,88px)}
-.growth-star-caption{position:absolute;bottom:14px;left:-2%;display:flex;align-items:center;gap:10px;width:max-content;max-width:100%;padding:8px 14px;background:#e9f5ea;color:#112d4b;box-shadow:4px 4px 0 #ed4c8a;transform:translateX(-50%) rotate(-5deg)}
+.growth-star-caption{position:absolute;bottom:14px;left:-2%;display:flex;align-items:center;gap:10px;width:max-content;max-width:100%;padding:8px 15px;border-radius:11px 4px 11px 4px;background:#e9f5ea;color:#112d4b;box-shadow:0 10px 22px -6px #01092499,4px 4px 0 #ed4c8a;transform:translateX(-50%) rotate(-5deg)}
 .growth-star-caption b{font-size:13px;white-space:nowrap}.growth-star-caption small{font-size:10px;white-space:nowrap}.growth-star-caption i{font-style:normal;font-size:20px;color:#1955b2}
 .growth-star-trigger:hover .growth-star-caption{background:#e6ff9c}.surface-edition{right:42%;top:24px}
 .growth-dock{position:relative;background:#071b34;border-top:1px solid #6eaccd66;scroll-margin-top:16px}

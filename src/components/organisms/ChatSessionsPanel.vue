@@ -175,11 +175,11 @@ const groupedSessions = computed(() => {
   padding: 0 9px; margin-bottom: 5px; border-radius: var(--radius-sm);
   transition: background .15s, transform .15s;
 }
-.sessions-panel-rail .session-item { background: #0f2c64b0; border: 1px solid #6cb5f52b; border-radius: 0; }
+.sessions-panel-rail .session-item { background: #0f2c64b0; border: 1px solid #6cb5f52b; border-radius: 12px 4px 12px 4px; }
 .session-item:hover { background: var(--ink-2); }
-.sessions-panel-rail .session-item:hover { background: #183d82; border-color: #50edfa80; }
+.sessions-panel-rail .session-item:hover { background: #183d82; border-color: #50edfa80; transform: translateX(2px); }
 .session-item.active { box-shadow: inset 0 0 0 1.5px var(--accent); background: var(--accent-soft); }
-.sessions-panel-rail .session-item.active { background: #50edfa; border-color: transparent; box-shadow: 4px 4px 0 #ee246a; }
+.sessions-panel-rail .session-item.active { background: linear-gradient(135deg, #6df3fc, #43dce9); border-color: transparent; box-shadow: 0 10px 22px -6px #50edfa66, 4px 4px 0 #ee246a, inset 0 1px 0 #ffffff99; }
 .session-item-main { flex: 1; min-width: 0; padding: 10px 0; cursor: pointer; text-align: left; }
 .session-item :is(.session-item-main, .session-item-del):focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 .session-item-title {

@@ -151,14 +151,14 @@ onMounted(load)
 
 <style scoped>
 .memory-backdrop { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: clamp(14px, 3vw, 28px); background: #030c29cc; backdrop-filter: blur(5px); }
-.memory-panel { width: min(920px, 100%); max-height: min(84dvh, 720px); overflow: auto; background: #f5f9ff; color: #0f2448; border: 2px solid #50edfa99; border-radius: 0; box-shadow: 10px 12px 0 #020b24d9, -4px 4px 0 #ee246a88; animation: memory-in .22s cubic-bezier(.16, 1, .3, 1) both; }
+.memory-panel { width: min(920px, 100%); max-height: min(84dvh, 720px); overflow: auto; background: #f5f9ff; color: #0f2448; border: 2px solid #50edfa99; border-radius: 20px 6px 20px 8px; box-shadow: 0 28px 72px -14px #010824eb, 10px 12px 0 #020b24d9, -4px 4px 0 #ee246a88; animation: memory-in .22s cubic-bezier(.16, 1, .3, 1) both; }
 .memory-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 18px 22px 16px; background: linear-gradient(125deg, #061848 0%, #0d317c 75%, #1143a3 100%); border-bottom: 3px solid var(--cyan, #50edfa); color: #f4f9ff; }
 .memory-kicker { display: inline-block; padding: 2px 8px; margin-bottom: 6px; background: #e1ff57; color: #071940; font: italic 900 11px var(--font-display); letter-spacing: .1em; transform: skew(-8deg); }
 .memory-title-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .memory-title-row strong { font-size: 21px; font-weight: 900; letter-spacing: -.03em; }
 .memory-count { padding: 2px 9px; background: #50edfa24; border: 1px solid #50edfa88; color: #8af7ff; font: 700 11px var(--font-display); letter-spacing: .06em; }
 .memory-header p { margin: 5px 0 0; color: #bdd8f8; font-size: 12px; }
-.memory-close { flex: none; min-height: 40px; padding: 7px 18px; background: #f8fbff; color: #091d46; font-weight: 900; font-size: 13px; transform: rotate(2deg); box-shadow: 4px 4px 0 #ee246a; transition: transform .18s, background .18s; }
+.memory-close { flex: none; min-height: 40px; padding: 7px 18px; border-radius: 10px 3px 10px 3px; background: #f8fbff; color: #091d46; font-weight: 900; font-size: 13px; transform: rotate(2deg); box-shadow: 0 8px 18px -6px #01092480, 4px 4px 0 #ee246a; transition: transform .18s, background .18s; }
 .memory-close:hover { background: #50edfa; transform: rotate(0) translateY(-2px); }
 .memory-close:focus-visible { outline: 2px solid #50edfa; outline-offset: 3px; }
 .memory-error { margin: 14px 22px 0; padding: 10px 14px; background: #ffe2ed; border-left: 4px solid #c32156; color: #8e163f; font-size: 13px; font-weight: 600; }
