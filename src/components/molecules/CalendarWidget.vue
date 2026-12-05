@@ -2,6 +2,7 @@
 import { computed, ref, watch, onMounted } from 'vue'
 import { useRecordsStore } from '@/stores/records'
 import { useCalendarMotion } from '@/motion/useCalendarMotion'
+import { disciplineCompletionStatus, summarizeCalendarDayBill } from '@/utils/calendarMarks'
 
 const props = defineProps({
   mode: { type: String, default: 'mini' }, // mini | full
@@ -9,6 +10,8 @@ const props = defineProps({
   modelValue: { type: Date, default: null },
   todayKey: { type: String, default: '' },
   ledgerDays: { type: Array, default: () => [] },
+  ledgerByDate: { type: Object, default: () => ({}) },
+  disciplineByDate: { type: Object, default: () => ({}) },
   wishDays: { type: Array, default: () => [] },
 })
 
@@ -56,7 +59,25 @@ const calendarDays = computed(() => {
       effectiveSelected.value.getFullYear() === year.value &&
       effectiveSelected.value.getMonth() === month.value &&
       effectiveSelected.value.getDate() === day
-    days.push({ day, isToday, hasRecord, isSelected, otherMonth: false, hasLedger: props.ledgerDays.includes(key), hasWish: props.wishDays.includes(key) })
+    const bill = summarizeCalendarDayBill(props.ledgerByDate?.[key], { compact: props.compact })
+    const disciplineSummary = props.disciplineByDate?.[key]
+    const disciplineStatus = disciplineCompletionStatus(disciplineSummary)
+    const hasLedger = Boolean(bill) || props.ledgerDays.includes(key)
+    const hasLegacyLedger = !bill && props.ledgerDays.includes(key)
+    const hasWish = props.wishDays.includes(key)
+    days.push({
+      day,
+      isToday,
+      hasRecord,
+      isSelected,
+      otherMonth: false,
+      bill,
+      disciplineStatus,
+      disciplineSummary,
+      hasLedger,
+      hasLegacyLedger,
+      hasWish,
+    })
   }
 
   // Six weeks keep the legend and the page below in one stable position.
@@ -67,6 +88,22 @@ const calendarDays = computed(() => {
 
   return days
 })
+
+const hasDisciplineComplete = computed(() => calendarDays.value.some(d => !d.otherMonth && d.disciplineStatus === 'complete'))
+const hasDisciplinePartial = computed(() => calendarDays.value.some(d => !d.otherMonth && d.disciplineStatus === 'partial'))
+
+function dayAriaLabel(d) {
+  if (props.compact && d.otherMonth) return undefined
+  if (d.otherMonth) return d.fullLabel
+  const parts = [`${year.value}年${month.value + 1}月${d.day}日`]
+  if (d.hasRecord) parts.push('有记录')
+  if (d.disciplineStatus === 'complete') parts.push('自律全部完成')
+  else if (d.disciplineStatus === 'partial') parts.push(`自律完成${d.disciplineSummary.completed}/${d.disciplineSummary.total}`)
+  if (d.bill?.ariaLabel) parts.push(d.bill.ariaLabel)
+  else if (d.hasLegacyLedger) parts.push('有账目')
+  if (d.hasWish) parts.push('愿望达成')
+  return parts.join('，')
+}
 
 async function loadCalendarMarks() {
   await recordsStore.fetchCalendarMarks(year.value, month.value)
@@ -127,33 +164,35 @@ function selectDay(dayObj) {
           <button
             v-for="(d, i) in calendarDays"
             :key="i"
-            :class="['calendar-day', { 'other-month': d.otherMonth, today: d.isToday, 'has-record': d.hasRecord, selected: d.isSelected }]"
+            :class="['calendar-day', { 'other-month': d.otherMonth, today: d.isToday, 'has-record': d.hasRecord, 'has-bill': !!d.bill, selected: d.isSelected }]"
             type="button" :disabled="d.otherMonth" :aria-hidden="compact && d.otherMonth ? 'true' : undefined"
             :aria-pressed="!!d.isSelected" :aria-current="compact && d.isToday ? 'date' : undefined"
-            :aria-label="compact && d.otherMonth ? undefined : d.otherMonth ? d.fullLabel : `${year}年${month + 1}月${d.day}日${d.hasRecord ? '，有记录' : ''}${d.hasLedger ? '，有账目' : ''}${d.hasWish ? '，愿望达成' : ''}`"
+            :aria-label="dayAriaLabel(d)"
+            :title="d.bill?.ariaLabel || undefined"
             @click="selectDay(d)"
           >
-            <span>{{ d.day }}</span>
-            <template v-if="compact">
-              <span v-if="d.hasRecord || d.hasLedger || d.hasWish" class="calendar-day-marks" aria-hidden="true">
-                <i v-if="d.hasRecord" class="calendar-record-mark" />
-                <i v-if="d.hasLedger" class="calendar-extra-key" />
-                <i v-if="d.hasWish" class="calendar-extra-key wish" />
-              </span>
-            </template>
-            <template v-else>
-              <small v-if="mode === 'full' && d.isToday" class="calendar-today-label">TODAY</small>
-              <i v-if="d.hasLedger || d.hasWish" class="calendar-extra-mark" :class="{ wish: d.hasWish }" aria-hidden="true" />
-            </template>
+            <small v-if="mode === 'full' && !compact && d.isToday" class="calendar-today-label">TODAY</small>
+            <span class="calendar-day-num">{{ d.day }}</span>
+            <span v-if="d.bill" class="calendar-day-bill" aria-hidden="true">
+              <span v-for="line in d.bill.lines" :key="line.kind" :class="['calendar-bill-line', `is-${line.kind}`]">{{ line.text }}</span>
+            </span>
+            <span v-if="!d.otherMonth && (d.hasRecord || d.disciplineStatus || d.hasLegacyLedger || d.hasWish)" class="calendar-day-marks" aria-hidden="true">
+              <i v-if="d.hasRecord" class="calendar-record-mark" />
+              <i v-if="d.disciplineStatus" :class="['calendar-discipline-mark', `is-${d.disciplineStatus}`]" />
+              <i v-if="d.hasLegacyLedger" class="calendar-extra-key" />
+              <i v-if="d.hasWish" class="calendar-extra-key wish" />
+            </span>
           </button>
         </div>
       </div>
     <div class="calendar-legend">
       <div class="calendar-legend-item"><div class="calendar-dot has-record" /><span>{{ compact ? '有日记' : '有记录' }}</span></div>
       <div v-if="!compact" class="calendar-legend-item"><div class="calendar-dot today" /><span>今天</span></div>
-      <div v-if="compact" class="calendar-legend-item"><i class="calendar-extra-key" />有账目</div>
+      <div v-if="compact && ledgerDays.length && !Object.keys(ledgerByDate).length" class="calendar-legend-item"><i class="calendar-extra-key" />有账目</div>
       <div v-if="mode === 'full'" class="calendar-legend-item"><div class="calendar-dot selected" /><span>已选中</span></div>
-      <div v-if="!compact && ledgerDays.length" class="calendar-legend-item"><i class="calendar-extra-key" />账目</div>
+      <div v-if="hasDisciplineComplete" class="calendar-legend-item"><i class="calendar-discipline-mark is-complete" /><span>自律完成</span></div>
+      <div v-if="hasDisciplinePartial" class="calendar-legend-item"><i class="calendar-discipline-mark is-partial" /><span>部分完成</span></div>
+      <div v-if="!compact && ledgerDays.length && !Object.keys(ledgerByDate).length" class="calendar-legend-item"><i class="calendar-extra-key" />账目</div>
       <div v-if="wishDays.length" class="calendar-legend-item"><i class="calendar-extra-key wish" />愿望达成</div>
     </div>
   </div>
@@ -195,21 +234,23 @@ function selectDay(dayObj) {
 .calendar-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
 .calendar-day {
   position: relative; aspect-ratio: 1; min-width:0;
-  display: grid; place-items: center;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   font-size: 13.5px; border-radius: var(--radius-sm);
   color: var(--text-mid); transition: background .15s, color .15s; cursor: pointer;
 }
 .calendar-day:hover { background: var(--ink-2); }
 .calendar-day.other-month { color: var(--text-low); opacity: .35; }
 .calendar-day.has-record { color: var(--text-hi); font-weight: 500; }
-.calendar-day.has-record::after {
-  content: ""; position: absolute; bottom: 6px;
-  width: 4.5px; height: 4.5px; border-radius: 50%;
-  background: var(--accent);
-}
+.calendar-day-marks { display: flex; align-items: center; justify-content: center; gap: 4px; pointer-events: none; }
+.calendar-record-mark { width: 4.5px; height: 4.5px; border-radius: 50%; background: var(--accent); display: block; }
+.calendar-day.selected .calendar-record-mark { background: #FFFFFF; }
+.calendar-discipline-mark { width: 6px; height: 6px; border-radius: 50%; display: block; flex: none; pointer-events: none; }
+.calendar-discipline-mark.is-complete { background: #4df7a1; }
+.calendar-discipline-mark.is-partial { border: 1.5px solid #ffb347; background: linear-gradient(90deg, #ffb347 50%, transparent 50%); }
+.calendar-day-bill { display: flex; flex-direction: column; align-items: center; max-width: 100%; overflow: hidden; line-height: 1.05; pointer-events: none; }
+.calendar-bill-line { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .calendar-day.today { box-shadow: inset 0 0 0 1.5px var(--accent); border-radius: var(--radius-sm); }
 .calendar-day.selected { background: var(--accent); color: #FFFFFF; font-weight: 600; }
-.calendar-day.selected::after { background: #FFFFFF; }
 
 .calendar-legend {
   display: flex; gap: 16px; margin-top: 14px; padding-top: 12px;
@@ -239,8 +280,8 @@ function selectDay(dayObj) {
 .full .calendar-day.today { box-shadow:inset 0 0 0 1.5px var(--cyan); color:var(--cyan); }
 .full .calendar-day:hover:not(:disabled) { background:#45d9f430; }
 .full .calendar-day.selected { background:var(--pink); color:white; clip-path:polygon(16% 0,100% 0,85% 100%,0 100%); }
-.full .calendar-day.has-record::after { background:var(--cyan); }
-.full .calendar-day.selected::after { background:white; }
+.full .calendar-record-mark { background:var(--cyan); }
+.full .calendar-day.selected .calendar-record-mark { background:white; }
 .full .calendar-legend { border-color:#a5c6ff40; gap:20px; }
 .full .calendar-legend-item { color:#c2d7fa; font-size:10px; }
 .full .calendar-dot.has-record, .full .calendar-dot.selected { background:var(--cyan); }

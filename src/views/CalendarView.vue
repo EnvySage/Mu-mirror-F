@@ -5,7 +5,9 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import DisciplineSheet from '@/components/organisms/DisciplineSheet.vue'
 import MobileSummaryButton from '@/components/molecules/MobileSummaryButton.vue'
-import { useDisciplineDay } from '@/composables/useDisciplineDay'
+import MobileDesktopButton from '@/components/molecules/MobileDesktopButton.vue'
+import { getDisciplineBrief } from '@/api/discipline'
+import { disciplineRevision, useDisciplineDay } from '@/composables/useDisciplineDay'
 import { disciplineDate } from '@/utils/discipline'
 import { useRecordsStore } from '@/stores/records'
 import { useUIStore } from '@/stores/ui'
@@ -43,7 +45,7 @@ const changedMonth = ref(null)
 const dateTurn = ref(null)
 let turnSerial = 0
 const filterInfo = ref('按月标记，点击日期看当天')
-const dayLedger = ref([]), dayWishes = ref([]), ledgerDays = ref([]), wishDays = ref([])
+const dayLedger = ref([]), dayWishes = ref([]), ledgerDays = ref([]), ledgerByDate = ref({}), disciplineByDate = ref({}), wishDays = ref([])
 const ledgerLoading = ref(false), ledgerError = ref('')
 let dayGeneration = 0, monthGeneration = 0, loadedMonth = ''
 
@@ -58,17 +60,40 @@ async function loadLedgerAgenda(date) {
   if ([ledger, wishes].some(result => result.status === 'rejected')) ledgerError.value = '当天的账目或愿望记录暂时无法全部读取。'
   ledgerLoading.value = false
 }
-async function loadLedgerMarks(date) {
+async function loadMonthMarks(date, force = false) {
   const month = dayKey(date).slice(0, 7)
-  if (loadedMonth === month) return
+  if (!force && loadedMonth === month) return
   loadedMonth = month
   const token = ++monthGeneration
-  ledgerDays.value = []; wishDays.value = []
+  if (!force) {
+    ledgerDays.value = []; ledgerByDate.value = {}; disciplineByDate.value = {}; wishDays.value = []
+  }
   const start = month + '-01', end = dayKey(new Date(date.getFullYear(), date.getMonth() + 1, 0))
-  const [ledger, wishes] = await Promise.allSettled([getLedgerBrief(start, end), getWishEvents(start, end)])
+  const [ledger, wishes, discipline] = await Promise.allSettled([
+    getLedgerBrief(start, end),
+    getWishEvents(start, end),
+    canAccessDiscipline.value ? getDisciplineBrief(start, end) : Promise.resolve(null),
+  ])
   if (token !== monthGeneration) return
-  if (ledger.status === 'fulfilled') ledgerDays.value = (ledger.value?.days || []).filter(row => row.flow_count > 0).map(row => row.date)
+  if (ledger.status === 'fulfilled') {
+    const days = (ledger.value?.days || []).filter(row => row.flow_count > 0)
+    ledgerDays.value = days.map(row => row.date)
+    ledgerByDate.value = Object.fromEntries(days.map(row => [row.date, row]))
+  } else if (force) {
+    ledgerDays.value = []
+    ledgerByDate.value = {}
+  }
   if (wishes.status === 'fulfilled') wishDays.value = (wishes.value || []).map(row => row.achieved_on)
+  else if (force) wishDays.value = []
+  if (discipline.status === 'fulfilled' && discipline.value?.data?.days) {
+    const next = {}
+    for (const row of discipline.value.data.days) {
+      if (row.total > 0 && row.completed > 0) next[row.date] = row
+    }
+    disciplineByDate.value = next
+  } else {
+    disciplineByDate.value = {}
+  }
 }
 
 /**
@@ -101,8 +126,16 @@ function onDateSelect(date) {
   filterInfo.value = formatFullDate(date)
   recordsStore.fetchDayRecords(dayKey(date))
   loadLedgerAgenda(date)
-  loadLedgerMarks(date)
+  loadMonthMarks(date)
 }
+watch([disciplineRevision, canAccessDiscipline], () => {
+  if (selectedDate.value) loadMonthMarks(selectedDate.value, true)
+})
+watch([() => auth.token, () => auth.user?.id], () => {
+  loadedMonth = ''
+  ledgerDays.value = []; ledgerByDate.value = {}; disciplineByDate.value = {}; wishDays.value = []
+  if (selectedDate.value) loadMonthMarks(selectedDate.value, true)
+})
 function onMonthChange(date) {
   onDateSelect(date)
   changedMonth.value = dayKey(date).slice(0, 7)
@@ -174,6 +207,7 @@ onMounted(() => {
             <strong v-if="selectedKey === disciplineToday && selectedDiscipline?.total">{{ selectedDiscipline.completed }}/{{ selectedDiscipline.total }}</strong>
           </button>
           <MobileSummaryButton />
+          <MobileDesktopButton />
         </div>
       </header>
       <PageMasthead v-else title="时间日历" english="CALENDAR" :description="filterInfo">
@@ -191,6 +225,8 @@ onMounted(() => {
             :today-key="ui.isMobile ? disciplineToday : ''"
             :model-value="selectedDate"
             :ledger-days="ledgerDays"
+            :ledger-by-date="ledgerByDate"
+            :discipline-by-date="disciplineByDate"
             :wish-days="wishDays"
             @select-date="onDateSelect"
             @pick-date="onDateDouble"

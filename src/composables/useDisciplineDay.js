@@ -7,6 +7,8 @@ import { IS_DEMO_PREVIEW } from '@/preview/mode'
 
 const revision = ref(0)
 
+export const disciplineRevision = revision
+
 export function refreshDiscipline() {
   revision.value++
 }
