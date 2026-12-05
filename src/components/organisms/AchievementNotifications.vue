@@ -18,7 +18,7 @@ let timer
 let alive = true
 const available = computed(() => !ui.showDetail && !ui.showWriteModal && !ui.showSummarySheet)
 async function check() {
-  if (IS_DEMO_PREVIEW || achievements.designMode || busy.value || !available.value || document.hidden || displayed.value.length
+  if (busy.value || !available.value || document.hidden || displayed.value.length
       || document.querySelector('[role="dialog"][aria-modal="true"], dialog[open]')) return
   busy.value = true
   try {
@@ -47,6 +47,6 @@ onBeforeUnmount(() => { alive = false; clearInterval(timer); document.removeEven
 </script>
 
 <template>
-  <AchievementDialog :medal="displayed.length === 1 ? displayed[0].medal : null" reveal :preview-mode="false" @close="close" />
+  <AchievementDialog :medal="displayed.length === 1 ? displayed[0].medal : null" reveal @close="close" />
   <AchievementBatchDialog :awards="displayed.length > 1 ? displayed : []" @close="close" />
 </template>

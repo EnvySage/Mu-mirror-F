@@ -4,7 +4,7 @@ import AchievementMedal from '@/components/molecules/AchievementMedal.vue'
 import AchievementRating from '@/components/molecules/AchievementRating.vue'
 import { useDialogFocus } from '@/composables/useDialogFocus'
 
-const props = defineProps({ medal: Object, reveal: Boolean, previewMode: { type: Boolean, default: true } })
+const props = defineProps({ medal: Object, reveal: Boolean, previewMode: Boolean })
 const emit = defineEmits(['close', 'preview'])
 const dialog = ref(null)
 const replay = ref(0)
@@ -72,8 +72,8 @@ const progressText = computed(() => formatProgress(props.medal?.progress))
           <div class="medal-actions">
             <span class="dossier-footnote" aria-hidden="true">{{ reveal ? '◆' : '◇' }} {{ medal.group.label }}</span>
             <button v-if="reveal && previewMode" type="button" @click="replay++">再播一次 ↻</button>
-            <button v-else-if="!reveal && medal.code === 'D-01'" type="button" @click="emit('preview')">预览解锁 ↗</button>
-            <button type="button" class="medal-primary" @click="emit('close')">{{ previewMode ? '返回展览馆' : platingReveal ? '收下镀层' : '收下成就' }}</button>
+            <button v-else-if="previewMode && medal.code === 'D-01'" type="button" @click="emit('preview')">预览解锁 ↗</button>
+            <button type="button" class="medal-primary" @click="emit('close')">{{ !reveal || previewMode ? '返回展览馆' : platingReveal ? '收下镀层' : '收下成就' }}</button>
           </div>
         </section>
       </div>

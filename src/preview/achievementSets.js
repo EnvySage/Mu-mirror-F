@@ -1,6 +1,6 @@
 import currentCatalog from './achievementCatalog.json' with { type: 'json' }
 
-// Frontend design edition. The account catalog and its 34 server rules remain separate.
+// Sample catalog for the demo build. Account medals use these atlases by code.
 // Plating challenge conditions intentionally live only in the design document.
 const sets = [
   ['M', '镜面接线室', '从第一次接通，到找到适合自己的模型。', [
@@ -140,7 +140,6 @@ export const achievementDesignCatalog = sets.flatMap(([id, setName, setDescripti
       hidden: hiddenCodes.has(code), starter: difficulty === 1 && index < 5,
       atlas: `/art/achievements/sets/${id.toLowerCase()}-atlas.png`, atlasIndex: index,
       plating: platingCodes.has(code), earned: sampleEarned.has(code), plated: samplePlated.has(code),
-      designOnly: true,
     }
   })
 })

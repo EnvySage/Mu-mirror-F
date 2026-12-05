@@ -4,16 +4,15 @@ import { useAuthStore } from '@/stores/auth'
 import { useDialogFocus } from '@/composables/useDialogFocus'
 import { useAchievementsStore } from '@/stores/achievements'
 import { achievementApi } from '@/api/achievements'
-import { IS_DEMO_PREVIEW } from '@/preview/mode'
+import { IS_DEMO_PREVIEW as localPreview } from '@/preview/mode'
 import AchievementMedal from '@/components/molecules/AchievementMedal.vue'
 import AchievementRating from '@/components/molecules/AchievementRating.vue'
 
 const emit = defineEmits(['inspect'])
 const auth = useAuthStore()
 const achievements = useAchievementsStore()
-const localPreview = computed(() => IS_DEMO_PREVIEW || achievements.designMode)
 const achievementGroups = computed(() => achievements.groups)
-const available = computed(() => achievements.catalog.filter(medal => localPreview.value ? !medal.hidden : medal.earned))
+const available = computed(() => achievements.catalog.filter(medal => localPreview ? !medal.hidden : medal.earned))
 const byCode = computed(() => new Map(available.value.map(medal => [medal.code, medal])))
 const saved = ref({ capacity: 8, codes: [] })
 const editing = ref(false)
@@ -30,7 +29,7 @@ const savedVersion = ref(0)
 let generation = 0
 let alive = true
 const owner = computed(() => auth.user?.id ?? null)
-const storageKey = computed(() => owner.value === null ? null : (achievements.designMode ? 'mirror.showcase.design.v2.' : 'mirror.showcase.v1.') + encodeURIComponent(owner.value))
+const storageKey = computed(() => owner.value === null ? null : 'mirror.showcase.design.v2.' + encodeURIComponent(owner.value))
 const slots = computed(() => Array.from({ length: saved.value.capacity }, (_, index) => byCode.value.get(saved.value.codes[index]) || null))
 const selected = computed(() => draftCodes.value.map(code => byCode.value.get(code)).filter(Boolean))
 const overCapacity = computed(() => draftCodes.value.length > draftCapacity.value)
@@ -65,7 +64,7 @@ async function loadRemote() {
   savedVersion.value = result.version
   return true
 }
-watch([owner, () => achievements.designMode], () => {
+watch(owner, () => {
   generation++
   editing.value = false
   draftCodes.value = []
@@ -73,7 +72,7 @@ watch([owner, () => achievements.designMode], () => {
   savedVersion.value = 0
   saving.value = false
   notice.value = error.value = ''
-  if (localPreview.value) readSaved()
+  if (localPreview) readSaved()
   else if (owner.value !== null) {
     const token = generation
     loadRemote().catch(() => { if (alive && token === generation) notice.value = '展架暂时无法读取，请稍后重试。' })
@@ -82,7 +81,7 @@ watch([owner, () => achievements.designMode], () => {
 
 async function openEditor() {
   if (saving.value) return
-  if (!localPreview.value) {
+  if (!localPreview) {
     try { if (!await loadRemote()) return } catch { notice.value = '展架暂时无法读取，请稍后重试。'; return }
   }
   draftCapacity.value = saved.value.capacity
@@ -107,29 +106,29 @@ function moveMedal(index, offset) {
   draftCodes.value = codes
 }
 async function save() {
-  if (!storageKey.value || overCapacity.value || saving.value) return
+  if (owner.value === null || overCapacity.value || saving.value) return
   const token = generation
   const next = { capacity: draftCapacity.value, codes: [...draftCodes.value] }
   saving.value = true
   try {
-    if (localPreview.value) localStorage.setItem(storageKey.value, JSON.stringify({ version: 1, ...next }))
+    if (localPreview) localStorage.setItem(storageKey.value, JSON.stringify({ version: 1, ...next }))
     else {
       const result = await achievementApi.saveShowcase({ ...next, expectedVersion: savedVersion.value })
       if (!alive || token !== generation) return
       savedVersion.value = result.version
     }
   } catch {
-    if (alive && token === generation) error.value = localPreview.value ? '本机保存失败，请检查浏览器存储权限后重试。' : '保存失败或展架已在其他页面更新。请保留当前选择，重新打开后重试。'
+    if (alive && token === generation) error.value = localPreview ? '本机保存失败，请检查浏览器存储权限后重试。' : '保存失败或展架已在其他页面更新。请保留当前选择，重新打开后重试。'
     return
   } finally {
     if (token === generation) saving.value = false
   }
   saved.value = next
-  notice.value = localPreview.value ? '展架已保存，在当前浏览器中保留。' : '展架已保存到你的账号。'
+  notice.value = localPreview ? '展架已保存，在当前浏览器中保留。' : '展架已保存到你的账号。'
   editing.value = false
 }
 function syncFromStorage(event) {
-  if (localPreview.value && event.key === storageKey.value && !editing.value) readSaved()
+  if (localPreview && event.key === storageKey.value && !editing.value) readSaved()
 }
 onMounted(() => window.addEventListener('storage', syncFromStorage))
 onBeforeUnmount(() => { alive = false; generation++; window.removeEventListener('storage', syncFromStorage) })

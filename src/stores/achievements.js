@@ -2,17 +2,15 @@ import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import { useAuthStore } from './auth'
 import { achievementApi } from '@/api/achievements'
-import { achievements as previewCatalog } from '@/constants/achievements'
 import { IS_DEMO_PREVIEW } from '@/preview/mode'
 import { achievementDesignCatalog } from '@/preview/achievementSets'
 import { notificationKey } from '@/utils/achievementNotifications'
 
 export const useAchievementsStore = defineStore('achievements', () => {
   const auth = useAuthStore()
-  const accountCatalog = ref(IS_DEMO_PREVIEW ? previewCatalog : [])
-  const designMode = ref(IS_DEMO_PREVIEW)
+  const accountCatalog = ref([])
   const artByCode = new Map(achievementDesignCatalog.map(item => [item.code, item]))
-  const catalog = computed(() => designMode.value ? achievementDesignCatalog : accountCatalog.value.map(item => {
+  const catalog = computed(() => IS_DEMO_PREVIEW ? achievementDesignCatalog : accountCatalog.value.map(item => {
     const art = artByCode.get(item.code)
     return art && !item.image && (!item.hidden || item.earned)
       ? { ...item, atlas: art.atlas, atlasIndex: art.atlasIndex } : item
@@ -26,7 +24,7 @@ export const useAchievementsStore = defineStore('achievements', () => {
   watch(() => auth.user?.id, () => {
     epoch++
     activeRequest = null
-    accountCatalog.value = IS_DEMO_PREVIEW ? previewCatalog : []
+    accountCatalog.value = []
     pending.value = []
     loading.value = false
     error.value = ''
@@ -67,5 +65,5 @@ export const useAchievementsStore = defineStore('achievements', () => {
     const acknowledged = new Set(batch.map(notificationKey))
     if (token === epoch) pending.value = pending.value.filter(item => !acknowledged.has(notificationKey(item)))
   }
-  return { catalog, groups, loading, error, pending, designMode, load, poll, acknowledgeBatch }
+  return { catalog, groups, loading, error, pending, load, poll, acknowledgeBatch }
 })

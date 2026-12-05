@@ -1,8 +1,9 @@
 <script setup>
 import { computed, onMounted, ref, useId, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
-import { achievementDifficulties, dialogueAchievement } from '@/constants/achievements'
+import { achievementDifficulties } from '@/constants/achievements'
 import { useAchievementsStore } from '@/stores/achievements'
+import { IS_DEMO_PREVIEW } from '@/preview/mode'
 import { achievementSets } from '@/preview/achievementSets'
 import AchievementMedal from '@/components/molecules/AchievementMedal.vue'
 import AchievementRating from '@/components/molecules/AchievementRating.vue'
@@ -13,6 +14,7 @@ const auth = useAuthStore()
 const store = useAchievementsStore()
 const achievements = computed(() => store.catalog)
 const achievementGroups = computed(() => store.groups)
+const earnedCount = computed(() => achievements.value.filter(medal => medal.earned).length)
 onMounted(() => store.load())
 const filter = ref('all')
 const query = ref('')
@@ -21,7 +23,7 @@ const difficulties = ref([1, 2, 3])
 const filtersOpen = ref(false)
 const filterToggle = ref(null)
 const filterPanelId = `achievement-filters-${useId()}`
-const expanded = ref(new Set(store.designMode ? ['R'] : []))
+const expanded = ref(new Set(IS_DEMO_PREVIEW ? ['R'] : []))
 const selected = ref(null)
 const reveal = ref(false)
 const descriptions = {
@@ -90,29 +92,26 @@ function closeMedal() {
   reveal.value = false
 }
 function previewDialogue() {
-  selected.value = achievements.value.find(item => item.code === 'D-01') || dialogueAchievement
+  if (!IS_DEMO_PREVIEW) return
+  selected.value = achievements.value.find(item => item.code === 'D-01')
   reveal.value = true
 }
 watch(() => auth.user?.id, () => { closeMedal(); store.load() })
-watch(() => store.designMode, () => { closeMedal(); resetFilters(); filtersOpen.value = false; expanded.value = new Set(store.designMode ? ['R'] : []) })
 </script>
 
 <template>
   <section class="achievement-hall" aria-label="成就章展区">
-    <div class="edition-switch">
-      <p>{{ store.designMode ? '新版章集预览 · 12 套 × 8 枚 · 24 枚支持镀层' : '我的账号成就' }}<small v-if="store.designMode">获得与镀层状态为演示，不计入账号进度。点开“可镀层”的章比较两种外观。</small></p>
-      <button type="button" :aria-pressed="store.designMode" @click="store.designMode = !store.designMode">{{ store.designMode ? '返回当前图鉴' : '查看新版章集' }}</button>
-    </div>
+    <p class="collection-label">{{ IS_DEMO_PREVIEW ? '成就章集演示' : '我的账号成就' }}<small v-if="IS_DEMO_PREVIEW">获得与镀层状态均为演示数据。</small></p>
     <p v-if="store.loading && !achievements.length" role="status">正在读取成就…</p>
     <div v-else-if="store.error && !achievements.length" role="alert">{{ store.error }} <button type="button" @click="store.load()">重新加载</button></div>
     <AchievementShowcase v-else @inspect="selected = $event" />
 
     <header class="achievement-shelf">
       <div><span>ETCHED MEDAL INDEX</span><h2>成就图鉴</h2></div>
-      <button type="button" class="feature-play" @click="previewDialogue"><span aria-hidden="true">▶</span> 首次对话解锁预览</button>
+      <button v-if="IS_DEMO_PREVIEW" type="button" class="feature-play" @click="previewDialogue"><span aria-hidden="true">▶</span> 首次对话解锁预览</button>
     </header>
     <div class="achievement-result-tools">
-      <span class="filter-count" role="status"><b>{{ visibleMedals.length }}</b> / {{ achievements.length }} 枚 <span>{{ visibleGroups.length }} 个章集</span></span>
+      <span v-if="achievements.length" class="filter-count" role="status">已获得 <b>{{ earnedCount }}</b> / {{ achievements.length }} 枚 <span v-if="filtering">符合筛选 {{ visibleMedals.length }} 枚</span><span v-else>{{ achievementGroups.length }} 个章集</span></span>
       <div class="catalog-actions">
         <button ref="filterToggle" type="button" class="filter-toggle" :aria-expanded="filtersOpen" :aria-controls="filterPanelId" @click="filtersOpen = !filtersOpen" @keydown.esc.stop.prevent="closeFilters">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M5 10h10M8 15h4" /></svg>
@@ -158,10 +157,10 @@ watch(() => store.designMode, () => { closeMedal(); resetFilters(); filtersOpen.
         <summary>
           <span class="category-chevron" aria-hidden="true">›</span>
           <span class="category-code">{{ group.id }}</span>
-          <h3>{{ store.designMode ? group.set.name : group.label }}<small>{{ group.medals.length }} / {{ group.total }}</small></h3>
-          <span class="category-description">{{ store.designMode ? group.set.description : descriptions[group.id] }}</span>
+          <h3>{{ IS_DEMO_PREVIEW ? group.set.name : group.label }}<small>{{ group.earned }} / {{ group.total }}</small></h3>
+          <span class="category-description">{{ IS_DEMO_PREVIEW ? group.set.description : descriptions[group.id] }}</span>
         </summary>
-        <div v-if="store.designMode && expanded.has(group.id)" class="set-progress"><span>已获得 {{ group.earned }} / 8</span><meter :value="group.earned" min="0" max="8" :aria-label="`${group.set.name}已获得 ${group.earned} 枚，共 8 枚`" /><span>镜闪 {{ group.plated }} 枚</span></div>
+        <div v-if="IS_DEMO_PREVIEW && expanded.has(group.id)" class="set-progress"><meter :value="group.earned" min="0" :max="group.total" :aria-label="`${group.set.name}已获得 ${group.earned} 枚，共 ${group.total} 枚`" /><span>镜闪 {{ group.plated }} 枚</span></div>
         <ul v-if="expanded.has(group.id)" class="medal-entries">
           <li v-for="(medal, index) in group.medals" :key="medal.code" :style="{ '--entry-delay': `${index * 18}ms` }">
             <button type="button" class="medal-entry" :class="{ 'entry-earned': medal.earned, 'entry-plated': medal.plated }" :style="{ '--badge-ink': medal.group.ink }" @click="selected = medal">
@@ -179,8 +178,8 @@ watch(() => store.designMode, () => { closeMedal(); resetFilters(); filtersOpen.
         </ul>
       </details>
     </div>
-    <div v-if="!visibleMedals.length" class="medal-no-results" role="status"><p>没有符合当前条件的成就。</p><button type="button" @click="resetFilters">重置筛选 ↻</button></div>
-    <AchievementDialog :medal="selected" :reveal="reveal" @close="closeMedal" @preview="previewDialogue" />
+    <div v-if="achievements.length && !visibleMedals.length" class="medal-no-results" role="status"><p>没有符合当前条件的成就。</p><button type="button" @click="resetFilters">重置筛选 ↻</button></div>
+    <AchievementDialog :medal="selected" :reveal="reveal" :preview-mode="IS_DEMO_PREVIEW" @close="closeMedal" @preview="previewDialogue" />
   </section>
 </template>
 
