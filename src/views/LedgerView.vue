@@ -9,6 +9,7 @@ import LedgerDialog from '@/components/ledger/LedgerDialog.vue'
 import LedgerEntryEditor from '@/components/ledger/LedgerEntryEditor.vue'
 import LedgerPlanning from '@/components/ledger/LedgerPlanning.vue'
 import MobileSummaryButton from '@/components/molecules/MobileSummaryButton.vue'
+import MobileDesktopButton from '@/components/molecules/MobileDesktopButton.vue'
 
 const route = useRoute(), router = useRouter(), toast = useToastStore()
 const today = ref(shanghaiToday())
@@ -175,6 +176,7 @@ onBeforeUnmount(() => { clearInterval(clock); requestSerial++; detailSerial++; d
         <div class="ledger-masthead-actions">
           <button class="ledger-main-action" type="button" @click="openEditor()">＋ 记一笔</button>
           <MobileSummaryButton />
+          <MobileDesktopButton />
         </div>
       </header>
 

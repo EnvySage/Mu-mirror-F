@@ -88,7 +88,7 @@ function handleNav(item) {
   transition: color .18s ease, transform .18s ease;
 }
 .nav-icon { width: 44px; height: 30px; display: grid; place-items: center; }
-.explore-badge{position:absolute;top:2px;right:calc(50% - 17px);width:5px;height:5px;background:var(--pink);border-radius:50%}
+.explore-badge{position:absolute;top:1px;right:calc(50% - 18px);width:7px;height:7px;background:#ff2e63;border-radius:50%;box-shadow:0 0 0 2px #07194b,0 0 8px #ff2e63b8}
 .nav-icon svg { width: 21px; height: 21px; }
 .nav-label { font-size: 11px; line-height: 16px; }
 .nav-item.active { color: #f8fbff; }

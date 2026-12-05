@@ -62,10 +62,18 @@ function updateChatViewport() {
   chatViewportTop.value = window.visualViewport?.offsetTop || 0
 }
 let cleanupUiSfx = null
+let mobileMediaQuery = null
+let viewportResizeObserver = null
 onMounted(() => {
   updateChatViewport()
   presentation.updateWidth()
   cleanupUiSfx = installUiSfxDelegate(document.body)
+  mobileMediaQuery = window.matchMedia?.('(max-width: 899px)') || null
+  mobileMediaQuery?.addEventListener?.('change', presentation.updateWidth)
+  if (typeof ResizeObserver !== 'undefined') {
+    viewportResizeObserver = new ResizeObserver(presentation.updateWidth)
+    viewportResizeObserver.observe(document.documentElement)
+  }
   window.visualViewport?.addEventListener('resize', updateChatViewport)
   window.visualViewport?.addEventListener('scroll', updateChatViewport)
   window.addEventListener('resize', updateChatViewport)
@@ -73,6 +81,8 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   cleanupUiSfx?.()
+  mobileMediaQuery?.removeEventListener?.('change', presentation.updateWidth)
+  viewportResizeObserver?.disconnect()
   window.visualViewport?.removeEventListener('resize', updateChatViewport)
   window.visualViewport?.removeEventListener('scroll', updateChatViewport)
   window.removeEventListener('resize', updateChatViewport)
@@ -230,7 +240,7 @@ watch(() => route.name, () => {
   .presentation-mode-desktop :deep(.sidebar-bottom) { display:block; margin-top:auto; padding:0; }
   .presentation-mode-desktop :deep(.sidebar-bottom .settings-row) { display:flex; justify-content:center; padding:12px 0; font-size:0; }
   .presentation-mode-desktop :deep(.sidebar-bottom .settings-row svg) { display:block; }
-  .presentation-mode-desktop :deep(.sidebar-bottom .presentation-mode-button) { justify-content:center; padding:12px 0; font-size:0; }
+  .presentation-mode-desktop :deep(.sidebar-bottom .presentation-mode-button) { justify-content:center; padding:12px 0; font-size:0; color:var(--cyan); }
   .presentation-mode-desktop :deep(.sidebar-bottom .presentation-mode-button svg) { display:block; }
   .presentation-mode-desktop :deep(.sidebar-bottom .pending) { display:none; }
   .presentation-mode-desktop :deep(.user-row), .presentation-mode-desktop :deep(.author), .presentation-mode-desktop :deep(.projects) { display:none; }
@@ -239,6 +249,12 @@ watch(() => route.name, () => {
   .presentation-mode-desktop :deep(.nav-row) { justify-content:center; padding:8px; }
   .presentation-mode-desktop :deep(.nav-row span) { display:none; }
   .presentation-mode-desktop :deep(.nav-row svg) { width:22px; height:22px; }
+  .presentation-mode-desktop :deep(.sidebar-music) { padding:8px 5px; }
+  .presentation-mode-desktop :deep(.music-widget) { --dock-h:48px; }
+  .presentation-mode-desktop :deep(.music-idle-hud), .presentation-mode-desktop :deep(.music-band), .presentation-mode-desktop :deep(.music-timeline), .presentation-mode-desktop :deep(.chassis-rail) { display:none; }
+  .presentation-mode-desktop :deep(.music-chassis) { inset:0; }
+  .presentation-mode-desktop :deep(.music-disclosure) { left:50%; top:50%; width:34px; height:34px; transform:translate(-50%, -50%); }
+  .presentation-mode-desktop :deep(.music-disclosure::before) { inset:-6px; }
 }
 .presentation-mode-mobile.is-chat-fullscreen { position:fixed; top:var(--chat-viewport-top,0px); left:0; width:100%; height:var(--chat-viewport-height,100dvh); overflow:hidden; }
 .presentation-mode-mobile.is-chat-fullscreen .main { padding-bottom:0; }

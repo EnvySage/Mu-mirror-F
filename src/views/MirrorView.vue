@@ -1,13 +1,15 @@
 <script setup>
 import { computed, nextTick, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import LedgerMirrorDigest from '@/components/ledger/LedgerMirrorDigest.vue'
 import DisciplineSummary from '@/components/molecules/DisciplineSummary.vue'
 import MobileSummaryButton from '@/components/molecules/MobileSummaryButton.vue'
+import MobileDesktopButton from '@/components/molecules/MobileDesktopButton.vue'
 import { useMirrorView } from '@/composables/useMirrorView'
 const { SnapshotReader, TarotEntry, StatisticsDeck, PortraitCollage, SelectMenu, PageMasthead, MirrorStage, mirror, statsStore, todoStore, ui, mirrorStage, preparingGeneration, mirrorBusy, reloadMirror, mirrorName, openTodoCount, stats, justSettled, moodSegments, learningEvidence, chains, openTodoRecord, moodLegend, freqSummary, statsFirstLoad, statsUnavailable, shortDateTime, timeline, TIMELINE_RETENTION, timelineNote, onViewSnapshot, snapshotReadSource, onBackToLatest, compareMode, compareAId, compareBId, toggleCompare, compareA, compareB, compareLoading, driftDelta, driftDeltaLabel, driftDeltaTier, compareReady, compareAOptions, compareBOptions, onGenerate, ghostMonth, monthLabel, invalidationReasonText, ghostMonthOptions, confirmingMonth, cancelMonthConfirmButton, requestMonthGeneration, closeMonthConfirmation, onGenerateMonthly, confirmMonthGeneration } = useMirrorView()
 
 const route = useRoute()
+const router = useRouter()
 const mobileProfileOpen = ref(false)
 const profileHeading = ref(null)
 const mobileHistoryExpanded = ref(false)
@@ -75,6 +77,7 @@ function mobileHistoryDate(node) {
       {{ preparingGeneration || mirror.generating ? '正在显影…' : '生成新快照' }}
     </button>
     <MobileSummaryButton />
+    <MobileDesktopButton />
     </div>
   </header>
   <PageMasthead v-else title="我的镜子" english="MY REFLECTION" description="回望记录，看见这段时间的自己">
@@ -90,7 +93,7 @@ function mobileHistoryDate(node) {
   { value: statsUnavailable ? '—' : stats[1].display, label: '个活跃日' },
   { value: statsUnavailable ? '—' : statsStore.todo.completed, label: '件已完成' },
   ]"
-  @select="onViewSnapshot" @write="ui.openWriteModal()" @read="toggleMobileProfile"
+  @select="onViewSnapshot" @write="ui.openWriteModal()" @read="toggleMobileProfile" @chat="router.push({ name: 'chat' })"
   >
     <template #after-surface>
       <div id="mirror-mobile-profile" />

@@ -29,6 +29,10 @@
 .mobile-mirror-generate svg,
 .mobile-mirror-tools svg { flex-shrink: 0; width: 16px; height: 16px; color: #8df3ff; }
 .mobile-mirror-generate:focus-visible { outline: 2px solid #a4f4ff; outline-offset: -4px; }
+@media (max-width: 360px) {
+  .mobile-mirror-masthead h1 { font-size: 24px; }
+  .mobile-mirror-generate { padding: 0 8px; min-height: 40px; font-size: 11px; }
+}
 .mobile-mirror-generate:disabled { cursor: wait; opacity: .72; }
 
 .mobile-recent-status {

@@ -16,8 +16,10 @@ import ToolTrail from '@/components/molecules/ToolTrail.vue'
 import FileTypeIcon from '@/components/atoms/FileTypeIcon.vue'
 import ChatMessageContent from '@/components/molecules/ChatMessageContent.vue'
 import DiaryRecallDiagnostics from '@/components/molecules/DiaryRecallDiagnostics.vue'
+import { usePresentationMode } from '@/composables/usePresentationMode'
 import { parseCitations, citeTitle } from '@/utils/chatViewCitations'
 
+const presentation = usePresentationMode()
 const showDiaryDiagnostics = import.meta.env.DEV && import.meta.env.VITE_DIARY_RECALL_DIAGNOSTICS === 'true'
 
 const {
@@ -43,6 +45,7 @@ const {
       <div class="mobile-chat-title"><strong>另一个我</strong><span role="status">{{ chat.sending ? '正在回复…' : '与我对话' }}</span></div>
       <button type="button" aria-label="历史会话" @click="openHistory"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2.6 7M3 5v6h6M12 7v5l3 2" /></svg><span>历史</span></button>
       <button type="button" aria-label="返回今日对话" :disabled="chat.sending" @click="onNewSession"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg><span>今日</span></button>
+      <button type="button" class="mobile-chat-desktop" aria-label="切换到桌面布局" title="切换到桌面布局" @click="presentation.toggleMode()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18v12H3zM8 20h8m-4-4v4" /></svg><span>桌面</span></button>
       <button type="button" aria-label="更多对话操作" aria-haspopup="dialog" :aria-expanded="showMore" aria-controls="chat-more-dialog" @click="showMore = true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg><span>更多</span></button>
     </header>
     <Teleport to="body"><dialog v-if="isMobile" id="chat-more-dialog" ref="moreDialog" class="chat-more-dialog" aria-labelledby="chat-more-heading" @cancel.prevent="showMore = false" @close="showMore = false" @click="e => { if (e.target === moreDialog) { const r = moreDialog.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) showMore = false } }">

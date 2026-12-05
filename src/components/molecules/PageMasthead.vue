@@ -1,6 +1,7 @@
 <script setup>
 import { useUIStore } from '@/stores/ui'
 import MobileSummaryButton from './MobileSummaryButton.vue'
+import MobileDesktopButton from './MobileDesktopButton.vue'
 
 defineProps({ title: String, english: String, description: String })
 const ui = useUIStore()
@@ -8,7 +9,7 @@ const ui = useUIStore()
 <template>
   <header class="masthead" :class="{ 'masthead--mobile': ui.isMobile }">
     <div class="masthead-titles"><span class="masthead-en" aria-hidden="true">{{ english }}</span><div class="masthead-copy"><h1>{{ title }}</h1><p v-if="description">{{ description }}</p></div></div>
-    <div v-if="$slots.default || ui.isMobile" class="masthead-actions"><slot /><MobileSummaryButton /></div>
+    <div v-if="$slots.default || ui.isMobile" class="masthead-actions"><slot /><MobileSummaryButton /><MobileDesktopButton /></div>
   </header>
 </template>
 <style scoped>

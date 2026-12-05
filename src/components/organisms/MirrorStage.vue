@@ -19,7 +19,7 @@ const props = defineProps({
   loading: Boolean,
   generating: Boolean,
 })
-const emit = defineEmits(['select', 'write', 'read'])
+const emit = defineEmits(['select', 'write', 'read', 'chat'])
 const surface = ref(null)
 const deck = ref(null)
 const readButton = ref(null)
@@ -88,6 +88,11 @@ function moveFocus(event, index) {
   cards[next]?.focus({ preventScroll: true })
   cards[next]?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
 }
+function onSurfaceClick(event) {
+  if (props.busy || shattering.value) return
+  if (event.target?.closest?.('button, a, summary, [role="button"], .surface-metrics')) return
+  emit('chat')
+}
 onBeforeUnmount(() => { artTween?.kill(); observer?.disconnect(); revealEffect?.cancel(); motionPreference?.removeEventListener('change', onMotionPreference) })
 onMounted(() => {
   growth.refresh()
@@ -99,7 +104,7 @@ defineExpose({ surface, capture, reveal, readButton })
 
 <template>
   <section class="mirror-composition" :class="{ 'mirror-composition--mobile': mobile }" :aria-label="mobile ? '镜面与五维成长' : '镜面与历史画像'">
-    <div ref="surface" class="mirror-surface has-growth" :class="{ 'is-shattering': shattering, 'in-view': inView }" @pointermove="moveArt" @pointerleave="resetArt">
+    <div ref="surface" class="mirror-surface has-growth" :class="{ 'is-shattering': shattering, 'in-view': inView, 'is-chat-clickable': !busy && !shattering }" @click="onSurfaceClick" @pointermove="moveArt" @pointerleave="resetArt">
       <div class="surface-art" aria-hidden="true" />
       <span v-if="!mobile" class="surface-watermark" aria-hidden="true">REFLECT<br>YOURSELF.</span>
       <div ref="mirrorArt" class="kinetic-mirror" :class="{ 'mirror-returned': geometryVisible }" aria-hidden="true">
@@ -136,18 +141,28 @@ defineExpose({ surface, capture, reveal, readButton })
         <p v-if="profile" :key="currentId" class="surface-summary">{{ profile.overall_summary || '这份快照暂无总体总结。' }}</p>
         <p v-else-if="generating || loading" class="surface-summary" role="status">{{ generating ? '正在整理你的经历、成长和近期状态。' : '正在查找可查阅的快照。' }}</p>
         <p v-else class="surface-summary">还没有画像快照。</p>
-        <button v-if="profile" ref="readButton" type="button" class="surface-read" :aria-expanded="reading" aria-controls="mirror-mobile-profile" @click="emit('read', $event)">
-          {{ reading ? '收起完整画像' : '查看完整画像' }} <span aria-hidden="true">{{ reading ? '↑' : '↗' }}</span>
-        </button>
-        <button v-else-if="!loading && !generating" type="button" class="surface-write" @click="emit('write')">留下第一条记录 <span aria-hidden="true">＋</span></button>
+        <div class="surface-actions--mobile">
+          <button v-if="profile" ref="readButton" type="button" class="surface-read" :aria-expanded="reading" aria-controls="mirror-mobile-profile" @click="emit('read', $event)">
+            {{ reading ? '收起完整画像' : '查看完整画像' }} <span aria-hidden="true">{{ reading ? '↑' : '↗' }}</span>
+          </button>
+          <button v-else-if="!loading && !generating" type="button" class="surface-write" @click="emit('write')">留下第一条记录 <span aria-hidden="true">＋</span></button>
+          <button type="button" class="surface-chat" :disabled="busy || shattering" @click="emit('chat')">
+            与镜子对话 <span aria-hidden="true">↗</span>
+          </button>
+        </div>
       </div>
       <div v-else class="surface-copy">
         <span class="surface-date">{{ activeNode?.label || '属于你的生活切面' }}<i />{{ activeNode?.type === 'monthly' ? '月度画像' : '我的镜子' }}</span>
         <h2 v-if="profile"><span>这一面，</span><br><em>是此刻的你。</em></h2>
         <h2 v-else>从一条记录，<br>看见自己。</h2>
         <p :key="currentId" class="surface-summary">{{ summary }}</p>
-        <button v-if="!profile" class="surface-write" @click="emit('write')">留下第一条记录 <span aria-hidden="true">＋</span></button>
-        <div v-else class="surface-signature"><span />每个阶段，都有自己的光。</div>
+        <div class="surface-desktop-actions">
+          <button v-if="!profile" class="surface-write" @click="emit('write')">留下第一条记录 <span aria-hidden="true">＋</span></button>
+          <div v-else class="surface-signature"><span />每个阶段，都有自己的光。</div>
+          <button type="button" class="surface-chat surface-chat--desktop" :disabled="busy || shattering" @click="emit('chat')">
+            与镜子对话 <span aria-hidden="true">↗</span>
+          </button>
+        </div>
       </div>
       <div v-if="!mobile" class="surface-edition" aria-hidden="true"><b>{{ month || 'M' }}</b><span>{{ activeNode?.type === 'monthly' ? '月的镜子' : '生活的切面' }}</span></div>
       <div v-if="!mobile" class="surface-metrics" aria-label="近 30 天统计">
@@ -298,6 +313,13 @@ defineExpose({ surface, capture, reveal, readButton })
 .surface-copy h2 span{display:inline-block;background:#eefdff;color:#071832;padding:0 10px;box-shadow:5px 5px 0 #02132c}
 .surface-copy h2 em{display:inline-block;background:#68edff;color:#041a35;font-style:normal;padding:0 10px;margin-top:8px;white-space:nowrap;box-shadow:5px 5px 0 #02132c}
 .surface-summary{font-size:12px;max-width:36ch;line-height:1.8;margin-top:25px;-webkit-line-clamp:3;color:#d3e8ff}
+.surface-desktop-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-top:14px}
+.surface-desktop-actions .surface-signature,.surface-desktop-actions .surface-write{margin-top:0}
+.surface-chat--desktop{display:inline-flex;align-items:center;gap:7px;padding:6px 13px;border:1px solid #6ae9ff8c;border-radius:3px 9px 3px 6px;background:linear-gradient(120deg,#0f3979e6,#1655aed9);color:#dafaff;font-size:12px;font-weight:800;box-shadow:3px 3px 0 #02132c;transform:skewX(-6deg);transition:transform .2s,border-color .2s,background .2s}
+.surface-chat--desktop:hover:not(:disabled),.mirror-surface.is-chat-clickable:hover .surface-chat--desktop{border-color:#adf8ff;background:linear-gradient(120deg,#164fa3,#1f6ed9);transform:skewX(-6deg) translateY(-1px)}
+.surface-chat--desktop:focus-visible{outline:2px solid #9df7ff;outline-offset:3px}
+.surface-chat--desktop:disabled{opacity:.55;cursor:wait}
+.mirror-surface.is-chat-clickable{cursor:pointer}
 .surface-signature{margin-top:14px;font-size:10px}.surface-edition{top:23px;right:22px}.surface-edition b{font-size:45px}.surface-edition span{font-size:9px}
 .surface-metrics{min-height:72px;background:#03132df2;padding:14px clamp(20px,3.2vw,40px);gap:24px}.surface-metrics b{font:italic 800 32px/1 var(--font-display);color:#6defff}.surface-metrics>div{gap:8px}.surface-metrics span{font-size:10px}
 

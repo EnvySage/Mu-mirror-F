@@ -4,9 +4,12 @@ import { useRoute } from 'vue-router'
 import AchievementCollection from '@/components/organisms/AchievementCollection.vue'
 import TarotCollection from '@/components/tarot/TarotCollection.vue'
 import MobileSummaryButton from '@/components/molecules/MobileSummaryButton.vue'
+import MobileDesktopButton from '@/components/molecules/MobileDesktopButton.vue'
 import { useAchievementsStore } from '@/stores/achievements'
+import { useUIStore } from '@/stores/ui'
 
 const route = useRoute()
+const ui = useUIStore()
 const achievementStore = useAchievementsStore()
 const showingTarot = ref(route.query.hall === 'tarot')
 const content = ref(null)
@@ -25,7 +28,10 @@ watch(() => route.query.hall, hall => {
           <div class="gallery-heading">
             <span class="gallery-edition">MIRROR / COLLECTIONS</span>
             <h1><span class="gallery-title">展览馆</span><span class="gallery-wordmark" aria-hidden="true">GALLERY</span></h1>
-            <MobileSummaryButton class="gallery-summary-button" />
+            <div v-if="ui.isMobile" class="gallery-mobile-actions">
+              <MobileSummaryButton />
+              <MobileDesktopButton />
+            </div>
           </div>
           <nav class="gallery-halls" aria-label="展区">
             <RouterLink :to="{ name: 'gallery' }" :aria-current="!showingTarot ? 'page' : undefined">
@@ -57,7 +63,7 @@ watch(() => route.query.hall, hall => {
 :global(.presentation-mode-mobile .gallery-title) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 :global(.presentation-mode-mobile .gallery-heading) { display: flex; align-items: center; gap: 12px; }
 :global(.presentation-mode-mobile .gallery-heading h1) { margin-top: 0; }
-.gallery-summary-button { margin-inline-start: auto; }
+.gallery-mobile-actions { display: flex; align-items: center; gap: 6px; margin-inline-start: auto; flex-shrink: 0; }
 .gallery-halls { display: flex; justify-content: end; gap: 6px; padding: 3px 7px 3px 3px; }
 .gallery-halls a { --ticket: #70effb; position: relative; isolation: isolate; display: flex; align-items: center; gap: 8px; padding: 8px 16px 8px 13px; min-width: 0; min-height: 51px; color: #d8ebff; text-decoration: none; transition: transform .22s var(--motion-shift); }
 .gallery-halls a::before, .gallery-halls a::after { content: ''; position: absolute; z-index: -1; inset: 0; clip-path: polygon(10px 0,100% 6%,calc(100% - 8px) 100%,0 94%); }

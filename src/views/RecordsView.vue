@@ -19,6 +19,7 @@ import { recordDraftOf, recordIdOf, recordWorkflowState } from '@/utils/recordWo
 import ActionCard from '@/components/organisms/ActionCard.vue'
 import RecordsSidebar from '@/components/organisms/RecordsSidebar.vue'
 import PageMasthead from '@/components/molecules/PageMasthead.vue'
+import MobileDesktopButton from '@/components/molecules/MobileDesktopButton.vue'
 import { useDisciplineDay } from '@/composables/useDisciplineDay'
 import { useDialogFocus, prepareDialogFocusHandoff } from '@/composables/useDialogFocus'
 import { stableVariant, prefersReducedMotion } from '@/motion/core'
@@ -402,6 +403,7 @@ function onRetryRecord(record) {
             aria-haspopup="dialog" @click="showSidebarDrawer = true">
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>
           </button>
+          <MobileDesktopButton />
         </div>
       </header>
       <PageMasthead v-else title="日常记录" english="DAILY RECORDS" :description="mastheadDescription">

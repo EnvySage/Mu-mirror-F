@@ -15,14 +15,14 @@ const today = new Date()
 const dateLabel = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit' }).format(today)
 const weekday = new Intl.DateTimeFormat('en', { timeZone: 'Asia/Shanghai', weekday: 'short' }).format(today)
 const nav = [
- { page:'tarot', label:'偶然回声', en:'TAROT', path:'M6 2h12v20H6zM12 6l3 6-3 6-3-6z' },
- { page:'gallery', label:'展览馆', en:'GALLERY', path:'M3 4h18v16H3zM6 7h12v10H6zM12 8l3 4-3 4-3-4z' },
- { page:'records', label:'日常记录', en:'RECORDS', path:'M4 5h16M4 12h16M4 19h10' },
+ { page:'records', label:'日常记录', en:'RECORDS', path:'M4 5h16M4 12h16M4 19h10', featured: true },
  { page:'calendar', label:'时间日历', en:'CALENDAR', path:'M8 2v5M16 2v5M3 10h18M4 5h16v16H4z' },
  { page:'ledger', label:'记账与愿望', en:'LEDGER', path:'M5 3h14v18l-3-2-4 2-4-2-3 2zM8 8h8M8 12h8M8 16h5' },
  { page:'mirror', label:'我的镜子', en:'MIRROR', path:'M12 3a8 8 0 1 0 0 16 8 8 0 0 0 0-16ZM12 19v3M8 22h8M8 10l3-3' },
  { page:'chat', label:'与我对话', en:'DIALOGUE', path:'M4 4h16v13H9l-5 4V4zM8 9h8M8 13h5' },
  { page:'vault', label:'记忆资产', en:'ARCHIVE', path:'M3 4h18v5H3zM5 9v12h14V9M9 13h6' },
+ { page:'gallery', label:'展览馆', en:'GALLERY', path:'M3 4h18v16H3zM6 7h12v10H6zM12 8l3 4-3 4-3-4z' },
+ { page:'tarot', label:'偶然回声', en:'TAROT', path:'M6 2h12v20H6zM12 6l3 6-3 6-3-6z' },
 ]
 const projects = [{ label:'MU聊',url:'http://112.74.94.42:90/' },{ label:'XS Blog',url:'https://envysage.github.io/XS-Blog/' },{ label:'暮云音乐',url:'http://112.74.94.42/' }]
 function switchPage(page) {
@@ -40,7 +40,7 @@ function switchPage(page) {
   <div class="sidebar-date"><strong>{{ dateLabel.replace('/', '.') }}</strong><span>{{ weekday }}<i>今天也值得被记住</i></span></div>
   <nav ref="navEl" class="sidebar-nav">
    <div ref="trackEl" class="nav-track" aria-hidden="true" />
-   <button v-for="item in nav" :key="item.page" :class="['nav-row',{active:activePage===item.page}]" :aria-current="activePage===item.page?'page':undefined" @click="switchPage(item.page)">
+   <button v-for="item in nav" :key="item.page" :class="['nav-row',{active:activePage===item.page,'is-featured':item.featured}]" :aria-current="activePage===item.page?'page':undefined" @click="switchPage(item.page)">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path :d="item.path" /></svg>
     <span><b>{{ item.en }}</b><small>{{ item.label }}</small></span><span v-if="activePage===item.page" class="nav-arrow" aria-hidden="true">◀</span>
    </button>
@@ -48,7 +48,7 @@ function switchPage(page) {
   <button class="sidebar-write" @click="ui.openWriteModal()"><span aria-hidden="true">＋</span> 写下此刻 <small>NEW RECORD</small></button>
   <div class="sidebar-bottom">
    <button :class="['settings-row',{active:activePage==='settings'}]" @click="switchPage('settings')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 7h16M4 17h16M9 4v6M15 14v6"/></svg>设置<span v-if="glossary.pendingCount" class="pending">{{ glossary.pendingCount }}</span></button>
-   <button class="presentation-mode-button" @click="presentation.requestMode('mobile')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="7" y="2" width="10" height="20" rx="1.5"/><path d="M10 5h4M11 19h2"/></svg>手机布局</button>
+   <button class="presentation-mode-button" type="button" aria-label="切换到手机布局" title="切换到手机布局" @click="presentation.toggleMode()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="7" y="2" width="10" height="20" rx="1.5"/><path d="M10 5h4M11 19h2"/></svg>手机布局</button>
    <div class="user-row"><div class="user-avatar">{{ (auth.user?.username || 'M').slice(0,1).toUpperCase() }}</div><div><strong>{{ auth.user?.username || 'Mirror' }}</strong><span>属于你的生活存档</span></div><span class="online-dot" title="已登录" /></div>
    <a class="author" href="https://github.com/EnvySage" target="_blank" rel="noopener noreferrer">Made by EnvySage <span>↗</span></a>
    <div class="projects"><a v-for="p in projects" :key="p.label" :href="p.url" target="_blank" rel="noopener noreferrer">{{ p.label }}</a></div>
@@ -74,6 +74,12 @@ function switchPage(page) {
 .nav-row { height:var(--nav-row-height); min-height:var(--nav-row-height); z-index:1; }
 .nav-track { position:absolute; left:0; top:0; height:var(--nav-row-height); opacity:0; border-radius:10px 4px 10px 4px; background:linear-gradient(120deg,#5df2ff,#38d9f0); border-left:3px solid white; box-shadow:0 12px 26px -8px #50edfa70,4px 4px 0 var(--electric),inset 0 1px 0 #ffffffa6; pointer-events:none; }
 .nav-row.active::before { background:none; border-color:transparent; box-shadow:none; }
+.nav-row.is-featured:not(.active) { color:#f2f9ff; }
+.nav-row.is-featured:not(.active)::before { border-radius:10px 4px 10px 4px; background:linear-gradient(118deg,#50edfa33,#1762ff47 68%,#0a24685e); border-left-color:var(--cyan); box-shadow:3px 3px 0 #ee246ab8,inset 0 1px 0 #b8f7ff52; }
+.nav-row.is-featured:not(.active) svg { color:var(--cyan); }
+.nav-row.is-featured:not(.active) b { color:#ffffff; text-shadow:0 0 14px #50edfa44; }
+.nav-row.is-featured:not(.active) small { color:#9eefff; font-weight:600; }
+.nav-row.is-featured:not(.active):hover::before { background:linear-gradient(118deg,#50edfa47,#1762ff59 68%,#0a246873); box-shadow:4px 4px 0 var(--pink),inset 0 1px 0 #d4fbff70; }
 @media(max-height:980px){
   .sidebar-scroll{padding:14px 14px 10px}
   .brand-icon{width:36px;height:36px}

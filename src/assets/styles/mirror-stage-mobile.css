@@ -80,6 +80,15 @@
 .mirror-composition--mobile .mirror-facets { filter: drop-shadow(5px 7px 0 #06123099); }
 .mirror-composition--mobile .mirror-float-b { fill: #7eb8e4; }
 
+.mirror-composition--mobile .surface-actions--mobile {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  width: 100%;
+  margin-top: auto;
+}
+
 .surface-copy--mobile .surface-read,
 .mirror-composition--mobile .surface-copy--mobile .surface-write {
   display: inline-flex;
@@ -87,7 +96,7 @@
   gap: 8px;
   min-height: 44px;
   max-width: 100%;
-  margin: auto 0 0;
+  margin: 0;
   padding: 0;
   background: none;
   color: #a4f4ff;
@@ -95,8 +104,30 @@
   font-weight: 800;
 }
 
+.mirror-composition--mobile .surface-copy--mobile .surface-chat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 4px 11px;
+  border: 1px solid #68edff8c;
+  border-radius: 3px 8px 3px 6px;
+  background: linear-gradient(125deg, #103978cc, #1a5eb9cc);
+  color: #dffbff;
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: 2px 2px 0 #07194b;
+  transform: skewX(-6deg);
+}
+
+.mirror-composition--mobile .surface-copy--mobile .surface-chat:disabled {
+  opacity: .55;
+  cursor: wait;
+}
+
 .surface-copy--mobile .surface-read:focus-visible,
-.mirror-composition--mobile .surface-copy--mobile .surface-write:focus-visible { outline-color: #a4f4ff; }
+.mirror-composition--mobile .surface-copy--mobile .surface-write:focus-visible,
+.mirror-composition--mobile .surface-copy--mobile .surface-chat:focus-visible { outline: 2px solid #a4f4ff; outline-offset: 2px; }
 
 .mirror-composition--mobile .growth-star-origin {
   position: relative;

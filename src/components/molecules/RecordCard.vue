@@ -231,10 +231,10 @@ const userTags = computed(() => {
 @media(max-width:599px){.record-card{padding:17px 18px}.record-meta{flex-wrap:wrap;gap:7px}.record-title{font-size:15px}}
 /* Picking a record feels like lifting it off the stack. */
 .record-layout { min-width:0; width:100%; }
-.record-card { width:100%; transform-origin:50% 75%; transition:box-shadow .2s,border-color .2s; }
+.record-card { width:100%; transform-origin:50% 75%; transition:box-shadow .28s ease,border-color .28s ease; }
 .record-card.active { border-color:var(--cyan); box-shadow:0 0 0 1px #50edfa50,8px 14px 0 #020c3440; }
 @media(hover:hover) {
- .record-card:hover { z-index:3; box-shadow:0 13px 28px #01092340,0 0 0 1px #50edfa70; }
+ .record-card:hover { z-index:2; box-shadow:0 13px 28px #01092340,0 0 0 1px #50edfa70; }
 }
 @media(prefers-reduced-motion:reduce) { .record-card { transition:none; } .record-card.arrival { animation:none; border-color:var(--cyan); } }
 </style>

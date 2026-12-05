@@ -55,6 +55,11 @@
 .mobile-chat-title { min-width:0; flex:1; padding:0 5px; }
 .mobile-chat-title strong { display:block; font-size:15px; line-height:22px; }
 .mobile-chat-title span { display:block; color:#a6bfd0; font-size:11px; line-height:16px; }
+@media (max-width: 360px) {
+  .mobile-chat-toolbar { padding-inline: 4px; }
+  .mobile-chat-toolbar button { min-width: 38px; padding: 4px 2px; }
+  .mobile-chat-title strong { font-size: 13px; }
+}
 .mobile-chat .page-content { padding:0!important; }
 .mobile-chat .chat-layout { flex-direction:column; gap:0; }
 .mobile-chat .chat-wrap { max-width:none; padding:0; margin:0; background:#101b2b; filter:none; }

@@ -1,6 +1,6 @@
 import { computed, ref } from 'vue'
 import { useUIStore } from '@/stores/ui'
-import { resolvePresentationMode } from '@/utils/presentation'
+import { resolvePresentationMode, resolveTogglePreference } from '@/utils/presentation'
 
 const STORAGE_KEY = 'mirror.presentation-mode'
 function readPreference() {
@@ -11,14 +11,18 @@ function writePreference(value) {
   try { window.localStorage.setItem(STORAGE_KEY, value) }
   catch { /* Keep the current mode in memory when browser storage is restricted. */ }
 }
+function currentViewportWidth() {
+  if (typeof window === 'undefined') return 900
+  return window.innerWidth || document.documentElement?.clientWidth || 900
+}
 const stored = readPreference()
 const override = ref(['auto', 'desktop', 'mobile'].includes(stored) ? stored : 'auto')
-const mode = ref(resolvePresentationMode(override.value, typeof window !== 'undefined' ? window.innerWidth : 900))
+const mode = ref(resolvePresentationMode(override.value, currentViewportWidth()))
 
 export function usePresentationMode() {
   const ui = useUIStore()
   function updateWidth() {
-    mode.value = resolvePresentationMode(override.value, window.innerWidth)
+    mode.value = resolvePresentationMode(override.value, currentViewportWidth())
     ui.isMobile = mode.value === 'mobile'
   }
   function requestMode(nextMode) {
@@ -27,6 +31,9 @@ export function usePresentationMode() {
     writePreference(nextMode)
     updateWidth()
   }
+  function toggleMode() {
+    requestMode(resolveTogglePreference(mode.value, currentViewportWidth()))
+  }
   ui.isMobile = mode.value === 'mobile'
-  return { mode: computed(() => mode.value), override: computed(() => override.value), requestMode, updateWidth }
+  return { mode: computed(() => mode.value), override: computed(() => override.value), requestMode, toggleMode, updateWidth }
 }

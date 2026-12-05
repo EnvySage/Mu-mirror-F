@@ -36,10 +36,10 @@ export function bindCardMotion(surface) {
   let moveY, rotateX, rotateY, lightOpacity, lightX, lightY
   scope.run(() => {
     gsap.set(surface, { transformPerspective: 1100 })
-    moveY = gsap.quickTo(surface, 'y', { duration: 0.16, ease: 'power2.out' })
-    rotateX = gsap.quickTo(surface, 'rotationX', { duration: 0.14, ease: 'power2.out' })
-    rotateY = gsap.quickTo(surface, 'rotationY', { duration: 0.14, ease: 'power2.out' })
-    lightOpacity = gsap.quickTo(glint, 'opacity', { duration: 0.14, ease: 'power2.out' })
+    moveY = gsap.quickTo(surface, 'y', { duration: 0.30, ease: 'power2.out' })
+    rotateX = gsap.quickTo(surface, 'rotationX', { duration: 0.28, ease: 'power2.out' })
+    rotateY = gsap.quickTo(surface, 'rotationY', { duration: 0.28, ease: 'power2.out' })
+    lightOpacity = gsap.quickTo(glint, 'opacity', { duration: 0.26, ease: 'power2.out' })
     lightX = gsap.quickSetter(glint, 'x', 'px')
     lightY = gsap.quickSetter(glint, 'y', 'px')
   })
@@ -69,7 +69,7 @@ export function bindCardMotion(surface) {
     if (!canHover(event)) return
     over = true
     bounds = wrapper.getBoundingClientRect()
-    tween({ y: -6, rotationX: 0, rotationY: 0 })
+    tween({ y: -3, rotationX: 0, rotationY: 0 })
     lightOpacity(1)
     move(event)
   }
@@ -92,7 +92,7 @@ export function bindCardMotion(surface) {
     pressed = true
     tween({ y: -1, rotationX: 0, rotationY: 0 })
   }
-  const up = () => { pressed = false; tween({ y: over ? -6 : 0 }) }
+  const up = () => { pressed = false; tween({ y: over ? -3 : 0 }) }
   const keydown = event => { if (event.target === surface && ['Enter', ' '].includes(event.key) && !event.repeat) down(event) }
   const keyup = event => { if (event.target === surface && ['Enter', ' '].includes(event.key)) up() }
   const preference = () => { if (media.matches || !hover.matches) reset() }

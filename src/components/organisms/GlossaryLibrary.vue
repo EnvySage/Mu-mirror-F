@@ -164,6 +164,7 @@ async function submitAdd() {
     <nav class="glossary-filters" aria-label="筛选词条">
       <button v-for="item in filters" :key="item.id" type="button" class="glossary-filter"
         :aria-pressed="filter === item.id" @click="chooseFilter(item.id)">
+        <i v-if="item.id === 'pending' && item.count" class="glossary-filter-dot" aria-hidden="true" />
         {{ item.label }} <span>{{ item.count }}</span>
       </button>
     </nav>
@@ -228,6 +229,7 @@ async function submitAdd() {
   background: #fcfdff; color: #2e4b70; font-size: 13px; font-weight: 700;
 }
 .glossary-filter span { color: #526983; font-size: 11px; font-variant-numeric: tabular-nums; }
+.glossary-filter-dot { width: 7px; height: 7px; border-radius: 50%; background: #ff2e63; box-shadow: 0 0 6px #ff2e6399; flex-shrink: 0; }
 .glossary-filter[aria-pressed="true"] { border-color: #6a97c9; background: #e5f0ff; color: #163e73; }
 .glossary-filter[aria-pressed="true"] span { color: #244e84; }
 .glossary-button:hover:not(:disabled), .glossary-filter:hover { background: #e8f1ff; }
