@@ -1,9 +1,11 @@
 <script setup>
 import { useSettingsView } from '@/composables/useSettingsView'
+import { useGlossaryStore } from '@/stores/glossary'
 import MusicLibrarySettings from '@/components/organisms/MusicLibrarySettings.vue'
 import GlossaryLibrary from '@/components/organisms/GlossaryLibrary.vue'
 import ChatMemoryPanel from '@/components/organisms/ChatMemoryPanel.vue'
 const { reportAchievementActivity, vReadEnd, PageMasthead, ref, SettingsItem, SelectMenu, router, settingsStore, auth, presentation, uiSfxEnabled, setUiSfxEnabled, homePage, scrollArea, activeSection, sections, trackSection, jumpSection, setHomePage, halfLifeDraft, halfLifeEditing, halfLifeValue, effectiveHalfLife, lookbackSelectOptions, lookbackSaving, lookbackValue, onLookbackChange, setDefaultRecordMode, saveHalfLife, halfLifePreview, exportingKind, handleExport, handleLogout } = useSettingsView()
+const glossary = useGlossaryStore()
 const showPersonalChatMemory = ref(false)
 </script>
 
@@ -16,7 +18,7 @@ const showPersonalChatMemory = ref(false)
       <div class="settings-console">
       <nav class="settings-index" aria-label="设置分区">
         <span class="settings-index-caption" aria-hidden="true">TUNE YOUR MIRROR ↘</span>
-        <a v-for="([id, english, label], index) in sections" :key="id" :href="'#settings-' + id" :aria-current="activeSection === 'settings-' + id ? 'location' : undefined" @click.prevent="jumpSection('settings-' + id)"><small>0{{ index + 1 }}</small><span><b>{{ english }}</b><em>{{ label }}</em></span><i aria-hidden="true">↗</i></a>
+        <a v-for="([id, english, label], index) in sections" :key="id" :href="'#settings-' + id" :aria-current="activeSection === 'settings-' + id ? 'location' : undefined" @click.prevent="jumpSection('settings-' + id)"><small>0{{ index + 1 }}</small><span><b>{{ english }}</b><em>{{ label }}</em></span><strong v-if="id === 'glossary' && glossary.pendingCount" class="settings-index-dot" :aria-label="`${glossary.pendingCount} 个待确认词条`" /><i aria-hidden="true">↗</i></a>
       </nav>
       <div class="settings-wrap">
       <div v-read-end="{ key: 'presentation', onRead: () => reportAchievementActivity('settings.section_viewed', 'presentation') }" class="settings-group" id="settings-presentation">
@@ -60,7 +62,7 @@ const showPersonalChatMemory = ref(false)
       </div>
 
       <div class="settings-group" id="settings-glossary">
-        <h2 class="settings-group-title">个人词典</h2>
+        <h2 class="settings-group-title">个人词典<span v-if="glossary.pendingCount" class="settings-title-pending"><i aria-hidden="true" />{{ glossary.pendingCount }} 条待确认</span></h2>
         <div class="settings-card card glossary-card">
           <GlossaryLibrary />
         </div>
