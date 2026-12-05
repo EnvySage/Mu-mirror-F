@@ -357,8 +357,11 @@ async function onReceiptConfirm(item) {
     category: item.category === 'document' ? 'learning' : 'note',
   })
   busyReceiptId.value = null
-  item._receiptOpen = false
-  if (ok) toast.success('已可检索', 3600)
+  if (ok) {
+    const current = vault.items.find(asset => asset.id === item.id)
+    if (current) current._receiptOpen = false
+    toast.success('已可检索', 3600)
+  }
   else toast.error(vault.error || '确认失败')
 }
 
@@ -370,8 +373,11 @@ async function onReceiptSave(item, data) {
     category: data.category === 'document' ? 'learning' : (data.category || 'note'),
   })
   busyReceiptId.value = null
-  item._receiptOpen = false
-  if (ok) toast.success('已更新 · 已可检索', 3600)
+  if (ok) {
+    const current = vault.items.find(asset => asset.id === item.id)
+    if (current) current._receiptOpen = false
+    toast.success('已更新 · 已可检索', 3600)
+  }
   else toast.error(vault.error || '保存失败')
 }
 

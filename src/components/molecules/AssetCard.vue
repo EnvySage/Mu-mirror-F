@@ -3,8 +3,7 @@
  * 资产文件卡（任务 3/4 · 「我的资产」页行卡，确认门禁版）
  *
  * 与 VaultRefCard（对话内只读引用）不同：资产页管理卡，可编辑可删除可补确认。
- * - 编辑 = 原地展开（display_name/description/category，同回执编辑心智）
- * - 补确认 = extracted 态直接展开确认表单（低信息置顶区入口）→ confirm 门禁动作
+ * - 编辑与补确认共用弹窗，文件卡保留原尺寸。
  * - 删除 = 后四位输入确认（Q2 资产页路径：输文件名后四位才能删；后端 confirm_name
  *   校验，前端先本地预校验减少无谓请求）+ toast 5 秒撤销窗（真删推迟 5 秒）
  * - digest_status 透明五态：pending 灰"排队中" / extracted 蓝"待确认 · 检索不到" /
@@ -30,6 +29,8 @@ const chunkReview = ref(null)
 const waitingReview = ref(false)
 
 const editing = ref(false)
+const editor = ref(null)
+const editorError = ref('')
 const confirmingDelete = ref(false)
 const confirmInput = ref('')
 const draft = ref({ display_name: '', description: '', category: 'document' })
@@ -37,7 +38,14 @@ const initialDraft = ref(null)
 const draftDirty = computed(() => !!initialDraft.value && JSON.stringify(draft.value) !== JSON.stringify(initialDraft.value))
 watch(draft, () => emit('draft-change', { id: props.item.id, dirty: editing.value && draftDirty.value }), { deep: true })
 watch(editing, (value) => { if (!value) emit('draft-change', { id: props.item.id, dirty: false }) })
-watch([editing, confirmingDelete], () => emit('layout-change'), { flush: 'sync' })
+watch(confirmingDelete, () => emit('layout-change'), { flush: 'sync' })
+watch(editing, (open) => {
+  if (open && editor.value && !editor.value.open) {
+    editorError.value = ''
+    editor.value.showModal()
+  }
+  if (!open && editor.value?.open) editor.value.close()
+}, { flush: 'post' })
 
 /** digest 五态点 + 文案（任务 1：四态改五态） */
 const digest = computed(() => {
@@ -95,6 +103,7 @@ function startEdit() {
     display_name: props.item.display_name || '',
     description: props.item.description || '',
     category: current,
+    paymentReceipt: !!props.item.payment_receipt,
   }
   initialDraft.value = { ...draft.value }
   editing.value = true
@@ -106,7 +115,13 @@ function saveEdit() {
     display_name: draft.value.display_name.trim(),
     description: draft.value.description.trim(),
     category: draftCategory.value,
-  }, (ok) => { if (ok) editing.value = false })
+    paymentReceipt: draft.value.paymentReceipt,
+  }, finishEdit)
+}
+
+function finishEdit(ok, message) {
+  if (ok) editing.value = false
+  else editorError.value = message || '暂未完成，请稍后重试'
 }
 
 /** 补确认（extracted/failed）：直接展开确认表单（同回执编辑心智，确认即进检索） */
@@ -116,12 +131,14 @@ function startConfirm() {
     display_name: props.item.display_name || '',
     description: props.item.description || '',
     category: CONTENT_TYPES.some(t => t.key === props.item.category) ? props.item.category : fallback,
+    paymentReceipt: !!props.item.payment_receipt,
   }
   initialDraft.value = { ...draft.value }
   editing.value = true
 }
 
 function cancelEdit() {
+  if (props.busy || waitingReview.value) return
   if (draftDirty.value && !window.confirm('文件信息尚未保存。放弃修改吗？')) return
   editing.value = false
 }
@@ -130,19 +147,21 @@ function cancelEdit() {
 async function saveOrConfirm() {
   if (waitingReview.value) return
   if (!draft.value.display_name.trim()) return
+  editorError.value = ''
   const data = {
     display_name: draft.value.display_name.trim(),
     description: draft.value.description.trim(),
     category: draftCategory.value,
+    paymentReceipt: draft.value.paymentReceipt,
   }
   if (unconfirmed.value || props.item.digest_status === 'failed') {
     if (!data.description.trim()) return // 确认门禁：确认必须带一句描述（Y4 图片强制描述同口径）
     waitingReview.value = true
     await chunkReview.value?.waitForReview()
     waitingReview.value = false
-    emit('confirm', { key: data.display_name, description: data.description, category: data.category }, (ok) => { if (ok) editing.value = false })
+    emit('confirm', { key: data.display_name, description: data.description, category: data.category, paymentReceipt: data.paymentReceipt }, finishEdit)
   } else {
-    emit('save', data, (ok) => { if (ok) editing.value = false })
+    emit('save', data, finishEdit)
   }
 }
 
@@ -183,10 +202,11 @@ function onPreview() {
 </script>
 
 <template>
-  <div :class="['asset-layout', `shelf-${shelfVariant}`, { 'is-editing': editing || confirmingDelete }]" :data-list-key="`asset-${item.id}`">
-  <div v-card-lift :class="['asset-card', `shelf-${shelfVariant}`, { 'is-editing': editing || confirmingDelete, 'asset-low': lowInfo && !editing && !confirmingDelete, 'asset-unconfirmed': dimmed }]" :data-card-motion-disabled="editing || confirmingDelete" data-object-source="asset" :data-object-id="item.id">
-    <!-- 原地编辑（confirmed/skipped=保存编辑；extracted/failed=确认门禁动作） -->
-    <template v-if="editing">
+  <div :class="['asset-layout', `shelf-${shelfVariant}`, { 'is-editing': confirmingDelete }]" :data-list-key="`asset-${item.id}`">
+  <Teleport to="body">
+    <dialog ref="editor" class="asset-editor" :aria-label="unconfirmed || item.digest_status === 'failed' ? '补确认资产' : '编辑资产'" @cancel.prevent="cancelEdit">
+      <template v-if="editing">
+      <h2>{{ unconfirmed || item.digest_status === 'failed' ? '补确认资产' : '编辑资产' }}</h2>
       <div class="as-fields">
         <label class="as-field">
           <span class="as-field-label">名称</span>
@@ -197,6 +217,7 @@ function onPreview() {
           <textarea v-model="draft.description" class="as-input as-textarea" rows="2"
             :placeholder="unconfirmed || item.digest_status === 'failed' ? '告诉镜子这是什么，才能被找到' : '以后想怎么找到它？'" :disabled="busy" />
         </label>
+        <label v-if="item.category === 'image'" class="payment-receipt-option"><input v-model="draft.paymentReceipt" type="checkbox" :disabled="busy"> 归入支付凭证</label>
         <div class="as-field">
           <span class="as-field-label">属于哪类</span>
           <div class="as-cat-row">
@@ -210,18 +231,23 @@ function onPreview() {
           </div>
         </div>
       </div>
-      <VaultChunkReview v-if="unconfirmed" ref="chunkReview" :item-id="item.id" />
+      <VaultChunkReview v-if="unconfirmed && item.category === 'document'" ref="chunkReview" :item-id="item.id" />
       <div v-if="unconfirmed || item.digest_status === 'failed'" class="as-confirm-note">
         确认后镜子才能凭描述找到它；未确认只是保管，检索不到
       </div>
+      <p v-if="editorError" class="asset-editor-error" role="status">{{ editorError }}</p>
       <div class="as-actions">
         <button class="as-btn as-btn-ghost" :disabled="busy" @click="cancelEdit">取消</button>
         <button class="as-btn as-btn-primary" :disabled="saveDisabled" @click="saveOrConfirm">{{ saveLabel }}</button>
       </div>
-    </template>
+      </template>
+    </dialog>
+  </Teleport>
+
+  <div v-card-lift :class="['asset-card', `shelf-${shelfVariant}`, { 'is-editing': confirmingDelete, 'asset-low': lowInfo && !confirmingDelete, 'asset-unconfirmed': dimmed }]" :data-card-motion-disabled="confirmingDelete" data-object-source="asset" :data-object-id="item.id">
 
     <!-- 删除确认：输入文件名后四位（Q2 资产页路径） -->
-    <template v-else-if="confirmingDelete">
+    <template v-if="confirmingDelete">
       <div class="as-head">
         <span class="as-icon"><FileTypeIcon :kind="item.category || 'file'" /></span>
         <div class="as-title-wrap">
@@ -251,7 +277,7 @@ function onPreview() {
           <div class="as-name">{{ item.display_name }}</div>
           <div class="as-meta">
             <span :class="['as-dot', digest.cls]" />
-            {{ metaLine }} · {{ digest.label }}
+            {{ metaLine }} · {{ digest.label }}<span v-if="item.payment_receipt">· 支付凭证</span>
           </div>
         </div>
         <button class="as-del" title="删除" :disabled="busy" @click="askDelete">
@@ -290,6 +316,11 @@ function onPreview() {
 </template>
 
 <style scoped>
+.asset-editor { width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 40px); margin: auto; overflow: auto; padding: 24px; color: #102a50; background: #fff6e6; border: 1px solid #8dabcc; border-radius: 12px; }
+.asset-editor::backdrop { background: #051734bb; }
+.asset-editor h2 { margin: 0 0 16px; font-size: 20px; }
+.payment-receipt-option { font-size: 13px; }
+.asset-editor-error { margin: 10px 0 0; color: #8b272e; font-size: 13px; }
 .asset-card {
   position:relative; overflow:hidden;
   border: 1px solid var(--line);

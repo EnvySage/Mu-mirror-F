@@ -60,6 +60,7 @@ const { PageMasthead, reportAchievementActivity, ref, AssetCard, FilePreviewModa
           maxlength="100"
         >
         <div v-if="isImagePending" class="up-mini-note">图片内容镜子读不到，一句描述是它被找到的唯一途径</div>
+        <label v-if="isImagePending" class="up-mini-note"><input v-model="pendingUpload.paymentReceipt" type="checkbox" :disabled="vault.uploading"> 存为支付凭证</label>
         <div class="upload-task-status" role="status" aria-live="polite"><Transition :css="false" mode="out-in" @enter="enterTask" @leave="leaveTask" @enter-cancelled="cancelTask" @leave-cancelled="cancelTask"><span :key="vault.uploading ? 'uploading' : 'ready'"><span v-if="vault.uploading" class="spinner" />{{ vault.uploading ? '正在存入文件，请稍候…' : '确认信息后存入，提取完成后可补确认' }}</span></Transition></div>
         <div class="up-mini-actions">
           <button class="as-btn as-btn-ghost" :disabled="vault.uploading" @click="cancelUpload">取消</button>

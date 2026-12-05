@@ -60,6 +60,7 @@ function normalizeItem(raw) {
     display_name: raw.display_name ?? raw.original_name ?? raw.originalName ?? '未命名文件',
     original_name: raw.original_name ?? raw.originalName ?? '',
     category: raw.kind ?? raw.category ?? 'document',
+    payment_receipt: raw.payment_receipt === true || raw.paymentReceipt === true,
     file_type: raw.file_type ?? raw.fileType ?? 'file',
     size_bytes: Number(raw.size_bytes ?? raw.sizeBytes ?? 0),
     digest_status: raw.digest_status ?? raw.digestStatus ?? 'pending',
@@ -102,25 +103,27 @@ export const useVaultStore = defineStore('vault', () => {
 
   /** 类型筛选：all / document / image / audio */
   const filter = ref('all')
+  function matchesFilter(item, selected = filter.value) {
+    if (selected === 'payment') return item.payment_receipt
+    return !item.payment_receipt && (selected === 'all' || item.category === selected)
+  }
 
   /** 筛选后列表（时间倒序） */
   const filteredItems = computed(() => {
-    const list = filter.value === 'all'
-      ? items.value
-      : items.value.filter(i => i.category === filter.value)
+    const list = items.value.filter(item => matchesFilter(item))
     return [...list].sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))
   })
 
   /** 低信息文件置顶区（未确认且 description 空：extracted 待补描述 / failed 只按名可找） */
   const lowInfoItems = computed(() => items.value.filter(i =>
-    !i.deleted
+    !i.deleted && matchesFilter(i)
     && !(i.description || '').trim()
     && (i.digest_status === 'extracted' || i.digest_status === 'failed')
   ))
 
   /** 补确认入口（extracted 态：含描述已填的——确认门禁要求显式确认才可检索） */
   const unconfirmedItems = computed(() => items.value.filter(i =>
-    !i.deleted && i.digest_status === 'extracted'
+    !i.deleted && matchesFilter(i) && i.digest_status === 'extracted'
   ))
 
   /** 消化中数量（上传后 digest_status=pending） */
@@ -167,10 +170,10 @@ export const useVaultStore = defineStore('vault', () => {
    * @param {string} [description]
    * @returns {Promise<{ ok: boolean, item?: VaultItem, error?: string }>}
    */
-  async function upload(file, description) {
+  async function upload(file, description, paymentReceipt = false) {
     uploading.value = true
     try {
-      const res = await apiUploadVaultItem(file, description)
+      const res = await apiUploadVaultItem(file, description, paymentReceipt)
       const item = normalizeItem(res.data || {})
       // 上传卡里用户已给的一句话描述立即呈现（后端会落库，本地同步防闪烁）
       if (description && !item.description) item.description = description
@@ -222,12 +225,13 @@ export const useVaultStore = defineStore('vault', () => {
       const payload = {}
       if (data.description !== undefined) payload.description = data.description
       if (data.category !== undefined) payload.category = data.category
-      await apiUpdateVaultItem(id, payload)
+      if (typeof data.paymentReceipt === 'boolean') payload.paymentReceipt = data.paymentReceipt
+      const res = await apiUpdateVaultItem(id, payload)
       const item = items.value.find(i => i.id === id)
       if (item) {
         if (data.display_name !== undefined) item.display_name = data.display_name
         if (data.description !== undefined) item.description = data.description
-        if (data.category !== undefined) item.category = data.category
+        if (res.data) item.payment_receipt = normalizeItem(res.data).payment_receipt
       }
       return true
     } catch (err) {
@@ -240,19 +244,19 @@ export const useVaultStore = defineStore('vault', () => {
   /**
    * 确认消化（§3.3b 确认门禁核心动作；任务 2）
    * POST /vault/{id}/confirm {key, description, category} → 元数据更新 + key chunk embed
-   * + 全文 chunks embed → confirmed（HTTP 202 异步；此处以返回的文件卡口径立即更新，
-   * embed 落库由后端异步完成）。
+   * + 全文 chunks embed。只有返回 confirmed 才表示已经可检索。
    * @param {number|string} id
    * @param {{ key?: string, description?: string, category?: string }} [data] key=展示名可空=保持现名
    * @returns {Promise<boolean>}
    */
   async function confirmDigest(id, data = {}) {
-    const item = items.value.find(i => i.id === id)
+    error.value = null
     try {
       const payload = {}
       if (data.key) payload.key = data.key
       if (data.description !== undefined) payload.description = data.description
       if (data.category) payload.category = data.category
+      if (typeof data.paymentReceipt === 'boolean') payload.paymentReceipt = data.paymentReceipt
       const res = await apiConfirmVaultItem(id, payload)
       if (res.data) {
         const fresh = normalizeItem(res.data)
@@ -261,10 +265,10 @@ export const useVaultStore = defineStore('vault', () => {
           fresh._receiptOpen = items.value[idx]._receiptOpen
           items.value.splice(idx, 1, fresh)
         }
-      } else if (item) {
-        item.digest_status = 'confirmed'
+        if (fresh.digest_status === 'confirmed') return true
       }
-      return true
+      error.value = res.data ? '资料已保存，暂未建立检索索引，请稍后重试' : '未能核对检索状态，请刷新后查看'
+      return false
     } catch (err) {
       console.error('Failed to confirm vault item:', err)
       error.value = err.message || '确认失败，稍后可重试'
@@ -302,6 +306,6 @@ export const useVaultStore = defineStore('vault', () => {
     loading, uploading, error,
     usedBytes, totalBytes, quotaPercent, quotaLabel,
     filteredItems, lowInfoItems, unconfirmedItems, digesting,
-    fetch, upload, update, remove, confirmDigest, setFilter,
+    fetch, upload, update, remove, confirmDigest, setFilter, matchesFilter,
   }
 })

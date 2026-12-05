@@ -32,10 +32,11 @@ export function getVaultItems() {
  * @param {string} [description] 用户一句话提示（可空）
  * @returns {Promise<{ code: number, data: Object }>} data = 新资产文件卡
  */
-export function uploadVaultItem(file, description) {
+export function uploadVaultItem(file, description, paymentReceipt = false) {
   const form = new FormData()
   form.append('file', file)
   if (description) form.append('description', description)
+  if (paymentReceipt) form.append('paymentReceipt', 'true')
   return request.post('/vault/upload', form, {
     headers: { 'Content-Type': 'multipart/form-data' },
   })

@@ -78,10 +78,11 @@ function openPreview(item) {
 }
 
 const FILTERS = [
-  { key: 'all', label: '全部' },
+  { key: 'all', label: '普通资产' },
   { key: 'document', label: '文档' },
   { key: 'image', label: '图片' },
   { key: 'audio', label: '音频' },
+  { key: 'payment', label: '支付凭证' },
 ]
 
 /** 正在操作（保存/删除/确认）的条目 id */
@@ -89,7 +90,7 @@ const busyIds = ref(new Set())
 const dirtyAssetIds = ref(new Set())
 let uploadBaseline = null
 const isUploadDirty = computed(() => !!pendingUpload.value && !!uploadBaseline &&
-  JSON.stringify({ description: pendingUpload.value.description, displayName: pendingUpload.value.displayName, category: pendingUpload.value.category }) !== JSON.stringify(uploadBaseline))
+  JSON.stringify({ description: pendingUpload.value.description, displayName: pendingUpload.value.displayName, category: pendingUpload.value.category, paymentReceipt: !!pendingUpload.value.paymentReceipt }) !== JSON.stringify(uploadBaseline))
 
 function confirmVaultDrafts({ discardAssetIds = null, discardUpload = true } = {}) {
   if (vault.uploading) { toast.info('文件正在上传，完成后再离开'); return false }
@@ -221,14 +222,15 @@ function acceptFile(file) {
     category: v.category,
     file_type: v.ext,
   }
-  uploadBaseline = { description: '', displayName: deriveDisplayName(file.name), category: v.category }
+  uploadBaseline = { description: '', displayName: deriveDisplayName(file.name), category: v.category, paymentReceipt: false }
 }
 
 /** 上传卡 [就这样存]（图片空描述按钮禁用，此处防御性双保险） */
 async function confirmUpload() {
   if (vault.uploading || !pendingUpload.value || !canConfirmUpload.value) return
   const { file, description, displayName } = pendingUpload.value
-  const res = await vault.upload(file, description)
+  const paymentReceipt = !!pendingUpload.value.paymentReceipt
+  const res = await vault.upload(file, description, paymentReceipt)
   if (!res.ok) {
     toast.error(res.error || '上传失败')
     return
@@ -237,6 +239,7 @@ async function confirmUpload() {
   // updateById，会把并发消化管道刚写的 digest_status 用过期快照覆盖回 pending
   //（实测复现）。用户改的名字在回执卡确认时作为 key 提交（confirm 契约支持改名）。
   if (displayName && res.item) res.item.display_name = displayName
+  if (res.item && !vault.matchesFilter(res.item)) vault.setFilter(paymentReceipt ? 'payment' : 'all')
   pendingUpload.value = null
   uploadBaseline = null
   toast.success('已存入 · 提取后回执卡等你确认', 4200)
@@ -284,9 +287,12 @@ async function onSave(item, data, done = () => {}) {
   updateBusy(item.id, true)
   const ok = await vault.update(item.id, data)
   updateBusy(item.id, false)
-  if (ok) toast.success('已更新')
+  if (ok) {
+    toast.success('已更新')
+    showUpdatedAssetGroup(item)
+  }
   else toast.error(vault.error || '保存失败')
-  done(ok)
+  done(ok, vault.error)
 }
 
 /** 补确认（extracted/failed 卡：确认 = key/description/category 提交 confirm 门禁） */
@@ -294,14 +300,27 @@ async function onConfirm(item, data, done = () => {}) {
   updateBusy(item.id, true)
   const ok = await vault.confirmDigest(item.id, data)
   updateBusy(item.id, false)
+  const message = vault.error || '确认失败'
+  vault.error = null
+  const moved = showUpdatedAssetGroup(item)
   if (ok) toast.success('已可检索', 3600)
-  else toast.error(vault.error || '确认失败')
-  done(ok)
+  else if (moved) toast.error(message)
+  done(ok, message)
+}
+
+function showUpdatedAssetGroup(previous) {
+  const item = vault.items.find(asset => asset.id === previous.id)
+  if (item && !vault.matchesFilter(item)) {
+    onAssetDraftChange({ id: item.id, dirty: false })
+    vault.setFilter(item.payment_receipt ? 'payment' : 'all')
+    return true
+  }
+  return false
 }
 
 function setFilter(key) {
   if (key === vault.filter) return
-  const matches = item => key === 'all' || item.category === key
+  const matches = item => vault.matchesFilter(item, key)
   const hiddenDraftIds = [...dirtyAssetIds.value].filter(id => {
     const item = vault.items.find(asset => String(asset.id) === String(id))
     return item && !matches(item)
@@ -392,7 +411,7 @@ async function onDownload(item) {
 /** 置顶区"去描述"→ 直接展开对应卡补确认（同卡就地编辑，保存后归位） */
 async function focusItem(item) {
   if (!confirmVaultDrafts()) return
-  vault.setFilter('all')
+  if (!vault.matchesFilter(item)) vault.setFilter(item.payment_receipt ? 'payment' : 'all')
   await nextTick()
   const el = vaultRoot.value?.querySelector(`[data-asset-id="${CSS.escape(String(item.id))}"]`)
   if (el) {

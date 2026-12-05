@@ -35,7 +35,7 @@ export function useChatLedgerReceipt({ onStoredImage, onOffer }) {
     const session = receiptSession.value
     receiptBusy.value = true
     try {
-      const saved = await vault.upload(image.file, '对话支付截图')
+      const saved = await vault.upload(image.file, '对话支付截图', true)
       if (!saved.ok || !saved.item?.id) throw new Error(saved.error || '图片上传失败')
       onStoredImage(image.id)
       const result = await recognizeLedgerEvidence(saved.item.id)
