@@ -6,6 +6,7 @@ import { addRecurringRule, addWish, changeWish, confirmDueLedgerRecord, getDueLe
 import { currency, shanghaiToday, shiftDay, validAmount } from '@/utils/ledger'
 import LedgerDialog from './LedgerDialog.vue'
 import LedgerEvidence from './LedgerEvidence.vue'
+import P3DateInput from '@/components/molecules/P3DateInput.vue'
 
 const props = defineProps({ categories: { type: Array, default: () => [] } })
 const emit = defineEmits(['ledger-updated', 'open-record'])
@@ -188,47 +189,66 @@ onMounted(load)
     <LedgerDialog :open="!!dialog && dialog !== 'evidence'" :title="formTitle" :busy="busy" @close="dialog = ''">
       <form v-if="dialog && dialog !== 'evidence'" class="planning-form" @submit.prevent="submit">
         <template v-if="dialog === 'wish'">
-          <label>愿望名称<input v-model="form.title" required maxlength="100" /></label>
-          <label>商品或愿望链接<input v-model="form.link" type="url" maxlength="1000" placeholder="选填" /></label>
-          <label class="wish-upload">{{ form.evidenceId ? '已附图片，可替换' : '附一张愿望图片' }}<input type="file" accept="image/png,image/jpeg,image/webp" :disabled="busy" @change="savePhoto" /></label>
-          <div class="planning-form-grid">
-            <label>愿望类型<select v-model="form.kind" @change="changeKind"><option value="ONCE">普通愿望</option><option value="RECURRING">周期愿望</option></select></label>
-            <label>统计指标<select v-model="form.metric"><option v-for="(label, key) in metrics" :key="key" :value="key">{{ label }}</option></select></label>
-            <label>起算日<input v-model="form.startOn" type="date" required /></label>
-            <label>每期天数<input v-model.number="form.windowDays" type="number" min="7" max="365" step="1" required /></label>
-            <label v-if="form.kind === 'ONCE'">统计方式<select v-model="form.windowMode"><option value="ROLLING">滑动窗口</option><option value="FIXED">固定周期</option></select></label>
-          </div>
+          <section class="form-section">
+            <h3 class="form-section-title"><span>01</span> 心愿内容</h3>
+            <label>愿望名称<input v-model="form.title" required maxlength="100" placeholder="写下想实现的小心愿" /></label>
+            <label>商品或愿望链接<input v-model="form.link" type="url" maxlength="1000" placeholder="选填" /></label>
+            <label class="wish-upload"><span class="wish-upload-label">{{ form.evidenceId ? '已附图片，可替换' : '附一张愿望图片' }}</span><input type="file" accept="image/png,image/jpeg,image/webp" :disabled="busy" @change="savePhoto" /></label>
+          </section>
+          <section class="form-section">
+            <h3 class="form-section-title"><span>02</span> 周期与统计规则</h3>
+            <div class="planning-form-grid">
+              <label>愿望类型<select v-model="form.kind" @change="changeKind"><option value="ONCE">普通愿望</option><option value="RECURRING">周期愿望</option></select></label>
+              <label>统计指标<select v-model="form.metric"><option v-for="(label, key) in metrics" :key="key" :value="key">{{ label }}</option></select></label>
+              <div class="planning-field"><span>起算日</span><P3DateInput v-model="form.startOn" label="起算日" required /></div>
+              <label>每期天数<input v-model.number="form.windowDays" type="number" min="7" max="365" step="1" required /></label>
+              <label v-if="form.kind === 'ONCE'">统计方式<select v-model="form.windowMode"><option value="ROLLING">滑动窗口</option><option value="FIXED">固定周期</option></select></label>
+            </div>
+          </section>
         </template>
         <template v-if="dialog === 'wish' || dialog === 'edit'">
-          <div class="planning-form-grid">
-            <label>达标金额<input v-model="form.targetAmount" inputmode="decimal" required /></label>
-            <label>目标物价格<input v-model="form.price" inputmode="decimal" placeholder="选填" /></label>
-          </div>
-          <template v-if="(dialog === 'wish' ? form.metric : current.metric) === 'SAVINGS'">
-            <label v-if="dialog === 'wish'">预算范围<select v-model="budgetScope"><option value="all">全部消费</option><option value="category">按分类</option></select></label>
-            <label v-if="budgetScope === 'all'">消费总预算<input v-model="form.budget" inputmode="decimal" required /></label>
-            <div v-else class="budget-fields">
-              <label v-for="category in dialog === 'edit' ? Object.keys(form.categoryBudgets).map(id => ({ id, name: categoryLabel(id) })) : categories" :key="category.id">
-                <span><input v-if="dialog === 'wish'" type="checkbox" :checked="category.id in form.categoryBudgets" @change="categoryBudget(category.id, $event.target.checked)" />{{ category.name }}</span>
-                <input v-if="category.id in form.categoryBudgets" v-model="form.categoryBudgets[category.id]" inputmode="decimal" :aria-label="category.name + '预算'" placeholder="该分类预算" required />
-              </label>
+          <section class="form-section">
+            <h3 v-if="dialog === 'wish'" class="form-section-title"><span>03</span> 金额与预算目标</h3>
+            <div class="planning-form-grid">
+              <label>达标金额<input v-model="form.targetAmount" inputmode="decimal" required placeholder="例如：500" /></label>
+              <label>目标物价格<input v-model="form.price" inputmode="decimal" placeholder="选填" /></label>
             </div>
-          </template>
+            <template v-if="(dialog === 'wish' ? form.metric : current.metric) === 'SAVINGS'">
+              <label v-if="dialog === 'wish'">预算范围<select v-model="budgetScope"><option value="all">全部消费</option><option value="category">按分类</option></select></label>
+              <label v-if="budgetScope === 'all'">消费总预算<input v-model="form.budget" inputmode="decimal" required placeholder="每期消费上限" /></label>
+              <div v-else class="budget-fields">
+                <label v-for="category in dialog === 'edit' ? Object.keys(form.categoryBudgets).map(id => ({ id, name: categoryLabel(id) })) : categories" :key="category.id">
+                  <span><input v-if="dialog === 'wish'" type="checkbox" :checked="category.id in form.categoryBudgets" @change="categoryBudget(category.id, $event.target.checked)" />{{ category.name }}</span>
+                  <input v-if="category.id in form.categoryBudgets" v-model="form.categoryBudgets[category.id]" inputmode="decimal" :aria-label="category.name + '预算'" placeholder="该分类预算" required />
+                </label>
+              </div>
+            </template>
+          </section>
         </template>
         <template v-if="dialog === 'recurring'">
-          <label>账单名称<input v-model="form.title" maxlength="100" required placeholder="例如：房租" /></label>
-          <div class="planning-form-grid">
-            <label>预计金额<input v-model="form.amount" inputmode="decimal" required /></label>
-            <label>分类<select v-model="form.categoryId"><option v-for="category in categories" :key="category.id" :value="category.id">{{ category.name }}</option></select></label>
-            <label>首次到期日<input v-model="form.startOn" type="date" required /></label>
-            <label>每隔<input v-model.number="form.intervalCount" type="number" min="1" max="365" step="1" required /></label>
-            <label>频率单位<select v-model="form.interval"><option v-for="(name, key) in intervals" :key="key" :value="key">{{ name }}</option></select></label>
-          </div>
-          <label>备注<input v-model="form.note" maxlength="280" /></label>
+          <section class="form-section">
+            <h3 class="form-section-title"><span>01</span> 账单信息</h3>
+            <label>账单名称<input v-model="form.title" maxlength="100" required placeholder="例如：房租" /></label>
+            <div class="planning-form-grid">
+              <label>预计金额<input v-model="form.amount" inputmode="decimal" required placeholder="0.00" /></label>
+              <label>分类<select v-model="form.categoryId"><option v-for="category in categories" :key="category.id" :value="category.id">{{ category.name }}</option></select></label>
+            </div>
+          </section>
+          <section class="form-section">
+            <h3 class="form-section-title"><span>02</span> 周期与备注</h3>
+            <div class="planning-form-grid">
+              <div class="planning-field"><span>首次到期日</span><P3DateInput v-model="form.startOn" label="首次到期日" required /></div>
+              <label>每隔<input v-model.number="form.intervalCount" type="number" min="1" max="365" step="1" required /></label>
+              <label>频率单位<select v-model="form.interval"><option v-for="(name, key) in intervals" :key="key" :value="key">{{ name }}</option></select></label>
+            </div>
+            <label>备注<input v-model="form.note" maxlength="280" placeholder="选填" /></label>
+          </section>
         </template>
         <template v-if="dialog === 'due'">
-          <p>{{ current.title }} · 到期 {{ current.due_on }}。按今天实际支付的金额入账。</p>
-          <label>实际金额<input v-model="form.amount" inputmode="decimal" required /></label>
+          <section class="form-section">
+            <p class="due-hint">{{ current.title }} · 到期 {{ current.due_on }}。按今天实际支付的金额入账。</p>
+            <label>实际金额<input v-model="form.amount" inputmode="decimal" required /></label>
+          </section>
         </template>
         <p v-if="formError" class="planning-form-error" role="alert">{{ formError }}</p>
         <footer><button type="button" :disabled="busy" @click="dialog = ''">取消</button><button class="planning-primary" type="submit" :disabled="busy">{{ busy ? '处理中…' : dialog === 'due' ? '确认入账' : '保存' }}</button></footer>

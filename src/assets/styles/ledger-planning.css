@@ -2,81 +2,146 @@
 .planning-head,.wish-head,.planning-row { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
 .planning-head { margin-bottom:24px; }
 .planning-tabs,.planning-actions { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
-.planning-tabs button,.planning-primary,.planning-actions :is(a,button),.planning-row>button,.planning-form footer button { min-height:40px; padding:7px 12px; border:1px solid #638bdb; color:inherit; font-weight:700; font-size:12px; transition:background .2s,transform .2s; }
-.planning-tabs button { border:0; border-bottom:2px solid transparent; padding-inline:3px; margin-right:12px; color:#c6d9ff; }
-.planning-tabs button[aria-pressed=true] { border-bottom-color:var(--cyan); color:var(--cyan); }
-button.planning-primary { background:var(--cyan); border:0; color:var(--night); box-shadow:3px 4px 0 var(--pink); transform:rotate(-2deg); }
-button.planning-primary:hover { transform:rotate(0) translateY(-2px); }
-.planning-tabs span { display:inline-block; min-width:20px; margin-left:4px; padding:1px 5px; color:#153784; background:#e5f7ff; font:800 14px var(--font-display); }
-.wish-board { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px 22px; padding:4px; align-items:start; }
-.wish-card { position:relative; min-width:0; padding:24px 22px 20px; background:#0b275d; border-top:4px solid #4e7cc9; box-shadow:5px 6px 0 #041639; overflow-wrap:anywhere; transform:rotate(-.5deg); animation:ledger-wish-in .42s calc(var(--wish,0)*.035s) cubic-bezier(.16,1,.3,1) both; }
-.wish-card:nth-child(even) { margin-top:18px; transform:rotate(.5deg); }
-.wish-card::after { content:''; position:absolute; right:0; top:0; width:20px; height:20px; background:linear-gradient(225deg,#2a56a9 49%,transparent 50%); pointer-events:none; }
-.wish-card.achieved { color:var(--night); background:#c9f7fb; border-top-color:var(--cyan); }
-.wish-card.nearest { color:var(--night); background:#f8fbff; border-top-color:var(--pink); }
-.wish-card.not-started { border-top:1px dashed #91b7e7; box-shadow:4px 5px 0 #041639; }
+.planning-tabs { padding:4px; border-radius:999px; background:#071c4a9e; border:1px solid #6ba6ec42; backdrop-filter:blur(10px); }
+.planning-tabs button,.planning-primary,.planning-actions :is(a,button),.planning-row>button,.planning-form footer button {
+  min-height:40px; padding:7px 14px; border:1px solid #638bdb; border-radius:11px 4px 11px 4px;
+  color:inherit; font-weight:700; font-size:12px; transition:background .2s,transform .2s,box-shadow .2s,border-color .2s;
+}
+.planning-tabs button { border:0; border-radius:999px; min-height:36px; padding:6px 16px; margin:0; color:#c6d9ff; }
+.planning-tabs button[aria-pressed=true] { background:linear-gradient(135deg,#6af6ff,#43dce9); color:var(--night); box-shadow:0 4px 12px -2px #50edfa66; }
+button.planning-primary {
+  background:linear-gradient(135deg,#6cf5ff,#43dce9); border:0; border-radius:12px 4px 12px 4px;
+  color:var(--night); box-shadow:0 10px 22px -8px #50edfa66,3px 4px 0 var(--pink); transform:rotate(-1.5deg);
+}
+button.planning-primary:hover { transform:rotate(0) translateY(-2px); box-shadow:0 14px 26px -8px #50edfa88,4px 5px 0 var(--pink); }
+.planning-tabs span { display:inline-block; min-width:20px; margin-left:4px; padding:1px 7px; border-radius:999px; color:#153784; background:#e5f7ff; font:800 13px var(--font-display); }
+
+.wish-board { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px 22px; padding:4px; align-items:start; }
+.wish-card {
+  position:relative; min-width:0; padding:22px 22px 18px;
+  border-radius:18px 6px 18px 6px;
+  border:1px solid #75b9f544; border-top:4px solid #59c9ff;
+  background:linear-gradient(155deg,rgba(14,46,112,.92),rgba(7,24,66,.96));
+  backdrop-filter:blur(12px);
+  box-shadow:0 16px 34px -10px #010924b0,4px 5px 0 #041639,inset 0 1px 0 #ffffff24;
+  overflow-wrap:anywhere; transform:rotate(-.4deg);
+  transition:transform .24s ease,box-shadow .24s ease;
+  animation:ledger-wish-in .42s calc(var(--wish,0)*.035s) cubic-bezier(.16,1,.3,1) both;
+}
+.wish-card:nth-child(even) { margin-top:16px; transform:rotate(.4deg); }
+.wish-card::after { content:''; position:absolute; right:10px; top:10px; width:10px; height:10px; border-radius:50%; background:radial-gradient(circle,#7cf2ff 0 3px,transparent 4px); opacity:.55; pointer-events:none; }
+.wish-card.achieved { color:var(--night); background:linear-gradient(155deg,#e4fdff,#c8f6fb); border-color:#8fe8f2; border-top-color:var(--cyan); box-shadow:0 16px 30px -10px #01092488,4px 5px 0 #1762ff44,inset 0 1px 0 #ffffffcc; }
+.wish-card.nearest { color:var(--night); background:linear-gradient(155deg,#ffffff,#eef6ff); border-color:#bfd6f4; border-top-color:var(--pink); box-shadow:0 16px 32px -10px #01092499,4px 5px 0 #ee246a44,inset 0 1px 0 #ffffff; }
+.wish-card.not-started { border-top:2px dashed #91b7e7; }
 .wish-head { align-items:start; flex-wrap:nowrap; gap:15px; }
-.wish-head h3,.planning-title { margin:0; font-size:18px; line-height:1.6; font-weight:900; }
+.wish-head h3,.planning-title { margin:0; font-size:18px; line-height:1.5; font-weight:900; }
 .wish-head h3 { min-width:0; }
-.wish-head>span { flex-shrink:0; padding:3px 7px; background:#294c86; color:#d4e8ff; font-size:10px; transform:rotate(3deg); }
-.achieved .wish-head>span { background:var(--night); color:var(--cyan); }
-.nearest .wish-head>span { background:#fce3ed; color:#9f2357; }
+.wish-head>span { flex-shrink:0; padding:3px 10px; border-radius:999px; background:#1c4180; border:1px solid #6ea7f155; color:#d4e8ff; font-size:10px; font-weight:700; transform:rotate(2deg); }
+.achieved .wish-head>span { background:var(--night); color:var(--cyan); border-color:transparent; }
+.nearest .wish-head>span { background:#ffe1ec; color:#9f2357; border-color:#f4a2be; }
 .wish-card p,.wish-card>small,.planning-row small { margin:10px 0; font-size:12px; line-height:1.65; color:#bdd5ff; display:block; }
 .wish-card:is(.nearest,.achieved) p,.wish-card:is(.nearest,.achieved)>small { color:#435f80; }
-.wish-card p.nearest-label { display:inline-block; margin:10px 0 0; padding:3px 10px; background:var(--pink); color:white; transform:rotate(-2deg); font-size:11px; font-weight:800; }
+.wish-card p.nearest-label { display:inline-block; margin:8px 0 0; padding:3px 11px; border-radius:999px; background:var(--pink); color:white; transform:rotate(-1.5deg); font-size:11px; font-weight:800; box-shadow:0 4px 10px -2px #ee246a66; }
 .wish-card .previous-achievement { color:var(--cyan); font-weight:800; }
 .wish-card.nearest .previous-achievement { color:#174ba5; }
-.wish-progress { display:flex; align-items:center; gap:16px; margin:18px 0 13px; }
-.wish-progress>strong { flex-shrink:0; font:italic 900 40px/1 var(--font-display); letter-spacing:-.03em; color:var(--cyan); }
-.wish-progress>strong small { margin-left:2px; font-size:19px; }
+.wish-progress { display:flex; align-items:center; gap:16px; margin:16px 0 12px; }
+.wish-progress>strong { flex-shrink:0; font:italic 900 38px/1 var(--font-display); letter-spacing:-.03em; color:var(--cyan); }
+.wish-progress>strong small { margin-left:2px; font-size:18px; }
 .wish-card:is(.nearest,.achieved) .wish-progress>strong { color:#10356f; }
-.wish-meter { flex:1; min-width:0; height:11px; background:#041a40; overflow:hidden; transform:skew(-8deg); }
-.wish-card:is(.nearest,.achieved) .wish-meter { background:#d7e5f3; }
-.wish-meter span { display:block; height:100%; background:var(--cyan); transform-origin:left; animation:ledger-wish-fill .65s .12s cubic-bezier(.16,1,.3,1) both; transition:width .4s; }
-.nearest .wish-meter span { background:var(--pink); }
-.achieved .wish-meter span { background:#1762ff; }
-.wish-card .planning-actions { margin-top:18px; padding-top:13px; border-top:1px dashed #6388bc; gap:6px 13px; }
-.wish-card .planning-actions :is(a,button) { border:0; border-bottom:1px solid #92b2dc; padding:5px 0; min-height:34px; font-size:11px; }
-.wish-card:is(.nearest,.achieved) .planning-actions { border-top-color:#a0b8d3; }
-.wish-card .planning-actions :is(a,button):hover { color:#2b79ee; }
-.wish-events { grid-column:1/-1; padding:12px 0; border-top:1px solid #6d98d0; }
+.wish-meter { flex:1; min-width:0; height:12px; border-radius:999px; background:#041a40; overflow:hidden; box-shadow:inset 0 1px 3px #0006; }
+.wish-card:is(.nearest,.achieved) .wish-meter { background:#d7e5f3; box-shadow:inset 0 1px 2px #0a245218; }
+.wish-meter span { display:block; height:100%; border-radius:999px; background:linear-gradient(90deg,#3cdcf0,#7ef6ff); transform-origin:left; animation:ledger-wish-fill .65s .12s cubic-bezier(.16,1,.3,1) both; transition:width .4s; }
+.nearest .wish-meter span { background:linear-gradient(90deg,#ee246a,#ff75a4); }
+.achieved .wish-meter span { background:linear-gradient(90deg,#1762ff,#50edfa); }
+.wish-card .planning-actions { margin-top:16px; padding-top:12px; border-top:1px dashed #6388bc66; gap:6px 8px; }
+.wish-card .planning-actions :is(a,button) { border:1px solid #75a3df40; border-radius:999px; padding:4px 11px; min-height:30px; background:#ffffff0d; font-size:11px; }
+.wish-card:is(.nearest,.achieved) .planning-actions { border-top-color:#a0b8d388; }
+.wish-card:is(.nearest,.achieved) .planning-actions :is(a,button) { border-color:#adc4df; background:#ffffffcc; }
+.wish-card .planning-actions :is(a,button):hover { background:#50edfa26; border-color:#50edfa; color:#ffffff; }
+.wish-card:is(.nearest,.achieved) .planning-actions :is(a,button):hover { background:#e3f3ff; color:#1146a8; border-color:#4b8ef5; }
+.wish-events { grid-column:1/-1; padding:12px 0; border-top:1px solid #6d98d066; }
 .wish-events summary { cursor:pointer; padding:8px 0; font-size:13px; color:#d4e8ff; }
-.planning-title { margin:24px 0 13px; font-size:16px; }
-.planning-row { padding:17px 18px; margin:10px 0; background:#0a2558; border-left:3px solid #5189cf; }
+
+.planning-title { margin:24px 0 12px; font-size:16px; }
+.planning-row { padding:16px 18px; margin:10px 0; border-radius:15px 5px 15px 5px; border:1px solid #6298dd44; border-left:4px solid #5189cf; background:linear-gradient(145deg,#0d2e6f,#071c4a); box-shadow:0 10px 22px -10px #01092488; }
 .planning-row>div:first-child { min-width:0; }
 .planning-row strong { font-size:14px; overflow-wrap:anywhere; }
 .planning-row small { margin:6px 0 0; font-size:11px; }
-.planning-row.is-due { background:#e6f7ff; border-left-color:var(--pink); color:#153b70; box-shadow:4px 4px 0 #041639; }
+.planning-row.is-due { background:linear-gradient(145deg,#f4fbff,#def4ff); border-color:#9fc9ec; border-left:4px solid var(--pink); color:#153b70; box-shadow:0 12px 24px -10px #01092480,3px 4px 0 #041639; }
 .planning-row.is-due small { color:#4c698c; }
 .planning-row.is-due .planning-actions button:first-child { background:var(--night); color:#e5faff; border-color:var(--night); }
-.planning-row.is-due .planning-actions button { border-color:#90abc8; }
+.planning-row.is-due .planning-actions button { border-color:#90abc8; border-radius:999px; }
 .planning-alert,.planning-empty { margin:16px 0; font-size:13px; color:#d1e1ff; }
 .planning-alert { color:#ffd0df; }
 .planning-alert button { text-decoration:underline; }
-.planning-form { color:#193c74; display:grid; gap:12px; }
-.planning-form label { display:grid; gap:5px; font-size:12px; font-weight:700; }
-.planning-form :is(input:not([type=checkbox]),select) { width:100%; min-width:0; min-height:42px; padding:9px 10px; border:0; border-bottom:1px solid #9fb8dc; border-radius:0; background:#edf3ff; font:inherit; font-size:14px; color:#11294f; }
-.planning-form :is(input:not([type=checkbox]),select):focus { background:#e2faff; outline:2px solid var(--electric); outline-offset:1px; }
+
+/* Layered, rounded form groups inside LedgerDialog (许个愿望 / 新建周期账单) */
+.planning-form { color:#193c74; display:grid; gap:14px; }
+.form-section {
+  display:grid; gap:12px; padding:14px 16px;
+  background:#ffffffd9; border:1px solid #d2e2f7; border-radius:14px 6px 14px 6px;
+  box-shadow:0 6px 18px -10px #0c2b6624,inset 0 1px 0 #ffffff;
+}
+.form-section-title {
+  margin:0; display:flex; align-items:center; gap:8px;
+  font-size:12.5px; font-weight:900; color:#0f316d; letter-spacing:.02em;
+}
+.form-section-title span {
+  display:inline-grid; place-items:center; padding:1px 7px; border-radius:999px;
+  background:#e0f6ff; color:#0d46a8; font:italic 800 12px/1.3 var(--font-display);
+}
+.due-hint { margin:0; font-size:13px; color:#2b4f82; line-height:1.6; }
+.planning-form label,
+.planning-form .planning-field { display:grid; gap:5px; font-size:12px; font-weight:700; color:#22457a; min-width:0; }
+.planning-form :is(input:not([type=checkbox]):not([type=file]),select) {
+  width:100%; min-width:0; min-height:40px; padding:8px 12px;
+  border:1px solid #c3d7f2; border-radius:10px 4px 10px 4px;
+  background:#f8fbff; font:inherit; font-size:14px; color:#11294f;
+  transition:border-color .16s ease,background .16s ease,box-shadow .16s ease;
+}
+.planning-form :is(input:not([type=checkbox]):not([type=file]),select):focus {
+  background:#ffffff; border-color:#1c74ff; box-shadow:0 0 0 3px #50edfa45; outline:none;
+}
 .planning-form-grid,.budget-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
-.planning-form footer { position:sticky; bottom:0; z-index:2; display:flex; justify-content:end; gap:9px; padding:14px 0 5px; border-top:1px dashed #a7bddc; background:#f8fbfff5; backdrop-filter:blur(8px); }
-.planning-form footer button { color:#194377; border-color:#b0c6e3; }
-.planning-form footer .planning-primary { color:white; background:var(--electric); box-shadow:3px 3px 0 var(--cyan); transform:none; }
+.wish-upload {
+  padding:12px 14px; border-radius:12px 4px 12px 4px;
+  background:linear-gradient(135deg,#e4f9ff,#eef5ff); border:1.5px dashed #69bee3;
+}
+.wish-upload input[type=file] {
+  width:100%; font-size:12px; color:#385987; cursor:pointer;
+}
+.wish-upload input[type=file]::file-selector-button {
+  margin-right:10px; padding:6px 12px; border:1px solid #a9c7ed; border-radius:999px;
+  background:#ffffff; color:#134396; font:inherit; font-weight:800; font-size:12px; cursor:pointer;
+  transition:background .15s,border-color .15s;
+}
+.wish-upload input[type=file]::file-selector-button:hover { background:#e6f2ff; border-color:#4b8ef5; }
+.planning-form footer {
+  position:sticky; bottom:0; z-index:2; display:flex; justify-content:end; gap:10px;
+  padding:14px 2px 4px; border-top:1px dashed #b4cae6; background:#f4f8ffeb; backdrop-filter:blur(8px);
+}
+.planning-form footer button { border-radius:10px 4px 10px 4px; padding:7px 18px; color:#194377; border-color:#b0c6e3; background:#ffffff; }
+.planning-form footer button:hover { background:#eaf2ff; }
+.planning-form footer .planning-primary { color:white; background:linear-gradient(135deg,#1762ff,#2680ff); border:0; box-shadow:0 6px 16px -4px #1762ff66,2px 3px 0 var(--cyan); transform:none; }
+.planning-form footer .planning-primary:hover { background:linear-gradient(135deg,#1253db,#1c74ff); transform:translateY(-1px); }
 .planning-form-error { font-size:13px; color:#a61b48; margin:4px 0; }
-.wish-upload { padding:10px 12px; background:#dcf8ff; border:1px dashed #7da6cb; }
+
 @keyframes ledger-wish-in { from { opacity:0; translate:18px 10px; } to { opacity:1; translate:0 0; } }
 @keyframes ledger-wish-fill { from { transform:scaleX(0); } to { transform:scaleX(1); } }
 @media(max-width:600px) {
   .planning-head { gap:16px; margin-bottom:18px; }
-  .planning-tabs button { margin-right:4px; }
+  .planning-tabs button { margin-right:2px; padding-inline:13px; }
   .wish-board { grid-template-columns:1fr; gap:17px; padding-inline:2px; }
   .wish-card { padding:20px 18px 17px; transform:rotate(-.35deg); }
   .wish-card:nth-child(even) { margin-top:0; transform:rotate(.35deg); }
   .wish-head h3 { font-size:16px; }
+  .form-section { padding:12px; }
+  .planning-form-grid,.budget-fields { grid-template-columns:minmax(0,1fr); }
   .planning-row { padding:15px; gap:14px; }
   .planning-row.is-due .planning-actions { width:100%; }
   .planning-row.is-due .planning-actions button { flex:1; }
 }
 @media(prefers-reduced-motion:reduce) {
   .wish-card,.wish-meter span { animation:none !important; }
-  .wish-meter span,.planning-primary,.planning-actions :is(a,button),.planning-tabs button { transition:none !important; }
+  .wish-card,.wish-meter span,.planning-primary,.planning-actions :is(a,button),.planning-tabs button,.planning-form :is(input,select) { transition:none !important; }
 }
