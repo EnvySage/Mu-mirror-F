@@ -1,6 +1,6 @@
 <script setup>
 import { onClickOutside } from '@vueuse/core'
-import { ref, useId } from 'vue'
+import { computed, ref, useId } from 'vue'
 import MusicArtwork from '@/components/atoms/MusicArtwork.vue'
 
 const props = defineProps({ player: { type: Object, required: true } })
@@ -14,6 +14,18 @@ const listButton = ref(null)
 
 onClickOutside(widget, () => { listOpen.value = false })
 
+const playedPct = computed(() => {
+  const duration = props.player.duration
+  if (!duration) return '0%'
+  const pct = Math.min(100, Math.max(0, (props.player.elapsed / duration) * 100))
+  return `${pct.toFixed(2)}%`
+})
+
+const hudTag = computed(() => {
+  if (!props.player.current) return 'STANDBY'
+  return props.player.playing ? 'NOW PLAY' : 'PAUSED'
+})
+
 function toggleBanner() {
   expanded.value = !expanded.value
   if (!expanded.value) listOpen.value = false
@@ -26,7 +38,7 @@ function selectTrack(id) {
 }
 
 function time(seconds) {
-  const whole = Math.floor(seconds)
+  const whole = Math.floor(seconds || 0)
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`
 }
 
@@ -45,33 +57,74 @@ function collapseOnEscape(event) {
 </script>
 
 <template>
-  <section ref="widget" class="music-widget" :class="{ 'music-open': expanded, 'is-playing': player.playing }" aria-label="音乐播放器" @keydown.esc="collapseOnEscape">
-    <div class="music-dock">
+  <section
+    ref="widget"
+    class="music-widget"
+    :class="{ 'music-open': expanded, 'is-playing': player.playing, 'has-track': !!player.current }"
+    aria-label="音乐播放器"
+    @keydown.esc="collapseOnEscape"
+  >
+    <div class="music-dock" :style="{ '--played': playedPct }">
       <div class="music-chassis" aria-hidden="true">
-        <MusicArtwork class="deck-print" :src="player.current?.coverUrl" />
-        <span class="deck-rails"></span>
+        <MusicArtwork v-if="player.current?.coverUrl" class="chassis-ambient" :src="player.current.coverUrl" />
+        <span class="chassis-grid" />
+        <span class="chassis-rail" />
       </div>
-      <button ref="disclosure" type="button" class="music-disclosure" :aria-expanded="expanded"
-        :aria-controls="detailsId" :aria-label="expanded ? '收起音乐' : '展开音乐'" :title="expanded ? '收起音乐' : '展开音乐'" @click="toggleBanner">
+
+      <div class="music-idle-hud" aria-hidden="true">
+        <div class="idle-meta">
+          <span class="idle-tag">{{ hudTag }}</span>
+          <span class="music-eq">
+            <i />
+            <i />
+            <i />
+          </span>
+          <span class="idle-cue">CTRL ▸</span>
+        </div>
+        <strong class="idle-title">{{ player.current?.title || '暂无本地曲目' }}</strong>
+        <small class="idle-sub">
+          {{ player.current ? (player.current.artist || player.current.album || '本地音轨') : '设置 → 本地音乐 · 点击展开' }}
+        </small>
+      </div>
+
+      <button
+        ref="disclosure"
+        type="button"
+        class="music-disclosure"
+        :aria-expanded="expanded"
+        :aria-controls="detailsId"
+        :aria-label="expanded ? '收起音乐' : '展开音乐'"
+        :title="expanded ? '收起音乐' : '展开音乐'"
+        @click="toggleBanner"
+      >
         <span class="music-disc" aria-hidden="true">
           <MusicArtwork class="disc-label" :src="player.current?.coverUrl" />
         </span>
+        <span class="disc-collapse-hint" aria-hidden="true">‹</span>
       </button>
-      <span class="music-arm" aria-hidden="true"><i></i></span>
+
       <div :id="detailsId" class="music-band" :inert="!expanded">
         <div :key="player.current?.id" class="music-heading" aria-live="polite">
           <strong class="music-title" :title="player.current?.title">{{ player.current?.title || '曲库为空' }}</strong>
-          <small v-if="player.current?.artist || player.current?.album">{{ player.current.artist || player.current.album }}</small>
-          <small v-if="!player.current">前往设置 → 本地音乐</small>
+          <span v-if="player.current" class="music-time">{{ time(player.elapsed) }} / {{ time(player.duration) }}</span>
+          <small v-else class="music-empty-hint">前往设置 → 本地音乐</small>
         </div>
+
         <div class="music-actions">
           <template v-if="player.current">
             <button type="button" class="music-icon" aria-label="上一首" :disabled="!player.hasPrevious" @click="player.step(-1)">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zm3 7 10-7v14z" /></svg>
             </button>
-            <button type="button" class="music-icon music-primary"
-              :aria-label="player.playing ? '暂停音乐' : '播放音乐'" @click="player.toggle()">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path v-if="player.playing" d="M7 5h4v14H7zm6 0h4v14h-4z" /><path v-else d="m8 5 11 7-11 7z" /></svg>
+            <button
+              type="button"
+              class="music-icon music-primary"
+              :aria-label="player.playing ? '暂停音乐' : '播放音乐'"
+              @click="player.toggle()"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path v-if="player.playing" d="M7 5h4v14H7zm6 0h4v14h-4z" />
+                <path v-else d="m8 5 11 7-11 7z" />
+              </svg>
             </button>
             <button type="button" class="music-icon" aria-label="下一首" :disabled="!player.hasNext" @click="player.step(1)">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 10 7-10 7zm11 0h2v14h-2z" /></svg>
@@ -84,31 +137,52 @@ function collapseOnEscape(event) {
               </svg>
             </button>
           </template>
-          <button ref="listButton" type="button" class="music-icon music-list-toggle" :aria-expanded="listOpen"
-            :aria-controls="listId" aria-label="播放列表" @click="listOpen = !listOpen">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path class="music-stroke" d="M4 6h16M4 11h11M4 16h7"/><path d="m16 12 6 4-6 4z"/></svg>
+          <button
+            ref="listButton"
+            type="button"
+            class="music-icon music-list-toggle"
+            :aria-expanded="listOpen"
+            :aria-controls="listId"
+            aria-label="播放列表"
+            @click="listOpen = !listOpen"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path class="music-stroke" d="M4 6h16M4 11h11M4 16h7" /><path d="m16 12 6 4-6 4z" /></svg>
           </button>
         </div>
       </div>
+
       <div v-if="player.current" class="music-timeline" :inert="!expanded">
-        <input class="music-progress" type="range" min="0" :max="player.duration || 1" step="0.1"
-          :style="{ '--played': (player.duration ? player.elapsed / player.duration * 100 : 0) + '%' }"
-          :value="player.elapsed" :disabled="!player.duration" aria-label="播放进度"
-          :aria-valuetext="time(player.elapsed) + ' / ' + time(player.duration)" @input="player.seek($event.target.value)" />
-        <span class="music-time">{{ time(player.elapsed) }} / {{ time(player.duration) }}</span>
+        <input
+          class="music-progress"
+          type="range"
+          min="0"
+          :max="player.duration || 1"
+          step="0.1"
+          :style="{ '--played': playedPct }"
+          :value="player.elapsed"
+          :disabled="!player.duration"
+          aria-label="播放进度"
+          :aria-valuetext="time(player.elapsed) + ' / ' + time(player.duration)"
+          @input="player.seek($event.target.value)"
+        />
       </div>
     </div>
 
     <Transition name="music-float">
       <section v-show="listOpen" :id="listId" class="music-list" :inert="!listOpen" aria-label="播放列表">
         <header class="music-list-head">
-          <h3>播放列表</h3>
+          <h3>QUEUE / 播放列表</h3>
           <small>{{ player.tracks.length }} 首</small>
         </header>
         <ul v-if="player.tracks.length" class="music-queue">
           <li v-for="track in player.tracks" :key="track.id">
-            <button type="button" class="music-track" :aria-label="`播放 ${track.title}`"
-              :aria-current="track.id === player.current?.id ? 'true' : undefined" @click="selectTrack(track.id)">
+            <button
+              type="button"
+              class="music-track"
+              :aria-label="`播放 ${track.title}`"
+              :aria-current="track.id === player.current?.id ? 'true' : undefined"
+              @click="selectTrack(track.id)"
+            >
               <MusicArtwork :src="track.coverUrl" class="queue-cover" />
               <span class="queue-credit"><b>{{ track.title }}</b><small v-if="track.artist">{{ track.artist }}</small></span>
               <span v-if="track.id === player.current?.id" class="queue-cue" aria-hidden="true">◂</span>
