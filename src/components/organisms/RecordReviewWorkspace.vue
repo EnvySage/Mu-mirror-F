@@ -5,6 +5,8 @@ import { useUIStore } from '@/stores/ui'
 import { useActionsStore } from '@/stores/actions'
 import { useRecordsStore } from '@/stores/records'
 import { useToastStore } from '@/stores/toast'
+import DiaryEditor from '@/components/molecules/DiaryEditor.vue'
+import DiaryMarkdown from '@/components/molecules/DiaryMarkdown.vue'
 import RecordActionForm from './action-forms/RecordActionForm.vue'
 import { recordDraftOf, recordWorkflowState, recordIdOf, recordConfirmationCopy, isRecordSaveOnlyFallback } from '@/utils/recordWorkflow'
 import { useDialogFocus } from '@/composables/useDialogFocus'
@@ -12,6 +14,7 @@ import { createPrepareKey } from '@/api/actions'
 const ui = useUIStore(), actions = useActionsStore(), records = useRecordsStore(), toast = useToastStore(), router = useRouter()
 const root = ref(null), form = ref(null), dirty = ref(false), saving = ref(false), error = ref('')
 const analysisNeeded = ref(false)
+const imagesBusy = ref(false)
 const card = computed(() => actions.byId[ui.selectedRecordActionId])
 const state = computed(() => recordWorkflowState(card.value, actions.submittingRecords[card.value?.id], actions.recordErrors[card.value?.id]))
 const draft = computed(() => recordDraftOf(card.value))
@@ -48,12 +51,18 @@ async function refresh(id = ui.selectedRecordActionId) {
   catch { if (current()) showError('暂时无法加载审核草稿。请检查连接后重试。') }
 }
 function close() {
-  if (saving.value) return
+  if (saving.value || imagesBusy.value) return
   if (dirty.value && !window.confirm('修改还没有保存。放弃修改并返回？')) return
   ui.selectedRecordActionId = null
 }
+async function saveImageChanges(content) {
+  const action = card.value
+  if (!action || !canEdit.value || saving.value || reanalysis.value) throw new Error('请等当前整理完成后再修改图片')
+  const edited = await actions.edit(action.id, { diaryImageContent: content })
+  if (!edited || edited.state !== 'PENDING' || edited.version <= action.version) throw new Error('图片未能保存，请重试')
+}
 async function submit(payload) {
-  if (saving.value || !canEdit.value || !editable.value || analysisNeeded.value) return
+  if (imagesBusy.value || saving.value || !canEdit.value || !editable.value || analysisNeeded.value) return
   saving.value = true; error.value = ''
   const id = card.value.id
   const keepingSource = card.value.kind === 'record.organize' && payload.recordDraft.mode === 'ONLY_SAVE'
@@ -85,7 +94,7 @@ async function submit(payload) {
   finally { saving.value = false }
 }
 async function reanalyze(segments) {
-  if (saving.value || !editable.value || !analysisNeeded.value) return
+  if (imagesBusy.value || saving.value || !editable.value || !analysisNeeded.value) return
   const { id, version } = card.value
   const current = () => ui.selectedRecordActionId === id
   const accepted = () => {
@@ -107,7 +116,7 @@ async function reanalyze(segments) {
   }
 }
 async function discard() {
-  if (!card.value || saving.value || !window.confirm('放弃这次整理？这份候选不会保存为新记录。')) return
+  if (!card.value || saving.value || imagesBusy.value || !window.confirm('放弃这次整理？这份候选不会保存为新记录。')) return
   saving.value = true
   const id = card.value.id
   try {
@@ -162,7 +171,7 @@ async function openSaved() {
 <template>
   <Teleport to="body"><Transition name="review-workspace"><section v-if="ui.selectedRecordActionId" ref="root" class="review-workspace" :class="{ 'review-workspace--recovery': recovery }" role="dialog" aria-modal="true" aria-labelledby="record-review-heading" tabindex="-1">
     <header class="review-workspace-toolbar">
-      <button class="review-workspace-back" :disabled="saving" @click="close">
+      <button class="review-workspace-back" :disabled="saving || imagesBusy" @click="close">
         <span aria-hidden="true">‹</span> 返回
       </button>
       <div class="review-workspace-heading">
@@ -170,11 +179,11 @@ async function openSaved() {
         <small v-if="card && !recovery">{{ state.label }}</small>
       </div>
       <div class="workspace-toolbar-actions">
-        <button v-if="card?.state === 'PENDING'" type="button" class="workspace-discard" :disabled="saving" @click="discard">
+        <button v-if="card?.state === 'PENDING'" type="button" class="workspace-discard" :disabled="saving || imagesBusy" @click="discard">
           <span aria-hidden="true">×</span> 放弃整理
         </button>
-        <button v-if="fallback || (failed && !reanalysis)" type="button" class="workspace-retry" :class="{ 'workspace-retry--primary': failed }" :disabled="saving" @click="retry">重新整理</button>
-        <button v-if="editable || saveOnly" type="button" class="workspace-submit" :disabled="saving || !editable || analysisNeeded || failedReanalysis" @click="form?.submit()">
+        <button v-if="fallback || (failed && !reanalysis)" type="button" class="workspace-retry" :class="{ 'workspace-retry--primary': failed }" :disabled="saving || imagesBusy" @click="retry">重新整理</button>
+        <button v-if="editable || saveOnly" type="button" class="workspace-submit" :disabled="saving || imagesBusy || !editable || analysisNeeded || failedReanalysis" @click="form?.submit()">
           {{ confirmLabel }}
         </button>
       </div>
@@ -191,16 +200,17 @@ async function openSaved() {
             </header>
             <section class="workspace-original-sheet" aria-labelledby="review-original-heading">
               <h3 id="review-original-heading">原始正文</h3>
-              <p v-if="sourceText">{{ sourceText }}</p>
+              <DiaryEditor v-if="saveOnly && !sourceIsExisting" :key="card.id" :model-value="sourceText" :disabled="saving" :persist-images="saveImageChanges" image-only @busy="imagesBusy = $event" />
+              <DiaryMarkdown v-else-if="sourceText" :source="sourceText" images />
               <p v-else class="workspace-source-unavailable">当前候选未返回原始正文。</p>
             </section>
             <p v-if="saveOnly" class="workspace-recovery-note">{{ sourceIsExisting ? '保留原记录时，正文保持原样，也不会新增记录。' : confirmationCopy.before }}</p>
             <RecordActionForm v-if="saveOnly" ref="form" :proposal="card" submit-only @save="submit" />
           </section>
           <div v-else-if="editable" class="workspace-paper">
-            <fieldset :disabled="saving" class="workspace-fields">
-              <RecordActionForm ref="form" :proposal="card" :locked="dirty || saving" expanded hide-actions
-                @dirty="dirty = true" @analysis-needed="analysisNeeded = $event" @reanalyze="reanalyze" @save="submit" @cancel="close" />
+            <fieldset :disabled="saving || imagesBusy" class="workspace-fields">
+              <RecordActionForm ref="form" :proposal="card" :locked="dirty || saving" :persist-images="saveImageChanges" expanded hide-actions
+                @image-busy="imagesBusy = $event" @dirty="dirty = true" @analysis-needed="analysisNeeded = $event" @reanalyze="reanalyze" @save="submit" @cancel="close" />
             </fieldset>
             <footer class="workspace-foot"><p class="workspace-state">{{ confirmationCopy.before }}</p></footer>
           </div>
@@ -208,7 +218,7 @@ async function openSaved() {
             <span v-if="state.moving" class="workspace-kinetic" aria-hidden="true"><i/></span>
             <h2>{{ reanalysis && state.moving ? '正在按当前分段重新分析' : state.label }}</h2>
             <p>{{ reanalysis && state.moving ? '当前编辑已保存为候选，分析完成后可以继续审核。' : state.hint }}</p>
-            <pre>{{ reanalysis ? draft.finalContent : sourceText }}</pre>
+            <DiaryMarkdown :source="reanalysis ? draft.finalContent : sourceText" :images="!reanalysis" />
             <button v-if="card.state === 'SUCCEEDED'" class="workspace-submit" @click="openSaved">打开已保存记录</button>
             <button v-else class="workspace-progress-back" @click="close">返回列表</button>
           </section>

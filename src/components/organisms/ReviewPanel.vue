@@ -1,4 +1,5 @@
 <script setup>
+import DiaryMarkdown from '@/components/molecules/DiaryMarkdown.vue'
 import { computed, ref, watch } from 'vue'
 import { useRecordsStore } from '@/stores/records'
 import { useTodoStore } from '@/stores/todo'
@@ -379,7 +380,7 @@ function onAddChunk() {
         <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
         原始内容 · 不可修改 <span>{{ originalOpen ? '收起' : '展开原文' }}</span>
       </button>
-      <div v-if="originalOpen" class="review-original-text">{{ record.content }}</div>
+      <DiaryMarkdown v-if="originalOpen" class="review-original-text" :source="record.content" images />
     </div>
 
     <section v-if="editable" class="review-growth" aria-label="本条记录的成长贡献">

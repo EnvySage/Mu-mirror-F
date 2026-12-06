@@ -83,6 +83,7 @@ const FILTERS = [
   { key: 'image', label: '图片' },
   { key: 'audio', label: '音频' },
   { key: 'payment', label: '支付凭证' },
+  { key: 'diary', label: '日记图片' },
 ]
 
 /** 正在操作（保存/删除/确认）的条目 id */
@@ -411,7 +412,7 @@ async function onDownload(item) {
 /** 置顶区"去描述"→ 直接展开对应卡补确认（同卡就地编辑，保存后归位） */
 async function focusItem(item) {
   if (!confirmVaultDrafts()) return
-  if (!vault.matchesFilter(item)) vault.setFilter(item.payment_receipt ? 'payment' : 'all')
+  if (!vault.matchesFilter(item)) vault.setFilter(item.category === 'diary' ? 'diary' : item.payment_receipt ? 'payment' : 'all')
   await nextTick()
   const el = vaultRoot.value?.querySelector(`[data-asset-id="${CSS.escape(String(item.id))}"]`)
   if (el) {

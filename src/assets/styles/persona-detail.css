@@ -38,7 +38,7 @@
 .detail-reader :deep(.chunk-consent){position:relative;margin:0 0 8px;padding:8px 12px;background:#dfff54;box-shadow:5px 5px 0 #ff629a;transform:rotate(-.5deg)}
 .detail-reader :deep(.chunk-consent-option){background:none;border:0;padding:10px;border-radius:0;color:#102c5e}.detail-reader :deep(.chunk-consent-option small){color:#385477}
 .detail-reader :deep(.review-hint),.detail-reader :deep(.chunks-empty){color:#c9e6fa}.detail-reader :deep(.add-chunk-btn){background:#dfff54;color:#15396e;border:0;border-radius:0;padding:13px;transform:skew(-4deg)}
-.detail-reader .record-only-note{color:#385b7c;line-height:1.8}.detail-reader .record-only-editor{min-height:280px;background:#ffffff80;border:2px dashed #3688bd;border-radius:0;line-height:32px;padding:14px}
+.detail-reader .record-only-note{color:#385b7c;line-height:1.8}.detail-reader :deep(.record-only-editor){min-height:280px;background:#ffffff80;border:2px dashed #3688bd;border-radius:0;line-height:32px;padding:14px}
 .detail-reader .failed-actions{flex-wrap:wrap}.detail-reader .failed-actions .chip{min-height:40px;border-radius:0;background:#e8f1ff;box-shadow:3px 3px 0 #b3cbed;padding:9px 14px;transform:skew(-6deg)}
 .detail-reader .detail-load-state,.detail-reader .processing-view{color:#d9f5ff}.detail-reader .processing-title{color:#e0ff56}.detail-reader .processing-desc,.detail-reader .processing-step{color:#badcf2}.detail-reader .processing-step.active{color:#e3ff63}.detail-reader .status-failed-row{color:#ffbdcf}
 .detail-reader :deep(:focus-visible){outline:3px solid #ff3c87;outline-offset:4px}

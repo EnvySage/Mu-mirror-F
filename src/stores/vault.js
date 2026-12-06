@@ -55,11 +55,18 @@ const DIGEST_MAX_TRIES = 4
  * @returns {VaultItem}
  */
 function normalizeItem(raw) {
+  const diary = raw.category === 'diary' || raw.kind === 'diary'
   return {
-    id: raw.id,
+    id: diary ? raw.diary_image_id ?? raw.diaryImageId ?? raw.id : raw.id,
+    diary_record_id: raw.diary_record_id ?? raw.diaryRecordId,
+    diary_title: raw.diary_title ?? raw.diaryTitle,
+    diary_date: raw.diary_date ?? raw.diaryDate,
+    diary_in_draft: raw.diary_in_draft ?? raw.diaryInDraft,
+    diary_saved: raw.diary_saved ?? raw.diarySaved,
+    has_thumbnail: raw.has_thumbnail ?? raw.hasThumbnail,
     display_name: raw.display_name ?? raw.original_name ?? raw.originalName ?? '未命名文件',
     original_name: raw.original_name ?? raw.originalName ?? '',
-    category: raw.kind ?? raw.category ?? 'document',
+    category: diary ? 'diary' : raw.kind ?? raw.category ?? 'document',
     payment_receipt: raw.payment_receipt === true || raw.paymentReceipt === true,
     file_type: raw.file_type ?? raw.fileType ?? 'file',
     size_bytes: Number(raw.size_bytes ?? raw.sizeBytes ?? 0),
@@ -105,7 +112,8 @@ export const useVaultStore = defineStore('vault', () => {
   const filter = ref('all')
   function matchesFilter(item, selected = filter.value) {
     if (selected === 'payment') return item.payment_receipt
-    return !item.payment_receipt && (selected === 'all' || item.category === selected)
+    if (selected === 'diary') return item.category === 'diary'
+    return item.category !== 'diary' && !item.payment_receipt && (selected === 'all' || item.category === selected)
   }
 
   /** 筛选后列表（时间倒序） */

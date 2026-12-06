@@ -16,6 +16,8 @@ const compiled = compileScript(descriptor, { id: 'record-growth-regression' }).c
   .replace("import { useToastStore } from '@/stores/toast'", 'const useToastStore = () => ({ warning() {} })')
   .replace("import GrowthReviewFields from './GrowthReviewFields.vue'", 'const GrowthReviewFields = {}')
   .replace("import RecordTodoLinks from './RecordTodoLinks.vue'", 'const RecordTodoLinks = {}')
+  .replace("import DiaryEditor from '@/components/molecules/DiaryEditor.vue'", 'const DiaryEditor = {}')
+  .replace("import DiaryMarkdown from '@/components/molecules/DiaryMarkdown.vue'", 'const DiaryMarkdown = {}')
 const { default: Form } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`)
 
 function form({ mode = 'ONLY_SAVE', version = 0, suggestions = [], configured = true } = {}) {
@@ -134,4 +136,18 @@ test('an unset growth profile never submits suggestions from a previously prepar
   state.submit()
   assert.equal(events[0][1].recordDraft.axesVersion, 0)
   assert.deepEqual(events[0][1].recordDraft.growthSuggestions, [])
+})
+
+test('a saved image change persists the latest source without overwriting local review text', async () => {
+  const { state, props, events } = form({ mode: 'AI_ASSISTED', configured: false })
+  state.updateFinalContent('正文修改')
+  props.proposal = {
+    ...props.proposal,
+    payload: { recordDraft: { ...props.proposal.payload.recordDraft, rawContent: '修 mirror 项目修了好久\n![晚霞](vault:42)' } },
+  }
+  await nextTick()
+  state.submit()
+  const payload = events.find(([event]) => event === 'save')?.[1]
+  assert.equal(payload.recordDraft.rawContent, '修 mirror 项目修了好久\n![晚霞](vault:42)')
+  assert.equal(payload.recordDraft.finalContent, '正文修改')
 })

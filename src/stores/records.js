@@ -387,7 +387,7 @@ export const useRecordsStore = defineStore('records', () => {
    * @returns {Record|undefined}
    */
   function getById(id) {
-    return records.value.find(r => r.id === id)
+    return records.value.find(r => String(r.id) === String(id))
   }
 
   /**

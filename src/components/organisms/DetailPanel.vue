@@ -1,7 +1,12 @@
 <script setup>
+import { ref as vueRef } from 'vue'
+import DiaryEditor from '@/components/molecules/DiaryEditor.vue'
+import DiaryMarkdown from '@/components/molecules/DiaryMarkdown.vue'
+import { diaryImageIssue } from '@/utils/diaryMarkdown'
 import LedgerDiaryLinks from '@/components/ledger/LedgerDiaryLinks.vue'
 import { useDetailPanel } from '@/composables/useDetailPanel'
 const { ref, ReviewPanel, ActionCard, formatFullDate, ui, panelEl, readerEl, reviewPanelRef, loadingRecord, detailError, closing, confirming, actionError, rawEditing, rawDraft, preparedRecordAction, memoryLifecycleAction, deleteRecordAction, record, journalDate, memoryState, memoryFailureReason, canEditMemorySource, processingStep, openRecord, headerTitle, showConfirm, close, retryLoad, growthReviewValid, onAuthorizationChange, onConfirm, saveRaw, organizeSavedRecord, onRecordActionUpdated, saveRecordActionDraft, prepareDisableMemory, onMemoryLifecycleUpdated, onDeleteRecordActionUpdated, submitting, retryProcessing, deleteRecord } = useDetailPanel()
+const imagesBusy = vueRef(false)
 </script>
 
 <template>
@@ -22,7 +27,7 @@ const { ref, ReviewPanel, ActionCard, formatFullDate, ui, panelEl, readerEl, rev
           >{{ confirming ? '保存授权…' : record.status === 'reviewing' ? '确认所选片段' : '更新记忆授权' }}</button>
           <button v-if="record?.status === 'done'" class="detail-confirm" type="button" :disabled="confirming" @click="ui.openWriteModal()">继续写</button>
           <button v-if="memoryState === 'READY'" class="detail-confirm detail-danger" type="button" :disabled="confirming" @click="prepareDisableMemory">{{ confirming ? '准备确认卡…' : '永久移除记忆' }}</button>
-          <button v-if="canEditMemorySource && ['record_only', 'done'].includes(record?.status)" class="detail-confirm" :disabled="confirming" @click="organizeSavedRecord">{{ confirming ? '准备候选…' : record.status === 'record_only' ? '让 Mirror 整理' : '重新提交 AI 整理' }}</button>
+          <button v-if="canEditMemorySource && ['record_only', 'done'].includes(record?.status)" class="detail-confirm" :disabled="confirming || rawEditing" @click="organizeSavedRecord">{{ confirming ? '准备候选…' : record.status === 'record_only' ? '让 Mirror 整理' : '重新提交 AI 整理' }}</button>
           <span class="detail-title" />
         </div>
 
@@ -65,7 +70,7 @@ const { ref, ReviewPanel, ActionCard, formatFullDate, ui, panelEl, readerEl, rev
                 <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
                 原始内容 · 不可修改
               </div>
-              <div class="review-original-text">{{ record.content }}</div>
+              <DiaryMarkdown class="review-original-text" :source="record.content" images />
             </div>
             <div class="status-failed-row" style="font-size:13px;justify-content:center;padding:10px 0">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>
@@ -83,12 +88,12 @@ const { ref, ReviewPanel, ActionCard, formatFullDate, ui, panelEl, readerEl, rev
             <p class="record-only-note">记忆状态：{{ memoryState }} · 这条内容当前仅保存在记录中，尚未加入 Mirror 记忆。</p>
             <p v-if="memoryFailureReason" class="record-only-note" role="status">记忆建立未完成，已降级为仅保存。原因：{{ memoryFailureReason }}</p>
             <ReviewPanel v-if="preparedRecordAction" :record="record" :proposal="preparedRecordAction" @proposal-save="saveRecordActionDraft" />
-            <textarea v-if="rawEditing" v-model="rawDraft" class="record-only-editor" aria-label="编辑仅记录原文" />
-            <div v-else class="review-original-text">{{ record.content }}</div>
+            <DiaryEditor v-if="rawEditing" :key="record.id" v-model="rawDraft" textarea-class="record-only-editor" aria-label="编辑仅记录原文" :disabled="confirming" @busy="imagesBusy = $event" />
+            <DiaryMarkdown v-else class="review-original-text" :source="record.content" images />
             <div class="failed-actions">
               <button v-if="!rawEditing" class="chip chip-accent" @click="rawEditing = true">编辑原文</button>
-              <button v-else class="chip chip-accent" @click="saveRaw">保存修改</button>
-              <button v-if="rawEditing" class="chip" @click="rawEditing = false; rawDraft = record.content">取消</button>
+              <button v-else class="chip chip-accent" :disabled="imagesBusy || !rawDraft.trim() || !!diaryImageIssue(rawDraft)" @click="saveRaw">保存修改</button>
+              <button v-if="rawEditing" class="chip" :disabled="imagesBusy" @click="rawEditing = false; rawDraft = record.content">取消</button>
               <button class="chip chip-danger" @click="deleteRecord">删除记录</button>
             </div>
           </div>

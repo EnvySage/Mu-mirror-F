@@ -7,10 +7,12 @@ import RecordTodoLinks from './RecordTodoLinks.vue'
 import { buildRecordSubmission, resetEmbeddingSuggestion, embeddingEnabledOf, indexPolicyVersionOf } from '@/utils/recordIndexing'
 import { recordDraftOf, recordSuggestionStatus, mergeRecordSuggestionUpdate } from '@/utils/recordWorkflow'
 import { useToastStore } from '@/stores/toast'
+import DiaryEditor from '@/components/molecules/DiaryEditor.vue'
+import DiaryMarkdown from '@/components/molecules/DiaryMarkdown.vue'
 import { lightEditOptions, mergeDiarySegments, replaceDiarySegmentText } from '@/utils/diaryText'
 
-const props = defineProps({ proposal: { type: Object, required: true }, expanded: Boolean, hideActions: Boolean, locked: Boolean, submitOnly: Boolean })
-const emit = defineEmits(['save', 'cancel', 'dirty', 'analysis-needed', 'reanalyze'])
+const props = defineProps({ proposal: { type: Object, required: true }, expanded: Boolean, hideActions: Boolean, locked: Boolean, submitOnly: Boolean, persistImages: Function })
+const emit = defineEmits(['save', 'cancel', 'dirty', 'analysis-needed', 'reanalyze', 'image-busy'])
 const growth = useGrowthStore(), toast = useToastStore()
 const fieldId = useId()
 const detailFields = [
@@ -28,7 +30,7 @@ const originalSegments = ref([])
 const lastMerge = ref(null)
 const chosenIndexing = new Set()
 const scoreError = ref('')
-const rawContent = computed(() => payload.value.recordDraft?.rawContent || '')
+const rawContent = computed(() => recordDraftOf(props.proposal).rawContent || '')
 const draft = computed(() => payload.value.recordDraft || {})
 const segments = computed(() => draft.value.segments || [])
 const segment = computed(() => segments.value[index.value])
@@ -273,6 +275,11 @@ function submit() {
     return
   }
   const next = buildRecordSubmission(payload.value)
+  if (rawContent.value !== next.recordDraft.rawContent) {
+    next.rawContent = rawContent.value
+    next.recordDraft.rawContent = rawContent.value
+    if (next.recordDraft.mode === 'ONLY_SAVE') next.recordDraft.finalContent = rawContent.value
+  }
   for (const segment of next.recordDraft.segments || []) delete segment.polishedText
   if (Array.isArray(next.todoResolutions)) next.todoResolutions = next.todoResolutions.map(({ todoId, suggestionId, action, status }) => ({ todoId, suggestionId, action, status }))
   if (next.recordDraft.mode === 'ONLY_SAVE' || growth.configured !== true) {
@@ -424,7 +431,8 @@ defineExpose({ submit })
       </fieldset>
       <details class="record-source">
         <summary class="disclosure-chevron">查看原始输入</summary>
-        <pre class="record-original">{{ rawContent }}</pre>
+        <DiaryEditor v-if="persistImages" :model-value="rawContent" :disabled="running || preparationStatus === 'REANALYZING'" :persist-images="persistImages" image-only @busy="emit('image-busy', $event)" />
+        <DiaryMarkdown v-else class="record-original" :source="rawContent" images />
       </details>
     </section>
 

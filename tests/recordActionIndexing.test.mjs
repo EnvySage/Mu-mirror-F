@@ -49,7 +49,7 @@ test('actual form submit respects explicit memory denial and an indexing skip', 
   const submit = source.slice(source.indexOf('function submit()'), source.indexOf('defineExpose'))
   let saved
   const payload = { value: { recordDraft: { mode: 'AI_ASSISTED', segments: [{ memoryEnabled: false, todoEnabled: true, embeddingEnabled: false }] } } }
-  Function('payload', 'running', 'growthDefinitionChanged', 'supportsGrowthReview', 'growth', 'growthAxes', 'clone', 'buildRecordSubmission', 'emit', 'needsAnalysis', `${submit}; submit()`)(payload, { value: false }, { value: false }, { value: false }, { configured: false }, { value: [] }, structuredClone, indexing.buildRecordSubmission, (event, value) => { if (event === 'save') saved = value }, { value: false })
+  Function('payload', 'running', 'growthDefinitionChanged', 'supportsGrowthReview', 'growth', 'growthAxes', 'clone', 'buildRecordSubmission', 'emit', 'needsAnalysis', 'rawContent', `${submit}; submit()`)(payload, { value: false }, { value: false }, { value: false }, { configured: false }, { value: [] }, structuredClone, indexing.buildRecordSubmission, (event, value) => { if (event === 'save') saved = value }, { value: false }, { value: undefined })
   assert.equal(saved.recordDraft.segments[0].memoryEnabled, false)
   assert.equal(saved.recordDraft.segments[0].embeddingEnabled, false)
   assert.equal(saved.recordDraft.segments[0].todoEnabled, true)

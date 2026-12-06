@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useActionsStore } from '@/stores/actions'
+import { diaryMarkdownText } from '@/utils/diaryMarkdown'
 import { recordDraftOf, recordWorkflowState } from '@/utils/recordWorkflow'
 const props = defineProps({ proposal: { type: Object, required: true }, compact: Boolean, mobileRow: Boolean, rowTime: String, queueNumber: { type: Number, default: null } })
 defineEmits(['open'])
@@ -8,7 +9,7 @@ const actions = useActionsStore()
 const draft = computed(() => recordDraftOf(props.proposal))
 const state = computed(() => recordWorkflowState(props.proposal, actions.submittingRecords[props.proposal.id], actions.recordErrors[props.proposal.id]))
 const displayNumber = computed(() => String(props.queueNumber ?? (state.value.step + 1)).padStart(2, '0'))
-const title = computed(() => draft.value.segments?.find(s => s.title?.trim())?.title || draft.value.rawContent?.slice(0, 48) || '这一次，值得留下')
+const title = computed(() => draft.value.segments?.find(s => s.title?.trim())?.title || diaryMarkdownText(draft.value.rawContent).slice(0, 48) || '这一次，值得留下')
 </script>
 <template>
   <button v-if="mobileRow" type="button" :class="['mobile-record-row', `workflow-${state.key}`]"

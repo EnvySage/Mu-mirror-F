@@ -22,8 +22,8 @@ import { apiUrl } from './baseUrl'
  * 拉取资产列表（裸数组；quota 在每条目上）
  * @returns {Promise<{ code: number, data: Array }>}
  */
-export function getVaultItems() {
-  return request.get('/vault')
+export function getVaultItems(category) {
+  return request.get('/vault', { params: category ? { category } : undefined })
 }
 
 /**
@@ -108,4 +108,35 @@ export async function fetchPreviewBlob(id) {
  */
 export function vaultPreviewUrl(id) {
   return apiUrl(`/vault/${id}/preview`)
+}
+
+export function getVaultItem(id) {
+  return request.get('/vault/' + id)
+}
+
+export function uploadDiaryImage({ file, thumbnail }, signal) {
+  const form = new FormData()
+  form.append('file', file)
+  form.append('thumbnail', thumbnail)
+  form.append('category', 'diary')
+  form.append('noIndex', 'true')
+  return request.post('/vault/upload', form, {
+    signal,
+    headers: { 'Content-Type': 'multipart/form-data' },
+  })
+}
+
+export async function fetchDiaryImageBlob(id, thumbnail, signal) {
+  const blob = await request.get('/vault/' + id + (thumbnail ? '/thumbnail' : '/preview'), {
+    responseType: 'blob',
+    timeout: 60000,
+    signal,
+  })
+  if (blob instanceof Blob && blob.size && /^image\/(?:png|webp)$/i.test(blob.type)) return blob
+  if (blob instanceof Blob && blob.type.includes('json')) {
+    let response
+    try { response = JSON.parse(await blob.text()) } catch { /* Invalid file response. */ }
+    if (response) throw Object.assign(new Error(response.message || '无法加载图片'), { code: response.code })
+  }
+  throw new Error('文件内容无效')
 }

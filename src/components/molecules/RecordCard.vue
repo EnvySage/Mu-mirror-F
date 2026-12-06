@@ -7,7 +7,8 @@ import { vCardLift } from '@/composables/useCardLift'
 import { recordIndexingState, shouldPollRecord } from '@/utils/recordIndexing'
 import { useRecordPolling } from '@/composables/useRecordPolling'
 import { useRecordsStore } from '@/stores/records'
-import { diaryPreview } from '@/utils/diaryText'
+import { diaryPreview, diaryPreviewMarkdown } from '@/utils/diaryText'
+import DiaryMarkdown from './DiaryMarkdown.vue'
 
 const props = defineProps({
   record: { type: Object, required: true },
@@ -39,6 +40,7 @@ const firstChunk = computed(() => chunks.value[0])
 const isMulti = computed(() => chunks.value.length > 1)
 
 const preview = computed(() => diaryPreview(props.record))
+const previewMarkdown = computed(() => diaryPreviewMarkdown(props.record))
 const mobileCopy = computed(() => {
   const text = preview.value
   const title = props.record.title?.trim() || firstChunk.value?.metadata?.title?.trim()
@@ -96,7 +98,7 @@ const userTags = computed(() => {
       <span class="record-time">{{ timeText }}</span>
       <span class="tag tag-processing"><span class="spinner" />AI 整理中</span>
     </div>
-    <div class="record-summary record-raw-preview">{{ preview }}</div>
+    <DiaryMarkdown class="record-summary record-raw-preview" :source="previewMarkdown" compact />
   </div>
 
   <!-- failed：红字原因 + 重试 + 删除 -->
@@ -105,7 +107,7 @@ const userTags = computed(() => {
       <span class="record-time">{{ timeText }}</span>
       <span class="tag" style="color:var(--danger);background:var(--danger-bg)">失败</span>
     </div>
-    <div class="record-summary record-raw-preview">{{ preview }}</div>
+    <DiaryMarkdown class="record-summary record-raw-preview" :source="previewMarkdown" compact />
     <div class="status-failed-row">
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>
       {{ record.fail_reason || '处理失败' }}
@@ -128,7 +130,7 @@ const userTags = computed(() => {
       <span class="record-time">{{ timeText }}</span>
       <span class="tag tag-record-only">仅记录 · 尚未交给 AI</span>
     </div>
-    <div class="record-summary record-raw-preview">{{ preview || '（空记录）' }}</div>
+    <DiaryMarkdown class="record-summary record-raw-preview" :source="preview ? previewMarkdown : '（空记录）'" compact />
   </div>
 
   <!-- reviewing / done -->
@@ -153,7 +155,7 @@ const userTags = computed(() => {
         </span>
       </div>
     </div>
-    <div class="record-title diary-preview">{{ preview || '（空记录）' }}</div>
+    <DiaryMarkdown class="record-title diary-preview" :source="preview ? previewMarkdown : '（空记录）'" compact />
     <p v-if="indexing" class="record-indexing-hint" role="status">{{ indexing.hint }}</p>
     <div v-if="(firstChunk?.metadata?.keywords || []).length" class="record-keywords">
       <span v-for="k in firstChunk.metadata.keywords" :key="k" class="keyword">{{ k }}</span>

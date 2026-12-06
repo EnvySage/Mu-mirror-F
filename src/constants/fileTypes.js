@@ -41,7 +41,7 @@ const CATEGORY_MAP = {
 }
 
 /** 大类中文名 */
-export const CATEGORY_LABELS = { document: '文档', image: '图片', audio: '音频' }
+export const CATEGORY_LABELS = { document: '文档', image: '图片', audio: '音频', diary: '日记图片' }
 
 /**
  * 取文件扩展名（无点 / 末尾点返回 ''）

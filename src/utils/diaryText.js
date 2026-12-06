@@ -1,11 +1,23 @@
+import { diaryMarkdownText } from './diaryMarkdown.js'
+
 const sentenceBoundaries = new Intl.Segmenter('zh', { granularity: 'sentence' })
 const previewLimit = 130
 
-export function diaryPreview(record) {
+function diaryPreviewBody(record) {
   const confirmed = String(record.status || '').toLowerCase() === 'done'
     ? (record.chunks || []).map(chunk => chunk.segment?.trim()).filter(Boolean).join('\n')
     : ''
-  const body = (confirmed || record.content || '').trim()
+  return (confirmed || record.content || '').trim()
+}
+
+export function diaryPreviewMarkdown(record) {
+  const raw = diaryPreviewBody(record)
+  const plain = diaryMarkdownText(raw)
+  return plain.length <= previewLimit ? raw : diaryPreview(record)
+}
+
+export function diaryPreview(record) {
+  const body = diaryMarkdownText(diaryPreviewBody(record))
   if (body.length <= previewLimit) return body
 
   const { segment: sentence } = sentenceBoundaries.segment(body).containing(0)

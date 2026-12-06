@@ -37,7 +37,7 @@ const ui = useUIStore()
 const router = useRouter()
 const route = useRoute()
 watch(() => route.query.record, id => {
-  if (route.name === 'records' && typeof id === 'string' && /^\d+$/.test(id)) ui.openRecordDetail(id)
+  if (route.name === 'records' && typeof id === 'string' && /^\d+$/.test(id)) ui.openRecordWithActivity(id)
 }, { immediate: true })
 const presentation = usePresentationMode()
 const isMobile = computed(() => presentation.mode.value === 'mobile')

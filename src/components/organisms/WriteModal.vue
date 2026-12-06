@@ -13,6 +13,9 @@ import { useActionsStore } from '@/stores/actions'
 import { useGrowthStore } from '@/stores/growth'
 import { useUIStore } from '@/stores/ui'
 import { createPrepareKey } from '@/api/actions'
+import { deleteVaultItem, getVaultItem } from '@/api/vault'
+import { diaryImageIssue, withoutDiaryImages } from '@/utils/diaryMarkdown'
+import DiaryEditor from '@/components/molecules/DiaryEditor.vue'
 
 const props = defineProps({
   show: Boolean,
@@ -44,6 +47,7 @@ let restoring = false
 const loading = ref(false)
 const error = ref('')
 const textareaEl = ref(null)
+const imagesBusy = ref(false)
 const dialogEl = ref(null)
 const focusOpen = ref(false)
 const openedAt = ref(new Date())
@@ -67,7 +71,19 @@ function choosePrompt(index) { activePrompt.value = index; pageTurn.value += 1; 
 const MAX = DIARY_MAX_LENGTH
 
 const count = computed(() => content.value.length)
-const enabled = computed(() => content.value.trim().length > 0 && !loading.value && !preparedAction.value)
+const enabled = computed(() => content.value.trim().length > 0 && !loading.value && !imagesBusy.value && !preparedAction.value && !diaryImageIssue(content.value))
+
+async function changeDraftImages(_content, { removed }) {
+  if (!removed) return
+  try {
+    const { data } = await getVaultItem(removed)
+    const name = data?.original_name ?? data?.originalName
+    if (!name) throw new Error('暂时无法核对图片，请重试')
+    await deleteVaultItem(removed, { confirmName: name.slice(-4) })
+  } catch (error) {
+    if (error.code !== 404) throw error
+  }
+}
 
 function fingerprint() {
   return JSON.stringify([saveMode.value, content.value.trim()])
@@ -169,6 +185,10 @@ async function handleSubmit() {
 
   const mode = saveMode.value
   const raw = content.value.trim()
+  if (mode === 'AI_ASSISTED' && !withoutDiaryImages(raw).trim()) {
+    error.value = '图片可以仅保存。写下几句文字后，就可以交给 AI 整理。'
+    return
+  }
   if (mode === 'AI_ASSISTED' && !settingsStore.isModelConfigComplete) {
     modelBlocked.value = true
     toast.warning('请先配置对话模型，或选择仅保存原文。')
@@ -258,7 +278,7 @@ async function handleSubmit() {
 }
 
 function onClose() {
-  if (loading.value) return
+  if (loading.value || imagesBusy.value) return
   if (content.value.trim() && draftStatus.value === 'conflict' &&
       !window.confirm('另一页已更新设备草稿。这页的文字尚未备份，仍要关闭吗？')) return
   if (content.value.trim() && draftStatus.value === 'unavailable') {
@@ -315,7 +335,7 @@ onBeforeUnmount(() => {
         <div class="notebook-binding" aria-hidden="true"><i v-for="n in 8" :key="n" /></div>
         <div class="write-paper" :class="{ 'has-action': !!preparedAction }">
           <span class="notebook-bookmark" aria-hidden="true">TODAY</span>
-          <header class="write-header"><div><span>写日记</span><time :datetime="openedAt.toLocaleDateString('sv-SE')">{{ dateLabel }}</time></div><button class="write-cancel" :disabled="loading" @click="onClose" aria-label="关闭写日记">关闭 <span aria-hidden="true">×</span></button></header>
+          <header class="write-header"><div><span>写日记</span><time :datetime="openedAt.toLocaleDateString('sv-SE')">{{ dateLabel }}</time></div><button class="write-cancel" :disabled="loading || imagesBusy" @click="onClose" aria-label="关闭写日记">关闭 <span aria-hidden="true">×</span></button></header>
           <div class="write-body">
             <span v-if="pageTurn" :key="pageTurn" class="notebook-page-flip" aria-hidden="true" />
             <p class="write-address" aria-hidden="true">Dear myself,<span>把今天写成自己的故事。</span></p>
@@ -325,13 +345,13 @@ onBeforeUnmount(() => {
               <button type="button" @click="saveMode = 'ONLY_SAVE'">改为仅保存</button>
               <button type="button" @click="goToModelSettings">去配置模型</button>
             </div>
-            <textarea ref="textareaEl" v-model="content" class="write-textarea" aria-label="日记内容" :placeholder="prompts[activePrompt]" :maxlength="MAX" :disabled="loading || !!preparedAction" aria-describedby="write-hint" />
+            <DiaryEditor :key="owner" ref="textareaEl" v-model="content" textarea-class="write-textarea" :placeholder="prompts[activePrompt]" :max-length="MAX" :disabled="loading || !!preparedAction" described-by="write-hint" :persist-images="changeDraftImages" @busy="imagesBusy = $event" />
             <div v-if="content.trim()" class="write-draft-note" aria-live="polite">
               <span v-if="draftStatus === 'conflict'">另一页的草稿有更新。这页的文字仍可编辑。</span>
               <span v-else-if="draftStatus === 'unavailable'">无法备份到此设备。文字暂存在当前页面。</span>
               <span v-else>{{ restored ? '已恢复此设备草稿' : '草稿已保留在此设备' }}</span>
               <button v-if="draftStatus === 'conflict'" type="button" :disabled="loading" @click="useThisDraft">保留此页草稿</button>
-              <button type="button" :disabled="loading" @click="discardDraft">放弃草稿</button>
+              <button type="button" :disabled="loading || imagesBusy" @click="discardDraft">放弃草稿</button>
             </div>
             <div class="write-prompts" aria-label="书写灵感"><span>从这里开始</span><button v-for="(label, index) in ['一件小事', '此刻心情', '一点进展']" :key="label" :aria-pressed="activePrompt === index + 1" @click="choosePrompt(index + 1)">{{ label }} <i aria-hidden="true">↗</i></button></div>
           </div>

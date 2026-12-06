@@ -11,6 +11,7 @@
  * - 未确认文件灰标"未确认 · 检索不到"（§3.3b 资产页低信息置顶区）
  */
 import { ref, computed, watch } from 'vue'
+import DiaryPrivateImage from './DiaryPrivateImage.vue'
 import VaultChunkReview from './VaultChunkReview.vue'
 import FileTypeIcon from '@/components/atoms/FileTypeIcon.vue'
 import { formatBytes, CATEGORY_LABELS } from '@/constants/fileTypes'
@@ -60,7 +61,9 @@ const digest = computed(() => {
 })
 
 /** 未确认（extracted）：灰标"未确认 · 检索不到"，可下载预览但检索不到 */
-const unconfirmed = computed(() => props.item.digest_status === 'extracted')
+const isDiaryImage = computed(() => props.item.category === 'diary')
+const diaryDeleteLocked = computed(() => isDiaryImage.value && Boolean(props.item.diary_record_id || props.item.diary_in_draft))
+const unconfirmed = computed(() => !isDiaryImage.value && props.item.digest_status === 'extracted')
 
 /** 未确认卡淡化（保管完整但未进记忆——§3.3b 未确认置灰语义） */
 const dimmed = computed(() => unconfirmed.value && !editing.value && !confirmingDelete.value)
@@ -178,6 +181,7 @@ const saveDisabled = computed(() => {
 })
 
 function askDelete() {
+  if (diaryDeleteLocked.value) return
   confirmInput.value = ''
   confirmingDelete.value = true
 }
@@ -280,12 +284,15 @@ function onPreview() {
             {{ metaLine }} · {{ digest.label }}<span v-if="item.payment_receipt">· 支付凭证</span>
           </div>
         </div>
-        <button class="as-del" title="删除" :disabled="busy" @click="askDelete">
+        <button class="as-del" :title="diaryDeleteLocked ? '请在对应日记中移除图片' : '删除'" :disabled="busy || diaryDeleteLocked" @click="askDelete">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
         </button>
       </div>
       <div class="as-name-row">
-        <button :class="['asset-cover', `cover-${item.category}`]" :disabled="busy || item.deleted" :aria-label="`预览 ${item.display_name}`" @click="onPreview">
+        <button v-if="isDiaryImage && item.has_thumbnail" type="button" class="asset-cover asset-cover-diary" :disabled="busy || item.deleted" :aria-label="'预览 ' + item.display_name" @click="onPreview">
+          <DiaryPrivateImage :image-id="String(item.id)" :alt="item.display_name" thumbnail passive />
+        </button>
+        <button v-else :class="['asset-cover', `cover-${item.category}`]" :disabled="busy || item.deleted" :aria-label="`预览 ${item.display_name}`" @click="onPreview">
           <span class="asset-cover-kicker" aria-hidden="true">A PIECE OF YOUR MIND</span>
           <span class="asset-cover-format" aria-hidden="true">{{ item.file_type?.toUpperCase() || 'FILE' }}</span>
           <span class="asset-cover-orbit" aria-hidden="true"><FileTypeIcon :kind="item.category || 'file'" /></span>
@@ -294,6 +301,9 @@ function onPreview() {
       </div>
 
       <div v-if="item.description" class="as-desc">{{ item.description }}</div>
+      <p v-if="isDiaryImage && item.diary_record_id" class="as-desc">{{ item.diary_title || '日记原始输入' }}<template v-if="item.diary_date"> · {{ item.diary_date }}</template></p>
+      <p v-else-if="isDiaryImage && item.diary_in_draft" class="as-desc">待审核日记正在使用这张图</p>
+      <p v-else-if="isDiaryImage && item.diary_saved" class="as-desc">已与原日记解除关联</p>
 
       <!-- 未确认灰标（§3.3b：未确认文件检索不到，认知边界透明） -->
       <div v-if="unconfirmed" class="as-unconfirmed-tag">未确认 · 检索不到</div>
@@ -305,7 +315,8 @@ function onPreview() {
       </div>
 
       <div class="as-actions">
-        <button class="as-btn as-btn-ghost" :disabled="busy" @click="unconfirmed || item.digest_status === 'failed' ? startConfirm() : startEdit()">
+        <RouterLink v-if="item.diary_record_id" class="as-btn as-btn-ghost" :to="{ name: 'records', query: { record: String(item.diary_record_id) } }">查看对应日记</RouterLink>
+        <button v-if="!isDiaryImage" class="as-btn as-btn-ghost" :disabled="busy" @click="unconfirmed || item.digest_status === 'failed' ? startConfirm() : startEdit()">
           {{ unconfirmed || item.digest_status === 'failed' ? '补确认' : '编辑' }}
         </button>
         <button class="as-btn as-btn-ghost" :disabled="busy || item.deleted" @click="onDownload">下载</button>
@@ -365,6 +376,8 @@ function onPreview() {
 
 /* 预览入口（文件名下轻量文字按钮；无 emoji 全 SVG） */
 .as-name-row { margin-top: 6px; }
+.asset-cover-diary { display:block; width:100%; height:138px; padding:0; overflow:hidden; }
+.asset-cover-diary :deep(.diary-private-image) { min-height:0; }
 .as-preview-link {
   display: inline-flex; align-items: center; gap: 4px;
   font-size: 11.5px; color: var(--text-mid);
