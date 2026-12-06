@@ -185,6 +185,15 @@ async function save(payload) {
   try { const card = await actions.edit(props.proposal.id, payload); editing.value = false; emit('updated', card) }
   catch (e) { error.value = e?.message || '修改失败，请刷新状态后重试。' }
 }
+async function saveAndConfirm(payload) {
+  error.value = ''
+  try {
+    await actions.edit(props.proposal.id, payload)
+    editing.value = false
+    detailsOpen.value = false
+    await confirm()
+  } catch (e) { error.value = e?.message || '保存或确认失败，请刷新状态后重试。' }
+}
 async function refreshStatus() {
   error.value = ''
   try { await actions.refresh(props.proposal.id) }
