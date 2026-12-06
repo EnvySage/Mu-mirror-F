@@ -122,3 +122,28 @@
 .records-main > .empty-state .empty-desc { color:var(--on-dark); }
 @media(max-width:1199px){.record-intro{gap:18px;padding:25px}.record-date{padding-right:18px}.record-date strong{font-size:76px}.record-intro-copy h2{font-size:18px}.record-intro-copy{max-width:90%}}
 @media(max-width:599px){.record-intro{padding:24px 18px;min-height:190px;align-items:flex-start}.record-date{display:none}.record-intro-copy{max-width:85%;width:100%}.record-intro-copy h2{font-size:19px;max-width:13em}.record-capture{font-size:11px;padding:9px 12px;margin-top:28px;background:#0516469e}.record-toolbar{flex-wrap:wrap;gap:12px}.record-filters button{padding:6px 13px}.record-tag-filter{flex:1 1 100%;justify-content:flex-start}.record-count{font-size:10px}.record-toolbar{margin-top:18px}}
+
+/* Date stepping: arrows around the day card and a mobile day strip. */
+.record-date-nav { display:flex; align-items:center; gap:10px; }
+.record-date-arrow { display:inline-flex; align-items:center; justify-content:center; width:34px; height:56px; padding:0; border:1px solid #58d8ff80; border-radius:10px 3px 10px 4px; background:#0a1c4d73; color:#7ef0ff; cursor:pointer; transition:background .2s,color .2s,opacity .2s; }
+.record-date-arrow svg { width:18px; height:18px; }
+.record-date-arrow:hover:not(:disabled) { background:#50edfa26; color:#e8fdff; }
+.record-date-arrow:disabled { opacity:.32; cursor:default; }
+.record-date-arrow:focus-visible { outline:2px solid var(--cyan); outline-offset:2px; }
+button.record-date { padding:0; border:0; background:none; color:inherit; font:inherit; text-align:left; cursor:default; }
+button.record-date:disabled { opacity:1; }
+button.record-date.is-past { cursor:pointer; }
+button.record-date.is-past:hover strong { text-shadow:4px 3px #ff6e9f,0 0 22px #50edfa80; }
+button.record-date.is-past:focus-visible { outline:2px solid var(--cyan); outline-offset:4px; border-radius:6px; }
+.mobile-record-day-nav { display:flex; align-items:center; gap:10px; margin:0 0 12px; }
+.mobile-record-day-nav .record-date-arrow { width:38px; height:38px; }
+.mobile-record-day { flex:1; display:flex; flex-direction:column; align-items:center; gap:2px; padding:0; border:0; background:none; color:#d8ebff; font-family:var(--font); cursor:default; }
+.mobile-record-day strong { font-size:14px; font-weight:800; }
+.mobile-record-day:not(:disabled) { cursor:pointer; }
+.mobile-record-day:not(:disabled):hover strong { color:#e8fdff; }
+.mobile-record-day:focus-visible { outline:2px solid var(--cyan); outline-offset:4px; border-radius:6px; }
+button.record-date.is-growing strong, .mobile-record-day.is-growing strong { animation:record-date-grow .22s ease-out both; }
+button.record-date.is-rolling strong, .mobile-record-day.is-rolling strong { animation:record-date-roll .28s linear infinite; }
+@keyframes record-date-grow { 0%{transform:scale(1)} 65%{transform:scale(1.22)} 100%{transform:scale(1.08)} }
+@keyframes record-date-roll { 0%{transform:translateX(0) scale(1.08);opacity:1} 60%{transform:translateX(16px) scale(1.08);opacity:.35} 61%{transform:translateX(-6px) scale(1.08);opacity:.35} 100%{transform:translateX(0) scale(1.08);opacity:1} }
+@media(prefers-reduced-motion:reduce){ button.record-date.is-growing strong, button.record-date.is-rolling strong, .mobile-record-day.is-growing strong, .mobile-record-day.is-rolling strong { animation:none; } }

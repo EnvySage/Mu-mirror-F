@@ -27,6 +27,7 @@ import { useListMotion } from '@/motion/useListMotion'
 import { useOverlayMotion } from '@/motion/useOverlayMotion'
 import { reportAchievementActivity } from '@/api/achievements'
 import { disciplineLink } from '@/utils/discipline'
+import { formatRecordDay, recordDateView, rollDates, stepRecordDate } from '@/utils/recordDates'
 
 const props = defineProps({
   date: { type: String, default: null },
@@ -110,8 +111,54 @@ function clearHighlightLater(id) {
   clearTimeout(highlightTimer)
   highlightTimer = setTimeout(() => { if (String(ui.highlightRecordId) === String(id)) ui.highlightRecordId = null }, 1800)
 }
-const dayNumber = new Intl.DateTimeFormat('en', { timeZone:'Asia/Shanghai',day:'2-digit' }).format(new Date())
-const dayMonth = new Intl.DateTimeFormat('en', { timeZone:'Asia/Shanghai',month:'short' }).format(new Date())
+const dateView = computed(() => recordDateView(filterDate.value, disciplineToday.value))
+const rollDay = ref(null)
+const rolling = ref(false)
+const growing = ref(false)
+let rollTimer = null
+let growTimer = null
+const displayDateView = computed(() => recordDateView(rollDay.value || filterDate.value, disciplineToday.value))
+function stopDateRoll(keep = false) {
+  if (rollTimer) clearInterval(rollTimer)
+  if (growTimer) clearTimeout(growTimer)
+  rollTimer = null
+  growTimer = null
+  rolling.value = false
+  growing.value = false
+  if (!keep) rollDay.value = null
+}
+function beginRoll() {
+  const days = rollDates(filterDate.value || disciplineToday.value, disciplineToday.value)
+  if (!days.length) return
+  let step = 0
+  rollDay.value = filterDate.value || disciplineToday.value
+  rolling.value = true
+  rollTimer = setInterval(() => {
+    rollDay.value = days[step++]
+    if (step >= days.length) stopDateRoll(true)
+  }, 70)
+}
+function startDateRoll() {
+  if (dateView.value.isToday || prefersReducedMotion() || rollTimer || growTimer) return
+  growing.value = true
+  growTimer = setTimeout(() => {
+    growTimer = null
+    growing.value = false
+    beginRoll()
+  }, 220)
+}
+function goRecordDay(delta) {
+  stopDateRoll()
+  const next = stepRecordDate(filterDate.value, delta, disciplineToday.value)
+  if (!next) return
+  ui.sidebarSelectedDate = null
+  router.push({ name: 'records', params: { date: next } })
+}
+function goToday() {
+  stopDateRoll()
+  ui.sidebarSelectedDate = null
+  if (props.date) router.push({ name: 'records' })
+}
 const shanghaiDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' })
 const shanghaiWeekday = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', weekday: 'short' })
 const shanghaiTime = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
@@ -325,6 +372,7 @@ watch(() => recordsStore.processingRecords.length, (n, prev) => {
 onBeforeUnmount(() => {
   viewAlive = false
   clearTimeout(highlightTimer)
+  stopDateRoll()
   stopListPolling()
   wideMql.removeEventListener('change', onWideChange)
 })
@@ -406,6 +454,17 @@ function onRetryRecord(record) {
           <MobileDesktopButton />
         </div>
       </header>
+      <nav v-if="isMobile" class="mobile-record-day-nav" aria-label="按日期浏览记录">
+        <button type="button" class="record-date-arrow" aria-label="前一天" @click="goRecordDay(-1)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>
+        </button>
+        <button type="button" class="mobile-record-day" :class="{ 'is-rolling': rolling, 'is-growing': growing }" :disabled="dateView.isToday" :aria-label="dateView.isToday ? '今天' : '回到今天'" @pointerenter="startDateRoll" @pointerleave="stopDateRoll(false)" @focus="startDateRoll" @blur="stopDateRoll(false)" @click="goToday()">
+          <strong>{{ dateView.isToday ? '今天' : formatRecordDay(displayDateView.iso) }}</strong>
+        </button>
+        <button type="button" class="record-date-arrow" aria-label="后一天" :disabled="dateView.nextDisabled" @click="goRecordDay(1)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
+        </button>
+      </nav>
       <PageMasthead v-else title="日常记录" english="DAILY RECORDS" :description="mastheadDescription">
         <button type="button" class="p3-button secondary" aria-haspopup="dialog" @click="openSummarySheet">每日总结</button>
       </PageMasthead>
@@ -430,7 +489,17 @@ function onRetryRecord(record) {
         </div>
       </section>
       <section v-else class="record-intro" aria-label="记录此刻">
-        <div class="record-date"><strong>{{ dayNumber }}</strong><span>{{ dayMonth }}<small>此刻的你</small></span></div>
+        <nav class="record-date-nav" aria-label="按日期浏览记录">
+          <button type="button" class="record-date-arrow" aria-label="前一天" title="前一天" @click="goRecordDay(-1)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>
+          </button>
+          <button type="button" class="record-date" :class="{ 'is-past': !dateView.isToday, 'is-rolling': rolling, 'is-growing': growing }" :disabled="dateView.isToday" :aria-label="dateView.isToday ? '今天' : '回到今天'" :title="dateView.isToday ? undefined : '回到今天'" @pointerenter="startDateRoll" @pointerleave="stopDateRoll(false)" @focus="startDateRoll" @blur="stopDateRoll(false)" @click="goToday()">
+            <strong>{{ displayDateView.dayNumber }}</strong><span>{{ displayDateView.month }}<small v-if="dateView.isToday">此刻的你</small></span>
+          </button>
+          <button type="button" class="record-date-arrow" aria-label="后一天" title="后一天" :disabled="dateView.nextDisabled" @click="goRecordDay(1)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
+          </button>
+        </nav>
         <div class="record-intro-copy">
           <h2>把今天，留给以后的自己。</h2>
           <button class="record-capture" @click="ui.openWriteModal()"><span>此刻，有什么想记下来？</span><b aria-hidden="true">＋</b></button>
@@ -500,8 +569,8 @@ function onRetryRecord(record) {
             <div class="empty-icon">
               <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
             </div>
-            <div class="empty-title">{{ recordsStore.records.length ? '这个分类下暂时没有记录' : '还没有记录' }}</div>
-            <div class="empty-desc">写下此刻的一件小事，让生活开始留下痕迹</div>
+            <div class="empty-title">{{ filterDate ? '这天还没有记录' : recordsStore.records.length ? '这个分类下暂时没有记录' : '还没有记录' }}</div>
+            <div class="empty-desc">{{ filterDate ? '写下此刻的一件小事，或者用箭头看看别的日期' : '写下此刻的一件小事，让生活开始留下痕迹' }}</div>
           </div>
 
           <!-- 日期分组列表（≥1200px 双列网格，日期分隔条跨双列） -->
