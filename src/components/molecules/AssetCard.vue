@@ -62,6 +62,7 @@ const digest = computed(() => {
 
 /** 未确认（extracted）：灰标"未确认 · 检索不到"，可下载预览但检索不到 */
 const isDiaryImage = computed(() => props.item.category === 'diary')
+const cardTitle = computed(() => isDiaryImage.value && props.item.diary_title ? props.item.diary_title : props.item.display_name)
 const diaryDeleteLocked = computed(() => isDiaryImage.value && Boolean(props.item.diary_record_id || props.item.diary_in_draft))
 const unconfirmed = computed(() => !isDiaryImage.value && props.item.digest_status === 'extracted')
 
@@ -278,7 +279,7 @@ function onPreview() {
       <div class="as-head">
         <span class="as-icon"><FileTypeIcon :kind="item.category || 'file'" /></span>
         <div class="as-title-wrap">
-          <div class="as-name">{{ item.display_name }}</div>
+          <div class="as-name" :title="cardTitle">{{ cardTitle }}</div>
           <div class="as-meta">
             <span :class="['as-dot', digest.cls]" />
             {{ metaLine }} · {{ digest.label }}<span v-if="item.payment_receipt">· 支付凭证</span>
@@ -301,7 +302,7 @@ function onPreview() {
       </div>
 
       <div v-if="item.description" class="as-desc">{{ item.description }}</div>
-      <p v-if="isDiaryImage && item.diary_record_id" class="as-desc">{{ item.diary_title || '日记原始输入' }}<template v-if="item.diary_date"> · {{ item.diary_date }}</template></p>
+      <p v-if="isDiaryImage && item.diary_record_id" class="as-desc">{{ item.display_name }}<template v-if="item.diary_date"> · {{ item.diary_date }}</template></p>
       <p v-else-if="isDiaryImage && item.diary_in_draft" class="as-desc">待审核日记正在使用这张图</p>
       <p v-else-if="isDiaryImage && item.diary_saved" class="as-desc">已与原日记解除关联</p>
 
