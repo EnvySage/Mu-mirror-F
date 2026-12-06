@@ -205,6 +205,23 @@ async function verify(browser, origin, width) {
     assert.equal(overflow, false)
     await writer.getByRole('button', { name: '继续编辑' }).click()
     const textbox = writer.getByRole('textbox', { name: '日记内容' })
+    const withImages = await textbox.inputValue()
+    await textbox.evaluate((element, index) => {
+      element.focus()
+      element.setSelectionRange(index, index)
+    }, withImages.indexOf('[图片1]') + 3)
+    await textbox.type('X')
+    assert.equal(await textbox.inputValue(), withImages)
+    assert.equal(await writer.locator('.diary-attachment').count(), 2)
+    await textbox.evaluate(element => {
+      const index = element.value.indexOf('[图片1]') + 3
+      element.focus()
+      element.setSelectionRange(index, index)
+    })
+    await textbox.press('Backspace')
+    await writer.getByRole('button', { name: '移除图片 粘贴图.png' }).waitFor({ state: 'hidden' })
+    assert.equal(await writer.locator('.diary-attachment').count(), 1)
+    assert.equal((await textbox.inputValue()).includes('[图片2]'), false)
     await textbox.fill('只保留文字。')
     await writer.locator('.diary-attachment-list').waitFor({ state: 'hidden' })
     await textbox.fill(Array.from({ length: 6 }, (_, index) => '![图](vault:' + (100 + index) + ')').join('\n'))

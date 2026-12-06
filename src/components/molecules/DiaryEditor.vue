@@ -83,9 +83,31 @@ async function applyDisplay(nextDisplay, extraImage) {
   if (removed.length) changes.removed = removed
   await changeImages(raw, changes)
 }
+function placeholderRanges(text) {
+  return [...text.matchAll(/\[图片\d+\]/g)].map(match => ({
+    start: match.index, end: match.index + match[0].length,
+  }))
+}
+function damagedImagePlaceholder(previous, next) {
+  let prefix = 0
+  while (prefix < previous.length && prefix < next.length && previous[prefix] === next[prefix]) prefix++
+  let suffix = 0
+  while (suffix < previous.length - prefix && suffix < next.length - prefix
+    && previous[previous.length - 1 - suffix] === next[next.length - 1 - suffix]) suffix++
+  const start = prefix
+  const end = previous.length - suffix
+  return placeholderRanges(previous).some(range => start < range.end && end > range.start
+    && !(start <= range.start && end >= range.end))
+}
 async function onInput(event) {
   const nextDisplay = event.target.value
   error.value = ''
+  if (damagedImagePlaceholder(displayValue.value, nextDisplay)) {
+    error.value = '图片编号需要整体删除，请把光标放在编号后按退格键'
+    await nextTick()
+    if (area.value) area.value.value = displayValue.value
+    return
+  }
   try {
     await applyDisplay(nextDisplay)
   } catch (failure) {
@@ -93,6 +115,36 @@ async function onInput(event) {
     await nextTick()
     if (area.value) area.value.value = displayValue.value
   }
+}
+function onKeydown(event) {
+  if (blocked.value || (event.key !== 'Backspace' && event.key !== 'Delete')) return
+  const text = displayValue.value
+  const ranges = placeholderRanges(text)
+  const { start, end } = selectText()
+  if (!ranges.length) return
+  if (start === end) {
+    const hit = ranges.find(range => event.key === 'Backspace'
+      ? start > range.start && start <= range.end
+      : start >= range.start && start < range.end)
+    if (!hit) return
+    event.preventDefault()
+    error.value = ''
+    void applyDisplay(text.slice(0, hit.start) + text.slice(hit.end))
+      .then(() => nextTick())
+      .then(() => area.value?.setSelectionRange(hit.start, hit.start))
+      .catch(failure => { error.value = failure.message || '图片未能移除，请重试' })
+    return
+  }
+  const hit = ranges.find(range => start < range.end && end > range.start)
+  if (!hit) return
+  event.preventDefault()
+  error.value = ''
+  const from = Math.min(start, hit.start)
+  const to = Math.max(end, hit.end)
+  void applyDisplay(text.slice(0, from) + text.slice(to))
+    .then(() => nextTick())
+    .then(() => area.value?.setSelectionRange(from, from))
+    .catch(failure => { error.value = failure.message || '图片未能移除，请重试' })
 }
 function viewImage(image) {
   viewing.value = image
@@ -186,7 +238,7 @@ async function remove(image) {
       <input ref="picker" type="file" accept="image/*" multiple hidden @change="addSelected">
     </div>
     <DiaryMarkdown v-if="preview || imageOnly" class="diary-editor-preview" :source="modelValue" images />
-    <textarea v-else ref="area" :class="['diary-editor-input', textareaClass]" :value="displayValue" :aria-label="ariaLabel" :aria-describedby="describedBy || undefined" :placeholder="placeholder" :maxlength="maxLength" :disabled="blocked" @input="onInput" @paste="onPaste" />
+    <textarea v-else ref="area" :class="['diary-editor-input', textareaClass]" :value="displayValue" :aria-label="ariaLabel" :aria-describedby="describedBy || undefined" :placeholder="placeholder" :maxlength="maxLength" :disabled="blocked" @input="onInput" @keydown="onKeydown" @paste="onPaste" />
     <ul v-if="images.length" class="diary-attachment-list" aria-label="日记图片">
       <li v-for="(image, index) in images" :key="image.id + ':' + index" class="diary-attachment">
         <button type="button" class="diary-attachment-open" :aria-label="'放大图片 ' + (image.text || index + 1)" :disabled="blocked" @click="viewImage(image)">
