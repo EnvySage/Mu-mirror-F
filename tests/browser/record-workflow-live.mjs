@@ -33,6 +33,11 @@ async function waitForValue(read, matches, description, timeout = 45000) {
   throw new Error(`Timed out: ${description}`)
 }
 
+async function reanalyzeEditedBody(page) {
+  await page.getByRole('button', { name: '按当前分段重新分析', exact: true }).click()
+  await page.locator('.review-workspace-toolbar .workspace-submit:enabled').waitFor({ timeout: 180000 })
+}
+
 async function selectiveAcceptance(page) {
   const requests = []
   page.on('request', request => {
@@ -76,6 +81,7 @@ async function selectiveAcceptance(page) {
     await page.getByRole('button', { name: '还原原片段' }).click()
     assert.equal(await page.getByLabel('正文', { exact: true }).inputValue(), dailyText)
     await page.getByRole('button', { name: '采用轻整理' }).click()
+    await reanalyzeEditedBody(page)
     await page.getByText('分类、标签与联想检索', { exact: true }).click()
     const dailyOption = page.locator('.record-indexing-options').first()
     assert.equal(await dailyOption.getByRole('button', { name: '联想检索说明' }).getAttribute('aria-expanded'), 'false')
@@ -106,8 +112,9 @@ async function selectiveAcceptance(page) {
     await page.getByText('分类、标签与联想检索', { exact: true }).click()
     await page.getByRole('button', { name: '联想检索说明' }).click()
     await page.getByLabel('片段文字').first().fill('中午去了陈记牛肉面。')
+    await reanalyzeEditedBody(page)
+    await page.getByText('分类、标签与联想检索', { exact: true }).click()
     assert.equal(await page.getByRole('switch', { name: '参与联想检索' }).isChecked(), true)
-    assert.match(await page.locator('.record-indexing-options').first().innerText(), /正文已修改，默认保留检索/)
     await page.getByRole('switch', { name: '参与联想检索' }).uncheck()
     assert.equal(await page.locator('.review-workspace-scroll').evaluate(el => el.scrollWidth <= el.clientWidth), true)
     await page.screenshot({ path: evidence + '/selective-mixed-editor-mobile.png' })
@@ -115,7 +122,7 @@ async function selectiveAcceptance(page) {
     assert.deepEqual(mixedSaved.chunks.map(c => c.embeddingEnabled), [false, true, false])
     assert.deepEqual(mixedSaved.chunks.map(c => c.aiMemoryApproved), [true, true, false])
     const mixed = await waitForValue(() => api(`/records/${mixedSaved.id}`), record => record.chunks.some(chunk =>
-      chunk.metadata?.title === '选择性验收：混合 2' && chunk.embeddingEnabled && chunk.aiMemoryApproved
+      chunk.segment.includes('太咸以后不去了') && chunk.embeddingEnabled && chunk.aiMemoryApproved
       && chunk.embeddingStatus === 'ready' && chunk.hasEmbedding), 'important authorized segment indexed', 90000)
     await page.reload()
     const mixedCard = recordCard(mixed)
@@ -166,6 +173,7 @@ try {
   await page.locator(`[data-workflow-id="${actionId}"]`).click()
   await page.locator('.record-editor-expanded').waitFor()
   await page.getByLabel('正文', { exact: true }).fill('这是我在完整编辑台修改过的正文，关闭等待之前先确认保存。')
+  await reanalyzeEditedBody(page)
   const details = page.getByRole('group', { name: '片段细节' })
   await details.getByRole('button', { name: '标题', exact: true }).click()
   await page.getByLabel('标题', { exact: true }).fill('把等待还给生活')

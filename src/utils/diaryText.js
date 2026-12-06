@@ -28,3 +28,16 @@ export function replaceDiarySegmentText(draft, index, text) {
   const segments = draft.segments.map((segment, position) => position === index ? { ...segment, text } : segment)
   return { ...draft, segments, finalContent: segments.map(segment => segment.text).join('\n') }
 }
+
+export function mergeDiarySegments(draft, first) {
+  const [left, right] = draft.segments.slice(first, first + 2)
+  if (first < 0 || !right) return draft
+  const joined = {
+    draftId: left.draftId,
+    text: [left.text, right.text].filter(Boolean).join('\n'),
+    memoryEnabled: left.memoryEnabled === true && right.memoryEnabled === true,
+    embeddingEnabled: left.embeddingEnabled !== false && right.embeddingEnabled !== false,
+  }
+  const segments = [...draft.segments.slice(0, first), joined, ...draft.segments.slice(first + 2)]
+  return { ...draft, segments, finalContent: segments.map(segment => segment.text).join('\n') }
+}

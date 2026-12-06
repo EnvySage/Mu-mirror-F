@@ -205,6 +205,14 @@
 .record-growth { display: grid; gap: 10px; min-width: 0; animation: record-plane-in .24s cubic-bezier(.18,.8,.24,1) both; }
 .record-preparing, .record-growth-note, .record-growth-stale { margin: 0; font-size: 12px; line-height: 1.55; }
 .record-preparing { padding: 8px 12px; border-inline-start: 3px solid #2b83a8; background: #e8f4fa; color: #194568; }
+.record-reanalysis, .record-merge-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.record-reanalysis { justify-content: space-between; }
+.record-reanalysis button, .record-merge-actions button {
+  min-height: 36px; padding: 6px 12px; border: 1px solid #91adc8; border-radius: 4px;
+  background: #f2f7fc; color: #173f69; font: inherit; cursor: pointer;
+}
+.record-reanalysis button { background: #183f69; border-color: #183f69; color: #fff; }
+.record-reanalysis button:focus-visible, .record-merge-actions button:focus-visible { outline: 2px solid #246291; outline-offset: 2px; }
 .record-growth-stale { padding: 8px 12px; border-inline-start: 3px solid #b5454a; background: #faecee; color: #942c33; }
 .record-todo-resolution { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--review-line); font-size: 12px; }
 .record-form-actions { display: flex; justify-content: flex-end; gap: 8px; }

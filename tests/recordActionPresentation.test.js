@@ -100,13 +100,13 @@ test('actual confirmation toast does not claim queryability for save-only or den
     }
     const runSubmit = Function(
       'saving', 'editable', 'error', 'card', 'dirty', 'actions', 'recordIdOf',
-      'recordConfirmationCopy', 'ui', 'router', 'toast', 'payload',
+      'recordConfirmationCopy', 'ui', 'router', 'toast', 'payload', 'canEdit', 'analysisNeeded',
       `${submit}\nreturn submit(payload)`,
     )
     await runSubmit(
       { value: false }, { value: true }, { value: '' }, { value: { id: 'case' } }, { value: false },
       actions, workflow.recordIdOf, workflow.recordConfirmationCopy, ui, { push: async () => {} },
-      { success: value => { toastText = value } }, { recordDraft: draft },
+      { success: value => { toastText = value } }, { recordDraft: draft }, { value: true }, { value: false },
     )
     assert.equal(ui.highlightRecordId, 12)
     assert.equal(/仍可在对话中按需查询/.test(toastText), queryable, JSON.stringify(draft))

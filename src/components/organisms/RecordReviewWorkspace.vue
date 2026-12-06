@@ -11,17 +11,20 @@ import { useDialogFocus } from '@/composables/useDialogFocus'
 import { createPrepareKey } from '@/api/actions'
 const ui = useUIStore(), actions = useActionsStore(), records = useRecordsStore(), toast = useToastStore(), router = useRouter()
 const root = ref(null), form = ref(null), dirty = ref(false), saving = ref(false), error = ref('')
+const analysisNeeded = ref(false)
 const card = computed(() => actions.byId[ui.selectedRecordActionId])
 const state = computed(() => recordWorkflowState(card.value, actions.submittingRecords[card.value?.id], actions.recordErrors[card.value?.id]))
 const draft = computed(() => recordDraftOf(card.value))
 const sourceText = computed(() => draft.value.rawContent || card.value?.payload?.rawContent || '')
 const canEdit = computed(() => card.value && actions.canEdit(card.value))
-const editable = computed(() => canEdit.value && !actions.submittingRecords[card.value.id])
 const saveOnly = computed(() => draft.value.mode === 'ONLY_SAVE' && canEdit.value)
 const fallback = computed(() => saveOnly.value && isRecordSaveOnlyFallback(card.value))
 const failed = computed(() => state.value.key === 'failed')
+const reanalysis = computed(() => draft.value.preparationStatus === 'REANALYZING')
+const failedReanalysis = computed(() => reanalysis.value && failed.value && card.value?.state === 'PENDING')
+const editable = computed(() => (canEdit.value || failedReanalysis.value) && !actions.submittingRecords[card.value.id])
 const sourceIsExisting = computed(() => card.value?.kind === 'record.organize')
-const recovery = computed(() => saveOnly.value || failed.value)
+const recovery = computed(() => saveOnly.value || (failed.value && !failedReanalysis.value))
 const title = computed(() => recovery.value ? '审核日记' : (draft.value.segments?.find(s => s.title)?.title || '审核日记'))
 const confirmationCopy = computed(() => recordConfirmationCopy(draft.value))
 const confirmLabel = computed(() => {
@@ -31,7 +34,7 @@ const confirmLabel = computed(() => {
 })
 useDialogFocus(() => !!ui.selectedRecordActionId, root, '.review-workspace-back', close)
 watch(() => ui.selectedRecordActionId, async id => {
-  dirty.value = false; error.value = ''
+  dirty.value = false; analysisNeeded.value = false; error.value = ''
   if (!id) return
   await refresh(id)
 })
@@ -50,7 +53,7 @@ function close() {
   ui.selectedRecordActionId = null
 }
 async function submit(payload) {
-  if (saving.value || !editable.value) return
+  if (saving.value || !canEdit.value || !editable.value || analysisNeeded.value) return
   saving.value = true; error.value = ''
   const id = card.value.id
   const keepingSource = card.value.kind === 'record.organize' && payload.recordDraft.mode === 'ONLY_SAVE'
@@ -80,6 +83,28 @@ async function submit(payload) {
     if (current()) showError('暂时无法确认保存结果。请查看候选状态后重试。')
   }
   finally { saving.value = false }
+}
+async function reanalyze(segments) {
+  if (saving.value || !editable.value || !analysisNeeded.value) return
+  const { id, version } = card.value
+  const current = () => ui.selectedRecordActionId === id
+  const accepted = () => {
+    const latest = actions.byId[id]
+    const updated = recordDraftOf(latest).segments || []
+    return latest?.version > version && updated.length === segments.length &&
+      updated.every((item, i) => item.text === segments[i].text && item.memoryEnabled === segments[i].memoryEnabled &&
+        item.embeddingEnabled === segments[i].embeddingEnabled)
+  }
+  saving.value = true; error.value = ''
+  try {
+    await actions.edit(id, { reanalyzeSegments: segments })
+    if (current() && !accepted()) showError('暂时无法提交重新分析，请重试。')
+  } catch {
+    if (current() && !accepted()) showError('暂时无法提交重新分析，当前编辑仍在，可重试。')
+  } finally {
+    if (current() && accepted()) dirty.value = false
+    saving.value = false
+  }
 }
 async function discard() {
   if (!card.value || saving.value || !window.confirm('放弃这次整理？这份候选不会保存为新记录。')) return
@@ -148,8 +173,8 @@ async function openSaved() {
         <button v-if="card?.state === 'PENDING'" type="button" class="workspace-discard" :disabled="saving" @click="discard">
           <span aria-hidden="true">×</span> 放弃整理
         </button>
-        <button v-if="fallback || failed" type="button" class="workspace-retry" :class="{ 'workspace-retry--primary': failed }" :disabled="saving" @click="retry">重新整理</button>
-        <button v-if="editable || saveOnly" type="button" class="workspace-submit" :disabled="saving || !editable" @click="form?.submit()">
+        <button v-if="fallback || (failed && !reanalysis)" type="button" class="workspace-retry" :class="{ 'workspace-retry--primary': failed }" :disabled="saving" @click="retry">重新整理</button>
+        <button v-if="editable || saveOnly" type="button" class="workspace-submit" :disabled="saving || !editable || analysisNeeded || failedReanalysis" @click="form?.submit()">
           {{ confirmLabel }}
         </button>
       </div>
@@ -174,15 +199,16 @@ async function openSaved() {
           </section>
           <div v-else-if="editable" class="workspace-paper">
             <fieldset :disabled="saving" class="workspace-fields">
-              <RecordActionForm ref="form" :proposal="card" :locked="dirty || saving" expanded hide-actions @dirty="dirty=true" @save="submit" @cancel="close" />
+              <RecordActionForm ref="form" :proposal="card" :locked="dirty || saving" expanded hide-actions
+                @dirty="dirty = true" @analysis-needed="analysisNeeded = $event" @reanalyze="reanalyze" @save="submit" @cancel="close" />
             </fieldset>
             <footer class="workspace-foot"><p class="workspace-state">{{ confirmationCopy.before }}</p></footer>
           </div>
           <section v-else class="workspace-progress">
             <span v-if="state.moving" class="workspace-kinetic" aria-hidden="true"><i/></span>
-            <h2>{{ state.label }}</h2>
-            <p>{{ state.hint }}</p>
-            <pre>{{ sourceText }}</pre>
+            <h2>{{ reanalysis && state.moving ? '正在按当前分段重新分析' : state.label }}</h2>
+            <p>{{ reanalysis && state.moving ? '当前编辑已保存为候选，分析完成后可以继续审核。' : state.hint }}</p>
+            <pre>{{ reanalysis ? draft.finalContent : sourceText }}</pre>
             <button v-if="card.state === 'SUCCEEDED'" class="workspace-submit" @click="openSaved">打开已保存记录</button>
             <button v-else class="workspace-progress-back" @click="close">返回列表</button>
           </section>

@@ -113,7 +113,7 @@ async function verify(browser, origin, scenario) {
       await route.fulfill({ headers: responseHeaders, json: { code: 200, data } })
     })
 
-    await page.goto(origin + '/records')
+    await page.goto(origin + '/records', { waitUntil: 'domcontentloaded', timeout: 30000 })
     const list = page.locator('.records-main')
     await list.locator('[data-object-source="record"][data-object-id="596"]').waitFor()
     const savedRow = list.locator(`[data-object-source="record"][data-object-id="${persistedId}"]`)
@@ -192,6 +192,109 @@ async function verify(browser, origin, scenario) {
   }
 }
 
+async function verifyReanalysis(browser, origin, width) {
+  const page = await browser.newPage({ viewport: { width, height: 844 }, reducedMotion: 'reduce' })
+  page.setDefaultTimeout(10000)
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  const texts = ['今天试了相机。', '午饭吃晚了。', '多练了一会琴。']
+  const rawContent = texts.join('\n')
+  let card = candidate(reviewId, 'AI_ASSISTED', rawContent, {
+    rawContent, finalContent: rawContent, preparationStatus: 'READY', mode: 'AI_ASSISTED', indexPolicyVersion: 1,
+    segments: texts.map((text, index) => ({ text, draftId: `before-${index}`, title: `原分析 ${index + 1}`,
+      contentType: 'note', memoryEnabled: index !== 2, embeddingEnabled: index !== 2 })),
+  })
+  const attempts = []
+  let confirmed = false
+  const finalParts = [texts[0], '午饭吃晚了。\n因此多练了一会琴。']
+  try {
+    await page.addInitScript(() => {
+      localStorage.setItem('mirror_token', 'reanalysis-fixture')
+      localStorage.setItem('mirror_user', JSON.stringify({ id: 'reanalysis-fixture', username: '记录验收' }))
+    })
+    await page.route(url => url.origin === origin && url.pathname.startsWith('/api/'), async route => {
+      const request = route.request()
+      const { pathname } = new URL(request.url())
+      let data = []
+      if (pathname === '/api/assistant/actions/records') data = [card]
+      if (pathname === `/api/assistant/actions/${reviewId}`) {
+        if (request.method() === 'PATCH') {
+          const { expectedVersion, payload } = request.postDataJSON()
+          assert.equal(expectedVersion, card.version)
+          if (payload.reanalyzeSegments) {
+            attempts.push(payload.reanalyzeSegments)
+            card = { ...card, version: card.version + 1, preparationStatus: 'RUNNING', payload: {
+              ...card.payload, recordDraft: { ...card.payload.recordDraft, preparationStatus: 'REANALYZING',
+                finalContent: payload.reanalyzeSegments.map(item => item.text).join('\n'),
+                segments: payload.reanalyzeSegments.map((item, i) => ({ ...item, draftId: `after-${attempts.length}-${i}` })),
+              },
+            } }
+          } else {
+            assert.deepEqual(payload.recordDraft.segments.map(s => s.text), finalParts)
+            assert.equal(payload.recordDraft.rawContent, rawContent)
+            card = { ...card, version: card.version + 1, payload }
+          }
+        }
+        data = card
+      }
+      if (pathname === `/api/assistant/actions/${reviewId}/confirm`) {
+        confirmed = true
+        card = { ...card, version: card.version + 1, state: 'SUCCEEDED', result: { recordId: 597 } }
+        data = card
+      }
+      await route.fulfill({ json: { code: 200, data } })
+    })
+    const workspace = page.locator('.review-workspace')
+    const picker = workspace.locator('.record-segment-picker button')
+    const open = () => page.locator(`[data-workflow-id="${reviewId}"]`).click()
+    const confirm = workspace.getByRole('button', { name: '确认保存', exact: true })
+    const reanalyze = workspace.getByRole('button', { name: '按当前分段重新分析', exact: true })
+    const merge = workspace.getByRole('button', { name: '合并第 2、3 段' })
+    const running = workspace.getByRole('heading', { name: '正在按当前分段重新分析' })
+    await page.goto(origin + '/records', { waitUntil: 'domcontentloaded', timeout: 30000 })
+    await open()
+    await picker.nth(2).click()
+    await merge.click()
+    assert.equal(await picker.count(), 2)
+    assert.equal(await confirm.isDisabled(), true)
+    await workspace.getByRole('button', { name: '撤销合并' }).click()
+    assert.equal(await picker.count(), 3)
+    await merge.click()
+    await workspace.getByLabel('片段文字').fill(finalParts[1])
+    await reanalyze.click()
+    await running.waitFor()
+    card = { ...card, version: card.version + 1, preparationStatus: 'FAILED' }
+    await workspace.getByText('重新分析失败，已保留这次编辑。').waitFor()
+    await page.reload()
+    await open()
+    assert.equal(await picker.count(), 2)
+    await reanalyze.click()
+    await running.waitFor()
+    const analyzed = card.payload.recordDraft
+    card = { ...card, version: card.version + 1, preparationStatus: 'READY', payload: {
+      ...card.payload, recordDraft: { ...analyzed, preparationStatus: 'READY', segments: analyzed.segments.map((item, i) => ({
+        ...item, title: i === 0 ? '试相机' : '饭前多练琴', contentType: 'note',
+      })) },
+    } }
+    await workspace.getByRole('heading', { name: '试相机' }).waitFor()
+    assert.equal(await picker.count(), 2)
+    await picker.nth(1).click()
+    assert.equal(await workspace.getByLabel('片段文字').inputValue(), finalParts[1])
+    await workspace.locator('.record-detail-tools button').first().click()
+    assert.equal(await workspace.getByPlaceholder('输入片段标题').inputValue(), '饭前多练琴')
+    await confirm.click()
+    await workspace.waitFor({ state: 'hidden' })
+    assert.ok(confirmed)
+    assert.deepEqual(attempts.map(items => items.map(item => [item.text, item.memoryEnabled, item.embeddingEnabled])), [
+      [[finalParts[0], true, true], [finalParts[1], false, false]], [[finalParts[0], true, true], [finalParts[1], false, false]],
+    ])
+    assert.deepEqual(errors, [])
+    console.log(`PASS locked reanalysis with undo, retry and final confirmation at ${width}px`)
+  } finally {
+    await page.close()
+  }
+}
+
 let browser
 try {
   await server.listen()
@@ -206,6 +309,7 @@ try {
   ]) {
     await verify(browser, origin, scenario)
   }
+  for (const width of [1440, 390]) await verifyReanalysis(browser, origin, width)
 } finally {
   await browser?.close()
   await server.close()
