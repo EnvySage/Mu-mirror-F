@@ -244,7 +244,13 @@ async function verify(browser, origin, width) {
     await page.goto(origin + '/vault')
     await page.getByRole('button', { name: '日记图片', exact: true }).click()
     await page.locator('[data-asset-id="42"] img[src^="blob:"]').waitFor()
-    assert.equal(await page.locator('[data-asset-id="42"] .asset-cover-diary img').evaluate(element => getComputedStyle(element).objectFit), 'contain')
+    const assetFit = await page.locator('[data-asset-id="42"] .asset-cover-diary img').evaluate(element => {
+      const image = element.getBoundingClientRect()
+      const cover = element.parentElement.getBoundingClientRect()
+      return { fit: getComputedStyle(element).objectFit, imageHeight: image.height, coverHeight: cover.height }
+    })
+    assert.equal(assetFit.fit, 'contain')
+    assert.ok(assetFit.imageHeight <= assetFit.coverHeight + 1, 'thumbnail box stays inside the asset cover ' + JSON.stringify(assetFit))
     assert.equal(await page.locator('[data-asset-id="42"] .as-del').isDisabled(), true)
     await page.getByRole('button', { name: '预览 已有图.webp' }).click()
     await page.locator('.fpm-image-scroll img[src^="blob:"]').waitFor()
