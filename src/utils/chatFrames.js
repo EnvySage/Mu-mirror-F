@@ -78,6 +78,7 @@ return function handleFrame(frame, aiMsg, userMsg, cards) {
       aiMsg.requestId = done.requestId || aiMsg.requestId
       aiMsg.route = done.route || aiMsg.route
       aiMsg.createdRecords = done.createdRecords
+      if (Array.isArray(payload.tools_used)) aiMsg.toolsUsed = normalizeToolsUsed(payload.tools_used)
       if (done.sessionId) {
         sessionId.value = done.sessionId
         activeSessionId.value = done.sessionId

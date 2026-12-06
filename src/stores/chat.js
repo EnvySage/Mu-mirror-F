@@ -210,7 +210,7 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   /** Return false only when the draft never reached the stream request. */
-  async function sendMessage(content) {
+  async function sendMessage(content, quickAction = null) {
     const text = content.trim()
     if (!text || sending.value) return false
     const controller = beginSend()
@@ -220,7 +220,7 @@ export const useChatStore = defineStore('chat', () => {
       await ensureTodaySession(controller)
       if (abortController !== controller) return false
 
-      const request = createChatRequest(text, sessionId.value)
+      const request = createChatRequest(text, sessionId.value, undefined, quickAction)
       discardRetry()
       const userMsg = pushUser(text)
       const aiMsg = pushAiPlaceholder(null)

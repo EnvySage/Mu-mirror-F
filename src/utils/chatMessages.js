@@ -48,7 +48,10 @@ export function normalizeToolsUsed(list) {
           : { id: `t${i}`, tool: t, summary: '' }
       }
       if (t && typeof t === 'object') {
-        return { id: `t${i}`, tool: t.tool || t.name || '', summary: t.summary || t.result_summary || t.resultSummary || '' }
+        const row = { id: `t${i}`, tool: t.tool || t.name || '', summary: t.summary || t.result_summary || t.resultSummary || '' }
+        if (t.card) row.card = t.card
+        if (t.date) row.date = t.date
+        return row
       }
       return null
     })

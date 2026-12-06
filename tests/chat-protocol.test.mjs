@@ -109,3 +109,10 @@ test('insecure origins fall back to getRandomValues for request IDs', () => {
     else delete globalThis.crypto
   }
 })
+
+test('quick action mode travels with the request and its retry', () => {
+  const request = createChatRequest('今天跑完步了', 'session-a', () => 'req-1', 'discipline')
+  assert.equal(request.quickAction, 'discipline')
+  assert.deepEqual(createChatRequest('普通消息', 'session-a', () => 'req-2').quickAction, undefined)
+  assert.equal(retryChatRequest(request).quickAction, 'discipline')
+})

@@ -2,6 +2,9 @@
 import { useChatView } from '@/composables/useChatView'
 import LedgerActionForm from '@/components/ledger/LedgerActionForm.vue'
 import ChatImageDraft from '@/components/molecules/ChatImageDraft.vue'
+import ChatQuickActions from '@/components/molecules/ChatQuickActions.vue'
+import DisciplineChatCard from '@/components/molecules/DisciplineChatCard.vue'
+import { quickActionLabel } from '@/utils/chatQuickActions'
 import PageMasthead from '@/components/molecules/PageMasthead.vue'
 import ChatSessionsPanel from '@/components/organisms/ChatSessionsPanel.vue'
 import FilePreviewModal from '@/components/organisms/FilePreviewModal.vue'
@@ -24,7 +27,7 @@ const showDiaryDiagnostics = import.meta.env.DEV && import.meta.env.VITE_DIARY_R
 
 const {
   receiptEnabled, receiptBusy, visibleReceiptOffers, toggleReceipt, recognizeChatImage,
-  prepareReceipt, router, isMobile, chat, actions, vault, toast, input,
+  prepareReceipt, router, isMobile, chat, actions, vault, toast, input, quickAction,
   messagesEl, inputEl, sceneEl, sceneActive, mailDate, showSessions, sessionsDialog,
   sessionsMotion, showMemoryPanel, showMore, moreDialog, openMemory, openModels, openHistory,
   imageDraft, imageCount, onPasteImages, canSend, retryingSummaryId, visibleEndedSummaries,
@@ -36,6 +39,27 @@ const {
   onReceiptSave, onReceiptSkip, onReceiptRemove, onOpenSession, onNewSession, onRemoveSession,
   dismissReceiptOffer,
 } = useChatView()
+
+function onQuickAction(action) {
+  if (chat.sending) return
+  quickAction.value = quickAction.value === action ? null : action
+}
+
+function shanghaiToday() {
+  return new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(new Date())
+}
+
+/** The real today checklist card only survives inside today's session, once. */
+function disciplineCardDate(message) {
+  if (!message || message.role !== 'ai') return null
+  const entry = (message.toolsUsed || []).find(tool => tool?.card === 'discipline' && tool?.date)
+  if (!entry || entry.date !== shanghaiToday()) return null
+  const latest = [...(chat.messages || [])].reverse().find(other => other.role === 'ai'
+    && (other.toolsUsed || []).some(tool => tool?.card === 'discipline' && tool?.date === entry.date))
+  return latest === message ? entry.date : null
+}
 </script>
 
 <template>
@@ -123,15 +147,17 @@ const {
                 <ToolTrail v-if="msg.role === 'ai'" :tools="msg.toolsUsed" />
                 <span v-if="msg.typing" class="typing-dots"><i /><i /><i /></span>
                 <template v-else-if="!msg.typing">
-                  <ChatMessageContent
-                    v-if="msg.role === 'ai'"
-                    :content="msg.content"
-                    :streaming="chat.sending && msg.requestId != null && msg.status == null"
-                    :sources="msg.sources"
-                    :vault-refs="msg.vaultRefs"
-                    @open-source="source => openSource(source, msg)"
-                    @open-vault="ref => openVaultRef(ref, msg)"
-                  />
+                  <template v-if="msg.role === 'ai'">
+                    <ChatMessageContent
+                      :content="msg.content"
+                      :streaming="chat.sending && msg.requestId != null && msg.status == null"
+                      :sources="msg.sources"
+                      :vault-refs="msg.vaultRefs"
+                      @open-source="source => openSource(source, msg)"
+                      @open-vault="ref => openVaultRef(ref, msg)"
+                    />
+                    <DisciplineChatCard v-if="disciplineCardDate(msg)" :date="disciplineCardDate(msg)" />
+                  </template>
                   <template v-else>
                     <template v-for="(seg, si) in parseCitations(msg.content, msg.sources, msg.vaultRefs)" :key="si">
                       <button
@@ -247,6 +273,11 @@ const {
           </div>
 
           <ChatImageDraft ref="imageDraft" :receipt-enabled="receiptEnabled" :receipt-busy="receiptBusy" @count="imageCount = $event" @error="toast.warning($event)" @receipt="recognizeChatImage" />
+          <ChatQuickActions :disabled="chat.sending" :active="quickAction" @select="onQuickAction" />
+          <div v-if="quickAction" class="chat-quick-marker" role="status">
+            <span>{{ quickActionLabel(quickAction) }}已就绪，直接输入内容</span>
+            <button type="button" aria-label="取消快捷操作" @click="quickAction = null">×</button>
+          </div>
           <!-- 输入条（附件按钮 + 拖拽上传区） -->
           <div
             :class="['chat-input-bar', { 'chat-input-drag': dragOver }]"
@@ -264,7 +295,7 @@ const {
               class="chat-input"
               aria-label="对话内容"
               rows="1"
-              placeholder="问我任何关于你的事…"
+              :placeholder="quickAction ? `直接输入${quickActionLabel(quickAction)}内容…` : '问我任何关于你的事…'"
               :disabled="chat.sending"
               @input="autoGrow"
               @keydown="onKeydown"

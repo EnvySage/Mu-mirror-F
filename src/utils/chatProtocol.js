@@ -14,14 +14,15 @@ function randomUuid() {
 }
 
 /** Create one immutable identity for one user submission. */
-export function createChatRequest(question, sessionId, idFactory = randomUuid) {
+export function createChatRequest(question, sessionId, idFactory = randomUuid, quickAction = null) {
   const text = typeof question === 'string' ? question.trim() : ''
   if (!text) throw new TypeError('question must be non-empty')
   const requestId = idFactory()
   if (typeof requestId !== 'string' || !requestId.trim()) {
     throw new TypeError('request ID factory must return a non-empty string')
   }
-  return { question: text, sessionId: sessionId || null, requestId }
+  const action = typeof quickAction === 'string' && quickAction.trim() ? quickAction.trim() : null
+  return { question: text, sessionId: sessionId || null, requestId, ...(action ? { quickAction: action } : {}) }
 }
 
 /** Reconnect the same accepted submission without allocating a new id. */
@@ -33,6 +34,7 @@ export function retryChatRequest(request) {
     question: request.question,
     sessionId: request.sessionId || null,
     requestId: request.requestId,
+    ...(request.quickAction ? { quickAction: request.quickAction } : {}),
   }
 }
 

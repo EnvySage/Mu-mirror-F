@@ -32,6 +32,8 @@ const vault = useVaultStore()
 const toast = useToastStore()
 
 const input = computed({ get: () => chat.draft, set: value => { chat.draft = value } })
+/** Armed quick action; the next send is routed as that guided request. */
+const quickAction = ref(null)
 const messagesEl = ref(null)
 const inputEl = ref(null)
 const sceneEl = ref(null)
@@ -219,21 +221,27 @@ async function send() {
   if (!canSend.value) return
   const owner = auth.user
   const token = auth.token
-  const text = input.value
+  const raw = input.value
+  const action = quickAction.value
+  quickAction.value = null
   input.value = ''
   nextTick(autoGrow)
 
   scrollToBottom()
-  const sent = await chat.sendMessage(text)
+  const sent = await chat.sendMessage(raw, action)
   // This view can finish awaiting after logout and a new login. Its old draft
   // must never be restored into the shared store of that new login.
   if (auth.user !== owner || auth.token !== token) return
   if (!sent) {
-    if (!input.value) input.value = text
+    if (!input.value) input.value = raw
+    if (action) quickAction.value = action
     await nextTick()
     autoGrow()
     return
   }
+  // A clarifying question still belongs to the chosen mode; keep it armed so
+  // the user's short follow-up is routed the same way.
+  if (action && aiMsg.outcome === 'clarification') quickAction.value = action
 
   chat.fetchSessions()
 }
@@ -423,7 +431,7 @@ async function onRemoveSession(id) {
 
 return {
   receiptEnabled, receiptBusy, visibleReceiptOffers, toggleReceipt, recognizeChatImage,
-  prepareReceipt, router, isMobile, chat, actions, vault, toast, input,
+  prepareReceipt, router, isMobile, chat, actions, vault, toast, input, quickAction,
   messagesEl, inputEl, sceneEl, sceneActive, mailDate, showSessions, sessionsDialog,
   sessionsMotion, showMemoryPanel, showMore, moreDialog, openMemory, openModels, openHistory,
   imageDraft, imageCount, onPasteImages, canSend, retryingSummaryId, visibleEndedSummaries,

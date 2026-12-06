@@ -26,6 +26,7 @@
 - Barlow Condensed for large, slanted English display type and numbers; system Chinese sans serif for reading.
 - A blue water stage, a compact dark navigation rail, sharp cyan selection shapes, and white reading surfaces. Character art carries the composition; content remains live HTML.
 - 窄屏使用各页面自己的标题区，避免重复的通用顶栏。每日总结放在页面标题旁的操作区。对话页用自己的工具栏承载历史会话、今日对话和更多操作。
+- 对话输入栏上方排列三个快捷入口：新建记录（粉白）、记一笔（暖白）、勾选自律（浅青）。点击只把入口设为待发送状态并在输入栏上方显示标记，不立即发消息；此时输入内容后发送，会带上对应入口标记交给 AI。新建记录和记账由 AI 追问缺失信息并生成确认卡；勾选自理由 AI 读取当天清单后直接勾选，并在这条回复里显示今日自律清单卡。清单卡显示全部任务和勾选态，可直接点选修改，其他页面改动会同步；卡片只在当天显示，跨零点后隐藏。再次点击入口或标记上的关闭按钮可取消，发送中入口禁用。窄屏横向排列，可左右滑动。
 - Mirror focuses on recent accomplishments, progress, emotional state, and unfinished tasks. Historical snapshots remain distinct from the rolling 30-day statistics.
 - Responsive desktop/mobile layouts, keyboard focus, reduced-motion support, visible loading/error/empty states. Preserve review, snapshot comparison, streaming chat, upload confirmation, and delete protection.
 
