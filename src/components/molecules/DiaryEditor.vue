@@ -196,7 +196,7 @@ async function remove(image) {
         <button type="button" :aria-label="'移除图片 ' + (image.text || image.id)" :disabled="blocked" @click="remove(image)">移除</button>
       </li>
     </ul>
-    <dialog ref="viewer" class="diary-viewer" aria-label="查看日记图片" @close="viewing = null" @click="onViewerBackdrop">
+    <dialog ref="viewer" class="diary-viewer" aria-label="查看日记图片" @keydown.esc.stop @close="viewing = null" @click="onViewerBackdrop">
       <div v-if="viewing" class="diary-viewer-card">
         <DiaryPrivateImage :image-id="viewing.id" :alt="viewing.text" passive />
         <p>{{ viewing.text || '日记图片' }}</p>
@@ -218,18 +218,19 @@ async function remove(image) {
 .diary-preview-tool { margin-inline-start:auto; }
 .diary-editor-input { width:100%; flex:1; min-height:6rem; }
 .diary-editor-preview { min-height:5rem; }
-.diary-attachment-list { list-style:none; display:flex; flex-wrap:wrap; gap:7px; padding:0; margin:0; }
-.diary-attachment { width:76px; height:116px; display:grid; grid-template-rows:78px 30px; overflow:hidden; text-align:center; border:1px solid #7395aa65; border-radius:3px; }
-.diary-attachment-open { display:grid; grid-template-rows:58px 1fr; min-width:0; padding:0; color:inherit; background:none; border:0; text-align:start; cursor:zoom-in; }
+.diary-attachment-list { list-style:none; display:flex; flex-wrap:wrap; gap:8px; padding:0; margin:0; }
+.diary-attachment { width:min(100%,260px); min-height:76px; display:grid; grid-template-columns:64px minmax(0,1fr) auto; align-items:center; gap:8px; padding:5px 6px; text-align:start; border:1px solid #7395aa65; border-radius:3px; }
+.diary-attachment-open { grid-column:1 / 3; display:grid; grid-template-columns:64px minmax(0,1fr); align-items:center; gap:8px; min-width:0; min-height:0; padding:0; color:inherit; background:none; border:0; text-align:start; cursor:zoom-in; }
 .diary-attachment-open:disabled { cursor:default; }
-.diary-attachment-open:focus-visible { outline:2px solid #447cb6; outline-offset:-2px; }
-.diary-attachment-caption { display:grid; align-content:center; min-width:0; padding:1px 4px 3px; font-size:11px; line-height:1.25; }
-.diary-attachment-caption b { font-weight:700; }
-.diary-attachment-caption small { overflow:hidden; color:#46627a; text-overflow:ellipsis; white-space:nowrap; }
-.diary-attachment > button { min-height:30px; padding:0 4px; font-size:11px; }
-.diary-viewer { width:min(92vw,1080px); max-width:none; max-height:92dvh; padding:0; color:inherit; background:transparent; border:0; }
+.diary-attachment-open:focus-visible { outline:2px solid #447cb6; outline-offset:1px; }
+.diary-attachment-open .diary-private-image { width:64px; height:64px; min-width:0; min-height:0; margin:0; }
+.diary-attachment-caption { display:grid; gap:3px; min-width:0; padding:0; font-size:12px; line-height:1.35; }
+.diary-attachment-caption b { font-size:12px; font-weight:700; }
+.diary-attachment-caption small { overflow:hidden; color:#46627a; font-size:11px; text-overflow:ellipsis; white-space:nowrap; }
+.diary-attachment > button:not(.diary-attachment-open) { grid-column:3; align-self:center; min-height:30px; padding:0 8px; font-size:11px; }
+.diary-viewer { position:fixed; inset:0; width:min(92vw,1080px); max-width:none; max-height:92dvh; margin:auto; padding:0; color:inherit; background:transparent; border:0; }
 .diary-viewer::backdrop { background:#0b1a2dbb; }
-.diary-viewer-card { display:grid; gap:10px; justify-items:center; max-height:90dvh; padding:14px; overflow:auto; color:#eaf5fb; background:#102b45; border:1px solid #7ea7bd80; border-radius:4px; }
+.diary-viewer-card { display:grid; gap:10px; place-items:center; max-height:90dvh; padding:14px; overflow:auto; color:#eaf5fb; background:#102b45; border:1px solid #7ea7bd80; border-radius:4px; }
 .diary-viewer-card p { max-width:100%; margin:0; overflow-wrap:anywhere; font-size:13px; }
 .diary-viewer-card button { min-height:34px; padding:0 18px; color:#102b45; font-weight:650; background:#d8ecf2; border:0; border-radius:3px; cursor:pointer; }
 .diary-editor-message { margin:0; font-size:12px; }

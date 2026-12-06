@@ -71,7 +71,7 @@ onBeforeUnmount(reset)
     <button v-else-if="state === 'failed'" type="button" @click.stop="load">重试加载图片</button>
     <span v-else :aria-label="alt || '日记图片'">{{ state === 'loading' ? '正在加载图片…' : '日记图片' }}</span>
     <Teleport to="body">
-      <dialog v-if="zoomable" ref="zoomer" class="diary-image-viewer" :aria-label="alt || '查看日记图片'" @click.self="zoomer.close()">
+      <dialog v-if="zoomable" ref="zoomer" class="diary-image-viewer" :aria-label="alt || '查看日记图片'" @keydown.esc.stop @click.self="zoomer.close()">
         <img v-if="url" :src="url" :alt="alt">
       </dialog>
     </Teleport>
@@ -83,7 +83,7 @@ onBeforeUnmount(reset)
 .diary-private-image img { display:block; max-width:100%; max-height:68dvh; object-fit:contain; }
 .diary-image-open { display:block; max-width:100%; padding:0; background:none; border:0; cursor:zoom-in; }
 .diary-image-open:focus-visible { outline:2px solid #447cb6; outline-offset:2px; }
-.diary-image-viewer { width:min(96vw,1400px); max-width:none; max-height:96dvh; padding:0; background:transparent; border:0; }
+.diary-image-viewer { position:fixed; inset:0; width:min(96vw,1400px); max-width:none; max-height:96dvh; margin:auto; padding:0; background:transparent; border:0; }
 .diary-image-viewer::backdrop { background:#08182bbb; }
 .diary-image-viewer img { display:block; max-width:96vw; max-height:96dvh; margin:auto; object-fit:contain; }
 .diary-image-thumbnail { width:100%; height:100%; min-width:0; min-height:0; margin:0; }
