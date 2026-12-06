@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { captureMirrorCut as captureMirrorFace, beginMirrorCut as beginMirrorShatter } from '@/composables/useMirrorCut'
 import { useMirrorCardMotion } from '@/motion/useMirrorCardMotion'
 import GrowthRadar from '@/components/charts/GrowthRadar.vue'
@@ -18,6 +18,7 @@ const props = defineProps({
   reading: Boolean,
   loading: Boolean,
   generating: Boolean,
+  setupRequested: Boolean,
 })
 const emit = defineEmits(['select', 'write', 'read', 'chat'])
 const surface = ref(null)
@@ -27,6 +28,11 @@ const cardMotion = useMirrorCardMotion(deck, () => props.currentId, () => props.
 const shattering = ref(false)
 const growth = useGrowthStore()
 const { origin: growthOrigin, trigger: growthTrigger, panel: growthPanel, inner: growthInner, closeButton: growthClose, expanded: growthExpanded, mounted: growthMounted, flying: growthFlying, departed: starDeparted, geometryVisible, toggle: toggleGrowth } = useGrowthDock(() => !props.busy && !shattering.value && !growth.saving)
+watch(() => props.setupRequested, async requested => {
+  if (!requested) return
+  await nextTick()
+  if (growth.configured !== true && !growthExpanded.value && !growthFlying.value) toggleGrowth()
+}, { immediate: true })
 const growthLabel = computed(() => growth.configured === false ? '设置五维' : growth.configured === true && growth.axes.length === 5 ? '查看五维成长：' + growth.axes.map(axis => axis.name + ' ' + Number(axis.total_points ?? axis.totalPoints ?? 0) + ' 分').join('，') : '查看五维成长')
 const firstAxis = computed(() => growth.configured === true ? growth.axes[0] : null)
 const axisNames = computed(() => growth.configured === true ? growth.axes.map(axis => axis.name).join(' · ') : '')
@@ -186,7 +192,7 @@ defineExpose({ surface, capture, reveal, readButton })
     </Teleport>
     <div v-show="growthExpanded" id="mirror-growth-dock" ref="growthPanel" class="growth-dock" :aria-busy="growthFlying" :inert="growthFlying || !growthExpanded">
       <div ref="growthInner" class="growth-dock-inner">
-        <GrowthPanel v-if="growthMounted" :active="growthExpanded && !growthFlying">
+        <GrowthPanel v-if="growthMounted" :active="growthExpanded && !growthFlying" :setup-requested="setupRequested">
           <template #actions><button ref="growthClose" type="button" class="growth-dock-close" :disabled="growthFlying || growth.saving" @click="toggleGrowth">收起五维 <span aria-hidden="true">↗</span></button></template>
         </GrowthPanel>
       </div>

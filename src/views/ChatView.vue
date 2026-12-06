@@ -1,10 +1,13 @@
 <script setup>
+import { onMounted } from 'vue'
 import { useChatView } from '@/composables/useChatView'
 import LedgerActionForm from '@/components/ledger/LedgerActionForm.vue'
 import ChatImageDraft from '@/components/molecules/ChatImageDraft.vue'
 import ChatQuickActions from '@/components/molecules/ChatQuickActions.vue'
 import DisciplineChatCard from '@/components/molecules/DisciplineChatCard.vue'
-import { quickActionLabel } from '@/utils/chatQuickActions'
+import { quickActionLabel, QUICK_ACTIONS } from '@/utils/chatQuickActions'
+import { useGrowthStore } from '@/stores/growth'
+import { useUIStore } from '@/stores/ui'
 import PageMasthead from '@/components/molecules/PageMasthead.vue'
 import ChatSessionsPanel from '@/components/organisms/ChatSessionsPanel.vue'
 import FilePreviewModal from '@/components/organisms/FilePreviewModal.vue'
@@ -40,8 +43,22 @@ const {
   dismissReceiptOffer,
 } = useChatView()
 
-function onQuickAction(action) {
+const growthStore = useGrowthStore()
+const ui = useUIStore()
+onMounted(() => {
+  if (ui.pendingChatQuickAction) {
+    quickAction.value = ui.pendingChatQuickAction
+    ui.pendingChatQuickAction = null
+  }
+})
+
+async function onQuickAction(action) {
   if (chat.sending) return
+  if (action === QUICK_ACTIONS.RECORD && !(await growthStore.ensureConfigured())) {
+    ui.requestGrowthSetup('chat')
+    router.push({ name: 'mirror', query: { setup: 'growth' } })
+    return
+  }
   quickAction.value = quickAction.value === action ? null : action
 }
 

@@ -31,6 +31,12 @@ export const useUIStore = defineStore('ui', () => {
     selectedRecordActionId.value = id
   }
 
+  /** 未设置五维时，想继续写日记的来源与待恢复动作 */
+  const pendingGrowthSetup = ref(null)
+  const pendingChatQuickAction = ref(null)
+  function requestGrowthSetup(source) { pendingGrowthSetup.value = { source, requestedAt: Date.now() } }
+  function consumeGrowthSetup() { const pending = pendingGrowthSetup.value; pendingGrowthSetup.value = null; return pending }
+
   /** 每日总结 sheet（数据源 GET /api/summaries） */
   const showSummarySheet = ref(false)
 
@@ -97,6 +103,10 @@ export const useUIStore = defineStore('ui', () => {
     approveNavigation,
     consumeNavigationApproval,
     isMobile,
+    pendingGrowthSetup,
+    pendingChatQuickAction,
+    requestGrowthSetup,
+    consumeGrowthSetup,
     showWriteModal,
     showSummarySheet,
     sidebarSelectedDate,

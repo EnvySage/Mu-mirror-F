@@ -7,7 +7,7 @@ import GrowthEntryDialog from '@/components/organisms/GrowthEntryDialog.vue'
 import { createPrepareKey } from '@/api/actions'
 import { useDialogFocus } from '@/composables/useDialogFocus'
 
-const props = defineProps({ active: { type: Boolean, default: true } })
+const props = defineProps({ active: { type: Boolean, default: true }, setupRequested: Boolean })
 const growth = useGrowthStore()
 const ui = useUIStore()
 const axesEditing = ref(false)
@@ -196,6 +196,12 @@ function offerOnboarding() {
   }
 }
 watch([() => props.active, ready, () => growth.configured], offerOnboarding)
+watch([() => props.setupRequested, () => props.active, () => growth.configured], ([requested, active, configured]) => {
+  if (requested && active && configured === false) {
+    if (!manualDimensionId.value) manualDimensionId.value = growth.axes[0]?.id || ''
+    onboardingOpen.value = true
+  }
+}, { immediate: true })
 onMounted(() => {
   if (!growth.overview || !growth.axesDefinition) growth.refresh()
   offerOnboarding()

@@ -10,6 +10,8 @@ import { useRecordsStore } from '@/stores/records'
 import { useSettingsStore } from '@/stores/settings'
 import { useToastStore } from '@/stores/toast'
 import { useActionsStore } from '@/stores/actions'
+import { useGrowthStore } from '@/stores/growth'
+import { useUIStore } from '@/stores/ui'
 import { createPrepareKey } from '@/api/actions'
 
 const props = defineProps({
@@ -23,6 +25,8 @@ const auth = useAuthStore()
 const settingsStore = useSettingsStore()
 const toast = useToastStore()
 const actionsStore = useActionsStore()
+const growthStore = useGrowthStore()
+const ui = useUIStore()
 
 const content = ref('')
 const saveMode = ref('ONLY_SAVE')
@@ -168,6 +172,12 @@ async function handleSubmit() {
   if (mode === 'AI_ASSISTED' && !settingsStore.isModelConfigComplete) {
     modelBlocked.value = true
     toast.warning('请先配置对话模型，或选择仅保存原文。')
+    return
+  }
+  if (mode === 'AI_ASSISTED' && !(await growthStore.ensureConfigured())) {
+    persistDraft()
+    ui.requestGrowthSetup('write')
+    router.push({ name: 'mirror', query: { setup: 'growth' } })
     return
   }
 

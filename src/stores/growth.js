@@ -71,6 +71,12 @@ export const useGrowthStore = defineStore('growth', () => {
     return results.every(result => result.status === 'fulfilled')
   }
 
+  async function ensureConfigured() {
+    if (configured.value === true) return true
+    await fetchAxes(true).catch(() => null)
+    return configured.value === true
+  }
+
   async function saveAxes(nextAxes) {
     const started = generation
     const version = Number(axesDefinition.value?.version ?? overview.value?.axes_version ?? 0)
@@ -120,6 +126,6 @@ export const useGrowthStore = defineStore('growth', () => {
   return {
     overview, axesDefinition, entries, axes, totalPoints, stage, config, configured,
     loading, saving, error, refresh, fetchOverview, fetchAxes, fetchEntries,
-    saveAxes, addContribution,
+    ensureConfigured, saveAxes, addContribution,
   }
 })

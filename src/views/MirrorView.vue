@@ -1,15 +1,24 @@
 <script setup>
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import LedgerMirrorDigest from '@/components/ledger/LedgerMirrorDigest.vue'
 import DisciplineSummary from '@/components/molecules/DisciplineSummary.vue'
 import MobileSummaryButton from '@/components/molecules/MobileSummaryButton.vue'
 import MobileDesktopButton from '@/components/molecules/MobileDesktopButton.vue'
 import { useMirrorView } from '@/composables/useMirrorView'
+import { useGrowthStore } from '@/stores/growth'
 const { SnapshotReader, TarotEntry, StatisticsDeck, PortraitCollage, SelectMenu, PageMasthead, MirrorStage, mirror, statsStore, todoStore, ui, mirrorStage, preparingGeneration, mirrorBusy, reloadMirror, mirrorName, openTodoCount, stats, justSettled, moodSegments, learningEvidence, chains, openTodoRecord, moodLegend, freqSummary, statsFirstLoad, statsUnavailable, shortDateTime, timeline, TIMELINE_RETENTION, timelineNote, onViewSnapshot, snapshotReadSource, onBackToLatest, compareMode, compareAId, compareBId, toggleCompare, compareA, compareB, compareLoading, driftDelta, driftDeltaLabel, driftDeltaTier, compareReady, compareAOptions, compareBOptions, onGenerate, ghostMonth, monthLabel, invalidationReasonText, ghostMonthOptions, confirmingMonth, cancelMonthConfirmButton, requestMonthGeneration, closeMonthConfirmation, onGenerateMonthly, confirmMonthGeneration } = useMirrorView()
 
 const route = useRoute()
 const router = useRouter()
+const growthStore = useGrowthStore()
+watch(() => growthStore.configured, async configured => {
+  if (configured !== true || route.query.setup !== 'growth') return
+  const pending = ui.consumeGrowthSetup()
+  await router.replace({ name: pending?.source === 'chat' ? 'chat' : 'records' })
+  if (pending?.source === 'chat') ui.pendingChatQuickAction = 'record'
+  else if (pending?.source === 'write') ui.openWriteModal()
+}, { immediate: true })
 const mobileProfileOpen = ref(false)
 const profileHeading = ref(null)
 const mobileHistoryExpanded = ref(false)
@@ -88,6 +97,7 @@ function mobileHistoryDate(node) {
   ref="mirrorStage" :profile="mirror.profile" :nodes="timeline" :current-id="mirror.currentSnapshotId"
   :busy="mirrorBusy || mirror.loading"
   :mobile="ui.isMobile" :reading="mobileProfileOpen" :loading="mobileSnapshotLoading" :generating="mirror.generating"
+  :setup-requested="route.query.setup === 'growth'"
   :metrics="[
   { value: statsUnavailable ? '—' : stats[0].display, label: '次记录' },
   { value: statsUnavailable ? '—' : stats[1].display, label: '个活跃日' },
