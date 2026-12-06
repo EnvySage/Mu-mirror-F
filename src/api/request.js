@@ -1,6 +1,6 @@
 import axios from 'axios'
 import { apiBaseUrl } from './baseUrl'
-import { getStorage, removeStorage } from '@/utils/storage'
+import { getStorage, setStorage, removeStorage } from '@/utils/storage'
 import { IS_DEMO_PREVIEW } from '@/preview/mode'
 
 /**
@@ -84,9 +84,25 @@ request.interceptors.request.use(
   (error) => Promise.reject(error),
 )
 
+// 响应可能下发续签后的 Token（剩余有效期不足一半时，后端在响应头返回）。
+function absorbRefreshedToken(response) {
+  const headers = response?.headers
+  if (!headers) return
+  const token = headers['x-mirror-token'] || headers['X-Mirror-Token']
+  if (!token) return
+  const expiresIn = Number(headers['x-mirror-token-expires-in'] || headers['X-Mirror-Token-Expires-In'] || 0)
+  const expiresAt = expiresIn > 0 ? Date.now() + expiresIn * 1000 : null
+  setStorage('token', token)
+  if (expiresAt) setStorage('token_expires', String(expiresAt))
+  window.dispatchEvent(new CustomEvent('mirror:token-refreshed', {
+    detail: { token, expiresAt },
+  }))
+}
+
 // 响应拦截器：统一处理错误 + 字段名转换
 request.interceptors.response.use(
   (response) => {
+    absorbRefreshedToken(response)
     const res = response.data
     // 后端统一返回 { code, message, data, timestamp }（R 包装无 success 字段）
     // BusinessException 返回 HTTP 200 + code != 200，必须按 code 判错
@@ -103,6 +119,7 @@ request.interceptors.response.use(
     return res
   },
   (error) => {
+    absorbRefreshedToken(error.response)
     // 登录请求负责显示凭据错误，受保护的请求仍处理会话过期。
     if (error.response?.status === 401 && !error.config?.skipAuthRedirect) {
       redirectToLogin()
