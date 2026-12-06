@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { diaryImageTokens, diaryMarkdown, diaryMarkdownText, formatDiaryImage, safeDiaryLink } from '../src/utils/diaryMarkdown.js'
+import { diaryContentFromDisplay, diaryDisplayText, diaryImageTokens, diaryMarkdown, diaryMarkdownText, formatDiaryImage, safeDiaryLink } from '../src/utils/diaryMarkdown.js'
 import { fitDiaryImage } from '../src/utils/diaryImageEncoding.js'
 
 test('only live vault tokens attach and their original positions survive Windows newlines', () => {
@@ -35,5 +35,16 @@ test('picture resizing retains aspect ratio and never enlarges small images', ()
 test('live image tokens take priority inside unsupported syntax and HTML stays escaped', () => {
   const source = '[![照片](vault:42)](https://example.com) **![图**注](vault:43) <b title="![HTML 中的图](vault:44)">'
   assert.deepEqual(diaryImageTokens(source).map(image => image.id), ['42', '43', '44'])
+})
+
+test('editor shows friendly image labels and converts them back to vault tokens', () => {
+  const source = '第一张\n![晚霞](vault:42)\n第二张\n![猫](vault:43)'
+  const display = diaryDisplayText(source)
+  assert.equal(display, '第一张\n[图片1]\n第二张\n[图片2]')
+  const images = diaryImageTokens(source)
+  assert.deepEqual(diaryContentFromDisplay(display, images), { raw: source, removed: [] })
+  assert.deepEqual(diaryContentFromDisplay('只留文字', images), { raw: '只留文字', removed: ['42', '43'] })
+  assert.throws(() => diaryContentFromDisplay('[图片2] [图片2]', images), /图片编号无效/)
+  assert.throws(() => diaryContentFromDisplay('[图片9]', images), /图片编号无效/)
 })
 

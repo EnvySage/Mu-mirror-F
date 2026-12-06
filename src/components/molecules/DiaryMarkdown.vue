@@ -14,7 +14,7 @@ function inline(nodes) {
   return nodes.map(node => {
     if (node.type === 'text') return node.text
     if (node.type === 'image') {
-      return props.images ? h(DiaryPrivateImage, { key: node.start, imageId: node.id, alt: node.text }) : null
+      return props.images ? h(DiaryPrivateImage, { key: node.start, imageId: node.id, alt: node.text, zoomable: !props.compact }) : null
     }
     if (node.type === 'link') {
       return props.compact ? node.text : h('a', { href: node.href, target: '_blank', rel: 'noopener noreferrer', onClick: event => event.stopPropagation() }, node.text)

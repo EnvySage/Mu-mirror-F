@@ -66,6 +66,9 @@ async function verify(browser, origin, width) {
       assert.equal(request.headers().authorization, 'Bearer ' + principal)
       privateRequests.push(pathname)
       return route.fulfill({ contentType: 'image/webp', body: sample })
+    } else if (/^\/api\/vault\/\d+$/.test(pathname)) {
+      if (method === 'DELETE') data = {}
+      else data = asset
     } else if (pathname === '/api/assistant/actions/records') data = [card]
     else if (pathname === '/api/assistant/actions/' + reviewId) {
       if (method === 'PATCH') {
@@ -169,6 +172,15 @@ async function verify(browser, origin, width) {
     await writer.getByRole('button', { name: '移除图片 粘贴图.png' }).waitFor()
     await writer.locator('input[type=file]').setInputFiles({ name: '晚霞.png', mimeType: 'image/png', buffer: png })
     await writer.getByRole('button', { name: '移除图片 晚霞.png' }).waitFor()
+    assert.equal((await writeText.inputValue()).includes('vault:'), false)
+    assert.match(await writeText.inputValue(), /\[图片1\][\s\S]*\[图片2\]/)
+    await writer.getByText('图片1', { exact: true }).waitFor()
+    await writer.getByText('图片2', { exact: true }).waitFor()
+    await writer.getByRole('button', { name: '放大图片 粘贴图.png' }).click()
+    const viewer = page.getByRole('dialog', { name: '查看日记图片' })
+    await viewer.locator('img[src^="blob:"]').waitFor()
+    await viewer.getByRole('button', { name: '关闭', exact: true }).click()
+    await viewer.waitFor({ state: 'hidden' })
     await writer.getByRole('button', { name: '预览', exact: true }).click()
     await writer.locator('.diary-editor-preview img[alt="粘贴图.png"][src^="blob:"]').waitFor()
     await writer.locator('.diary-editor-preview img[alt="晚霞.png"][src^="blob:"]').waitFor()
@@ -177,6 +189,8 @@ async function verify(browser, origin, width) {
     assert.equal(overflow, false)
     await writer.getByRole('button', { name: '继续编辑' }).click()
     const textbox = writer.getByRole('textbox', { name: '日记内容' })
+    await textbox.fill('只保留文字。')
+    await writer.locator('.diary-attachment-list').waitFor({ state: 'hidden' })
     await textbox.fill(Array.from({ length: 6 }, (_, index) => '![图](vault:' + (100 + index) + ')').join('\n'))
     await writer.locator('input[type=file]').setInputFiles({ name: '第七张.png', mimeType: 'image/png', buffer: png })
     await writer.getByRole('alert').getByText('一篇日记最多添加 6 张图片，请少选几张').waitFor()

@@ -74,14 +74,15 @@ const count = computed(() => content.value.length)
 const enabled = computed(() => content.value.trim().length > 0 && !loading.value && !imagesBusy.value && !preparedAction.value && !diaryImageIssue(content.value))
 
 async function changeDraftImages(_content, { removed }) {
-  if (!removed) return
-  try {
-    const { data } = await getVaultItem(removed)
-    const name = data?.original_name ?? data?.originalName
-    if (!name) throw new Error('暂时无法核对图片，请重试')
-    await deleteVaultItem(removed, { confirmName: name.slice(-4) })
-  } catch (error) {
-    if (error.code !== 404) throw error
+  for (const id of [].concat(removed || [])) {
+    try {
+      const { data } = await getVaultItem(id)
+      const name = data?.original_name ?? data?.originalName
+      if (!name) throw new Error('暂时无法核对图片，请重试')
+      await deleteVaultItem(id, { confirmName: name.slice(-4) })
+    } catch (error) {
+      if (error.code !== 404) throw error
+    }
   }
 }
 

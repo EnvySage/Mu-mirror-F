@@ -160,6 +160,40 @@ export function withoutDiaryImages(source) {
   return parts.join('') + text.slice(start)
 }
 
+export function diaryDisplayText(source) {
+  const text = String(source ?? '')
+  let cursor = 0
+  let result = ''
+  diaryImageTokens(text).forEach((image, index) => {
+    result += text.slice(cursor, image.start) + '[图片' + (index + 1) + ']'
+    cursor = image.end
+  })
+  return result + text.slice(cursor)
+}
+
+export function diaryContentFromDisplay(display, images) {
+  const text = String(display ?? '')
+  if (!images.length) return { raw: text, removed: [] }
+  const pattern = /\[图片(\d+)\]/g
+  const used = new Set()
+  let cursor = 0
+  let result = ''
+  let match
+  while ((match = pattern.exec(text))) {
+    const number = Number(match[1])
+    const image = images[number - 1]
+    if (!image || used.has(number)) throw new Error('图片编号无效，请重新插入图片')
+    used.add(number)
+    result += text.slice(cursor, match.index) + formatDiaryImage(image.id, image.text)
+    cursor = pattern.lastIndex
+  }
+  result += text.slice(cursor)
+  return {
+    raw: result,
+    removed: images.filter((_image, index) => !used.has(index + 1)).map(image => image.id),
+  }
+}
+
 function inlineText(tokens) {
   return tokens.map(token => token.type === 'image' ? '' : token.tokens ? inlineText(token.tokens) : token.text).join('')
 }
