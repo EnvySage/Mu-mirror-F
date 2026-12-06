@@ -12,6 +12,17 @@ export const useAuthStore = defineStore('auth', () => {
   const loading = ref(false)
   const _initialized = ref(false)
 
+  // 滑动续签：后端把新 Token 放响应头，拦截器写入本地后同步到这里。
+  if (typeof window !== 'undefined' && !window.__mirrorAuthTokenRefreshBound) {
+    window.__mirrorAuthTokenRefreshBound = true
+    window.addEventListener('mirror:token-refreshed', event => {
+      const detail = event.detail
+      if (!detail?.token) return
+      token.value = detail.token
+      tokenExpires.value = detail.expiresAt ? String(detail.expiresAt) : ''
+    })
+  }
+
   /**
    * 检查 Token 是否已过期
    */
