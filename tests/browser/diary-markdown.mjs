@@ -61,7 +61,7 @@ async function verify(browser, origin, width) {
       const upload = request.postDataBuffer().toString('latin1')
       assert.match(upload, /name="thumbnail"; filename="thumbnail.webp"/)
       assert.match(upload, /name="category"\r\n\r\ndiary/)
-      data = { ...asset, id: 44, diaryImageId: '44' }
+      data = { ...asset, id: 43 + uploaded, diaryImageId: String(43 + uploaded) }
     } else if (/^\/api\/vault\/\d+\/(?:thumbnail|preview)$/.test(pathname)) {
       assert.equal(request.headers().authorization, 'Bearer ' + principal)
       privateRequests.push(pathname)
@@ -153,10 +153,24 @@ async function verify(browser, origin, width) {
 
     await page.locator('.records-page .record-capture').click()
     const writer = page.locator('.write-modal')
-    await writer.getByRole('textbox', { name: '日记内容' }).fill('今天留下一张图。')
+    const writeText = writer.getByRole('textbox', { name: '日记内容' })
+    await writeText.fill('今天留下一张图。')
+    await writeText.evaluate(async element => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 64
+      canvas.height = 32
+      canvas.getContext('2d').fillStyle = '#375f8c'
+      canvas.getContext('2d').fillRect(0, 0, 64, 32)
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'))
+      const clipboard = new DataTransfer()
+      clipboard.items.add(new File([blob], '粘贴图.png', { type: 'image/png' }))
+      element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: clipboard, bubbles: true, cancelable: true }))
+    })
+    await writer.getByRole('button', { name: '移除图片 粘贴图.png' }).waitFor()
     await writer.locator('input[type=file]').setInputFiles({ name: '晚霞.png', mimeType: 'image/png', buffer: png })
     await writer.getByRole('button', { name: '移除图片 晚霞.png' }).waitFor()
     await writer.getByRole('button', { name: '预览', exact: true }).click()
+    await writer.locator('.diary-editor-preview img[alt="粘贴图.png"][src^="blob:"]').waitFor()
     await writer.locator('.diary-editor-preview img[alt="晚霞.png"][src^="blob:"]').waitFor()
     if (await writer.boundingBox()) await page.screenshot({ path: join(output, 'write-' + width + '.png') })
     const overflow = await writer.evaluate(element => element.scrollWidth > element.clientWidth + 1)
@@ -166,7 +180,7 @@ async function verify(browser, origin, width) {
     await textbox.fill(Array.from({ length: 6 }, (_, index) => '![图](vault:' + (100 + index) + ')').join('\n'))
     await writer.locator('input[type=file]').setInputFiles({ name: '第七张.png', mimeType: 'image/png', buffer: png })
     await writer.getByRole('alert').getByText('一篇日记最多添加 6 张图片，请少选几张').waitFor()
-    assert.equal(uploaded, 1)
+    assert.equal(uploaded, 2)
     await writer.getByRole('button', { name: '关闭写日记' }).click()
     await writer.waitFor({ state: 'hidden' })
 

@@ -81,6 +81,16 @@ function pick() {
 async function addSelected(event) {
   const chosen = Array.from(event.target.files || [])
   event.target.value = ''
+  await addFiles(chosen)
+}
+function onPaste(event) {
+  const files = Array.from(event.clipboardData?.files || []).filter(file => file.type.startsWith('image/'))
+  if (!files.length) return
+  event.preventDefault()
+  if (blocked.value) return
+  void addFiles(files)
+}
+async function addFiles(chosen) {
   if (!chosen.length || blocked.value) return
   if (images.value.length + chosen.length > DIARY_IMAGE_LIMIT) { error.value = '一篇日记最多添加 6 张图片，请少选几张'; return }
   let insertion = selectText().end
@@ -140,7 +150,7 @@ async function remove(image) {
       <input ref="picker" type="file" accept="image/*" multiple hidden @change="addSelected">
     </div>
     <DiaryMarkdown v-if="preview || imageOnly" class="diary-editor-preview" :source="modelValue" images />
-    <textarea v-else ref="area" :class="['diary-editor-input', textareaClass]" :value="modelValue" :aria-label="ariaLabel" :aria-describedby="describedBy || undefined" :placeholder="placeholder" :maxlength="maxLength" :disabled="blocked" @input="emit('update:modelValue', $event.target.value)" />
+    <textarea v-else ref="area" :class="['diary-editor-input', textareaClass]" :value="modelValue" :aria-label="ariaLabel" :aria-describedby="describedBy || undefined" :placeholder="placeholder" :maxlength="maxLength" :disabled="blocked" @input="emit('update:modelValue', $event.target.value)" @paste="onPaste" />
     <ul v-if="images.length" class="diary-attachment-list" aria-label="日记图片">
       <li v-for="(image, index) in images" :key="image.id + ':' + index" class="diary-attachment">
         <DiaryPrivateImage :image-id="image.id" :alt="image.text" thumbnail />
