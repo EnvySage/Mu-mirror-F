@@ -75,6 +75,8 @@
   resize: vertical;
 }
 .record-body-field textarea:focus { outline: none; }
+.record-body-images { margin-top: 8px; }
+.record-body-images .diary-tools { border-color: #c6d9ec; }
 .record-category { min-width: 0; margin: 4px 0 0; padding: 0; border: 0; }
 .record-category legend { padding: 0 0 6px; font-size: 12px; font-weight: 700; color: #24476b; }
 .record-category-choices { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; max-width: 440px; }

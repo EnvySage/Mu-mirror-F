@@ -21,6 +21,7 @@ const detailFields = [
   { key: 'moods', label: '情绪', mark: '◇' },
 ]
 const payload = ref({})
+const bodyImages = ref(null)
 const tagDrafts = ref([])
 const section = ref('content')
 const index = ref(0)
@@ -199,6 +200,12 @@ function updateSegment(index, key, value) {
   }
   payload.value = next
 }
+function onBodyPaste(event) {
+  const files = Array.from(event.clipboardData?.files || []).filter(file => file.type.startsWith('image/'))
+  if (!files.length || running.value) return
+  event.preventDefault()
+  void bodyImages.value?.addFiles(files)
+}
 function updateFinalContent(value) {
   lastMerge.value = null
   if (props.expanded) emit('dirty')
@@ -342,7 +349,7 @@ defineExpose({ submit })
       </nav>
 
       <label v-if="!segment" class="record-field record-body-field">
-        正文<textarea :value="draft.finalContent" maxlength="2000" rows="3" :disabled="running" @input="updateFinalContent($event.target.value)" />
+        正文<textarea :value="draft.finalContent" maxlength="2000" rows="3" :disabled="running" @input="updateFinalContent($event.target.value)" @paste="onBodyPaste" />
       </label>
       <fieldset v-else :key="segment.draftId || index" class="record-segment">
         <div v-if="canReanalyze && (index > 0 || lastMerge)" class="record-merge-actions">
@@ -350,10 +357,10 @@ defineExpose({ submit })
           <button v-if="lastMerge" type="button" @click="undoMerge">撤销合并</button>
         </div>
         <label v-if="segments.length === 1" class="record-field record-body-field">
-          正文<textarea :value="draft.finalContent" maxlength="2000" rows="3" :disabled="running" @input="updateFinalContent($event.target.value)" />
+          正文<textarea :value="draft.finalContent" maxlength="2000" rows="3" :disabled="running" @input="updateFinalContent($event.target.value)" @paste="onBodyPaste" />
         </label>
         <label v-else class="record-field record-body-field">
-          片段文字<textarea :value="segment.text" maxlength="2000" rows="3" :disabled="running" @input="updateSegment(index, 'text', $event.target.value)" />
+          片段文字<textarea :value="segment.text" maxlength="2000" rows="3" :disabled="running" @input="updateSegment(index, 'text', $event.target.value)" @paste="onBodyPaste" />
         </label>
         <details v-if="lightEdit" class="record-extra record-light-edit">
           <summary class="disclosure-chevron">对照轻整理建议</summary>
@@ -429,10 +436,12 @@ defineExpose({ submit })
           </div>
         </div>
       </fieldset>
+      <div v-if="persistImages" class="record-body-images">
+        <DiaryEditor ref="bodyImages" attachments-only :model-value="rawContent" :disabled="running || preparationStatus === 'REANALYZING'" :persist-images="persistImages" @busy="emit('image-busy', $event)" />
+      </div>
       <details class="record-source">
         <summary class="disclosure-chevron">查看原始输入</summary>
-        <DiaryEditor v-if="persistImages" :model-value="rawContent" :disabled="running || preparationStatus === 'REANALYZING'" :persist-images="persistImages" image-only @busy="emit('image-busy', $event)" />
-        <DiaryMarkdown v-else class="record-original" :source="rawContent" images />
+        <DiaryMarkdown class="record-original" :source="rawContent" images />
       </details>
     </section>
 

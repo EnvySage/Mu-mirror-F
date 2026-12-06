@@ -15,6 +15,7 @@ const props = defineProps({
   textareaClass: { type: String, default: '' },
   describedBy: { type: String, default: '' },
   imageOnly: Boolean,
+  attachmentsOnly: Boolean,
   persistImages: { type: Function, default: undefined },
 })
 const emit = defineEmits(['update:modelValue', 'busy'])
@@ -47,7 +48,7 @@ async function focus(options) {
   await nextTick()
   area.value?.focus(options)
 }
-defineExpose({ focus })
+defineExpose({ focus, addFiles })
 
 function selectText() {
   return { start: area.value?.selectionStart ?? displayValue.value.length, end: area.value?.selectionEnd ?? displayValue.value.length }
@@ -229,16 +230,16 @@ async function remove(image) {
 
 <template>
   <div class="diary-editor" :aria-busy="busy">
-    <div class="diary-tools" role="group" :aria-label="imageOnly ? '原始输入图片' : '日记编辑工具'">
-      <template v-if="!imageOnly">
+    <div class="diary-tools" role="group" :aria-label="imageOnly || attachmentsOnly ? '原始输入图片' : '日记编辑工具'">
+      <template v-if="!imageOnly && !attachmentsOnly">
         <button v-for="tool in formats" :key="tool.label" type="button" :title="tool.label" :aria-label="tool.label" :disabled="blocked || preview" @pointerdown.prevent @click="format(tool)">{{ tool.symbol }}</button>
       </template>
       <button type="button" :disabled="blocked" @click="pick">插入图片</button>
-      <button v-if="!imageOnly" type="button" class="diary-preview-tool" :aria-pressed="preview" :disabled="blocked" @click="preview ? focus() : preview = true">{{ preview ? '继续编辑' : '预览' }}</button>
+      <button v-if="!imageOnly && !attachmentsOnly" type="button" class="diary-preview-tool" :aria-pressed="preview" :disabled="blocked" @click="preview ? focus() : preview = true">{{ preview ? '继续编辑' : '预览' }}</button>
       <input ref="picker" type="file" accept="image/*" multiple hidden @change="addSelected">
     </div>
-    <DiaryMarkdown v-if="preview || imageOnly" class="diary-editor-preview" :source="modelValue" images />
-    <textarea v-else ref="area" :class="['diary-editor-input', textareaClass]" :value="displayValue" :aria-label="ariaLabel" :aria-describedby="describedBy || undefined" :placeholder="placeholder" :maxlength="maxLength" :disabled="blocked" @input="onInput" @keydown="onKeydown" @paste="onPaste" />
+    <DiaryMarkdown v-if="!attachmentsOnly && (preview || imageOnly)" class="diary-editor-preview" :source="modelValue" images />
+    <textarea v-else-if="!attachmentsOnly" ref="area" :class="['diary-editor-input', textareaClass]" :value="displayValue" :aria-label="ariaLabel" :aria-describedby="describedBy || undefined" :placeholder="placeholder" :maxlength="maxLength" :disabled="blocked" @input="onInput" @keydown="onKeydown" @paste="onPaste" />
     <ul v-if="images.length" class="diary-attachment-list" aria-label="日记图片">
       <li v-for="(image, index) in images" :key="image.id + ':' + index" class="diary-attachment">
         <button type="button" class="diary-attachment-open" :aria-label="'放大图片 ' + (image.text || index + 1)" :disabled="blocked" @click="viewImage(image)">

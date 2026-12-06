@@ -5,7 +5,6 @@ import { useUIStore } from '@/stores/ui'
 import { useActionsStore } from '@/stores/actions'
 import { useRecordsStore } from '@/stores/records'
 import { useToastStore } from '@/stores/toast'
-import DiaryEditor from '@/components/molecules/DiaryEditor.vue'
 import DiaryMarkdown from '@/components/molecules/DiaryMarkdown.vue'
 import RecordActionForm from './action-forms/RecordActionForm.vue'
 import { recordDraftOf, recordWorkflowState, recordIdOf, recordConfirmationCopy, isRecordSaveOnlyFallback } from '@/utils/recordWorkflow'
@@ -200,12 +199,11 @@ async function openSaved() {
             </header>
             <section class="workspace-original-sheet" aria-labelledby="review-original-heading">
               <h3 id="review-original-heading">原始正文</h3>
-              <DiaryEditor v-if="saveOnly && !sourceIsExisting" :key="card.id" :model-value="sourceText" :disabled="saving" :persist-images="saveImageChanges" image-only @busy="imagesBusy = $event" />
-              <DiaryMarkdown v-else-if="sourceText" :source="sourceText" images />
+              <DiaryMarkdown v-if="sourceText" :source="sourceText" images />
               <p v-else class="workspace-source-unavailable">当前候选未返回原始正文。</p>
             </section>
             <p v-if="saveOnly" class="workspace-recovery-note">{{ sourceIsExisting ? '保留原记录时，正文保持原样，也不会新增记录。' : confirmationCopy.before }}</p>
-            <RecordActionForm v-if="saveOnly" ref="form" :proposal="card" submit-only @save="submit" />
+            <RecordActionForm v-if="saveOnly" ref="form" :proposal="card" submit-only :persist-images="saveImageChanges" @image-busy="imagesBusy = $event" @save="submit" />
           </section>
           <div v-else-if="editable" class="workspace-paper">
             <fieldset :disabled="saving || imagesBusy" class="workspace-fields">

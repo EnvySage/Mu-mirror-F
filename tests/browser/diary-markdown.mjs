@@ -75,7 +75,7 @@ async function verify(browser, origin, width) {
         edited++
         const body = request.postDataJSON()
         assert.equal(body.expectedVersion, card.version)
-        assert.equal(body.payload.diaryImageContent.trim(), '待审核正文')
+        assert.match(body.payload.diaryImageContent, /^待审核正文/)
         card = { ...card, version: card.version + 1, payload: {
           ...card.payload, rawContent: body.payload.diaryImageContent, recordDraft: { ...card.payload.recordDraft, rawContent: body.payload.diaryImageContent },
         } }
@@ -233,11 +233,32 @@ async function verify(browser, origin, width) {
 
     await page.locator('[data-workflow-id="' + reviewId + '"]').click()
     const review = page.locator('.review-workspace')
-    await review.getByText('查看原始输入', { exact: true }).click()
+    const original = review.locator('.record-source')
+    await original.getByText('查看原始输入', { exact: true }).click()
+    assert.equal(await original.getByRole('button', { name: '插入图片' }).count(), 0)
+    assert.equal(await original.getByRole('button', { name: /移除图片/ }).count(), 0)
+    const bodyText = review.locator('.record-body-field textarea').first()
+    await bodyText.waitFor()
+    await bodyText.evaluate(async element => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 64
+      canvas.height = 32
+      canvas.getContext('2d').fillStyle = '#5c7da2'
+      canvas.getContext('2d').fillRect(0, 0, 64, 32)
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'))
+      const clipboard = new DataTransfer()
+      clipboard.items.add(new File([blob], '粘贴图.png', { type: 'image/png' }))
+      element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: clipboard, bubbles: true, cancelable: true }))
+    })
+    await review.getByRole('button', { name: '移除图片 粘贴图.png' }).waitFor()
+    assert.equal(edited, 1)
     await review.getByRole('button', { name: '移除图片 选错的图' }).click()
     await review.getByRole('button', { name: '移除图片 选错的图' }).waitFor({ state: 'hidden' })
-    assert.equal(edited, 1)
-    assert.equal(await review.locator('textarea').first().inputValue(), '待审核正文')
+    assert.equal(edited, 2)
+    await review.getByRole('button', { name: '移除图片 粘贴图.png' }).click()
+    await review.getByRole('button', { name: '移除图片 粘贴图.png' }).waitFor({ state: 'hidden' })
+    assert.equal(edited, 3)
+    assert.equal(await bodyText.inputValue(), '待审核正文')
     await review.getByRole('button', { name: '返回', exact: false }).first().click()
     await review.waitFor({ state: 'hidden' })
 
