@@ -7,7 +7,7 @@ import TodoActionForm from './action-forms/TodoActionForm.vue'
 import RecordActionForm from './action-forms/RecordActionForm.vue'
 import GrowthActionForm from './action-forms/GrowthActionForm.vue'
 import MemoryActionForm from './action-forms/MemoryActionForm.vue'
-import LedgerActionForm from '@/components/ledger/LedgerActionForm.vue'
+import LedgerActionEditor from '@/components/ledger/LedgerActionEditor.vue'
 import { currency, flowLabels } from '@/utils/ledger'
 import DetailSheet from './DetailSheet.vue'
 import ActionPreview from './ActionPreview.vue'
@@ -215,7 +215,8 @@ async function refreshStatus() {
       <button v-else-if="proposal.state === 'EXECUTING'" type="button" :disabled="busy" @click="refreshStatus">刷新状态</button>
     </footer>
   </section>
-  <DetailSheet :open="detailsOpen" :title="editing ? '修改' + actionLabel : actionLabel" :subtitle="stateLabel" @close="closeDetails">
+  <LedgerActionEditor v-if="isLedger && detailsOpen" :proposal="proposal" :busy="busy" @save="save" @confirm="saveAndConfirm" @cancel="closeDetails" />
+  <DetailSheet v-if="!isLedger" :open="detailsOpen" :title="editing ? '修改' + actionLabel : actionLabel" :subtitle="stateLabel" @close="closeDetails">
     <div class="action-review">
       <p class="review-title">{{ title }}</p>
       <p v-if="description" class="review-description">{{ description }}</p>
@@ -229,7 +230,7 @@ async function refreshStatus() {
         <RecordActionForm v-else-if="proposal.kind?.startsWith('record.')" :proposal="proposal" @save="save" @cancel="editing=false" />
         <GrowthActionForm v-else-if="isGrowthAction(proposal)" :proposal="proposal" @save="save" @cancel="editing=false" />
         <MemoryActionForm v-else-if="isMemoryAction(proposal)" :proposal="proposal" @save="save" @cancel="editing=false" />
-        <LedgerActionForm v-else-if="isLedger" :proposal="proposal" :busy="busy" @save="save" @cancel="editing=false" />
+        <LedgerActionEditor v-else-if="isLedger" :proposal="proposal" :busy="busy" @save="save" @cancel="editing=false" />
       </fieldset>
       <div v-else-if="isLedger" class="action-ledger-review">
         <p v-if="proposal.payload?.recordId">确认后追加到已有账目。</p>
@@ -248,7 +249,7 @@ async function refreshStatus() {
         <button type="button" @click="closeDetails">{{ editing ? '放弃修改并关闭' : '返回' }}</button>
         <div v-if="!editing && canCancel">
           <button v-if="isPreparingRecord" type="button" :disabled="busy" @click="refreshStatus">刷新状态</button>
-          <button v-if="canEditAction && !hideEdit" type="button" :disabled="busy" @click="editing=true">修改内容</button>
+          <button v-if="canEditAction && !hideEdit && !isLedger" type="button" :disabled="busy" @click="editing=true">修改内容</button>
           <button type="button" :disabled="busy" @click="cancel">取消操作</button>
           <button v-if="canConfirmAction" type="button" class="primary" :disabled="busy" @click="confirm">{{ busy ? '处理中…' : isLedger ? '确认入账' : '确认执行' }}</button>
         </div>
